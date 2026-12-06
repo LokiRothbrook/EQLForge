@@ -5,9 +5,12 @@ use crate::build::Builder;
 use crate::recipe::{Recipe, Style};
 use anyhow::Result;
 
+pub mod cursors;
+pub mod liquid;
 pub mod materials;
 pub mod neon_base;
 pub mod neon_extras;
+pub mod ring;
 pub mod tints;
 pub mod xml_colors;
 
@@ -38,7 +41,7 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Item slots, spell gems, hotbuttons", neon_extras::slots));
             s.push(step("Slider bars", neon_extras::slider_fill));
             s.push(step("Toolbar icons", neon_extras::toolbar));
-            // window features are added here as they are ported
+            common(r, &mut s);
             if r.frames.pulse {
                 s.push(step("Breathing borders", neon_extras::pulse_borders));
             }
@@ -50,7 +53,9 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
         Style::Stock => {
             if r.background.material == "custom" {
                 s.push(step("Window backgrounds", neon_base::backgrounds));
+                s.push(step("Background sizes", neon_extras::bg_texture_info));
             }
+            common(r, &mut s);
             s.push(step("Gauge colors", |b| {
                 tints::user_gauge_colors(b, true);
                 Ok(())
@@ -60,8 +65,22 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
     s
 }
 
+/// Features that work on any style.
+fn common(r: &Recipe, s: &mut Vec<Step>) {
+    if r.gauges.liquid {
+        s.push(step("Liquid gauge bars", liquid::gauge_liquid));
+    }
+    if r.cursors.set != "stock" {
+        s.push(step("Cursors", cursors::make_cursors));
+    }
+    if r.target_ring.style != "stock" {
+        s.push(step("Target ring", ring::target_ring));
+    }
+    // window features (bags, compass, player window...) are added here as they are ported
+}
+
 /// Recipe options the engine can build today (the app greys out the rest
 /// while features are being ported).
 pub fn implemented() -> Vec<&'static str> {
-    vec!["style", "palette", "background", "gauges.colors", "parts", "frames"]
+    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing"]
 }
