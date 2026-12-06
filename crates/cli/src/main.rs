@@ -81,6 +81,19 @@ fn main() -> Result<()> {
             std::fs::write(out, eqlforge_engine::preview_png(&game, &r)?)?;
             eprintln!("preview in {} ms", t.elapsed().as_millis());
         }
+        "ring" => {
+            use eqlforge_engine::features::ring;
+            let key = args.get(1).context("give a class key")?;
+            let out = args.get(2).context("give an output .png")?;
+            let t = std::time::Instant::now();
+            let frames = ring::class_ring_frames(key, None);
+            eprintln!("{} frames in {} ms", frames.len(), t.elapsed().as_millis());
+            let pv = ring::ring_preview(&frames[0], 256, (255, 220, 40));
+            let mut sheet = image::RgbaImage::new(512, 256);
+            image::imageops::overlay(&mut sheet, &frames[0], 0, 0);
+            image::imageops::overlay(&mut sheet, &pv, 256, 0);
+            sheet.save(out)?;
+        }
         "backup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let s = settings::create_snapshot(&game, args.get(2).map(String::as_str).unwrap_or("Manual backup"), false)?;

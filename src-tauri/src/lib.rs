@@ -204,6 +204,43 @@ fn cursor_preview(recipe: Recipe) -> String {
     format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
 }
 
+#[derive(Serialize)]
+struct RingInfo {
+    id: String,
+    label: String,
+}
+
+#[tauri::command]
+fn ring_list() -> Vec<RingInfo> {
+    let mut v = vec![RingInfo { id: "stock".into(), label: "Game's own".into() }, RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() }];
+    for (k, l, _, _) in eqlforge_engine::features::ring::CLASS_RINGS {
+        v.push(RingInfo { id: format!("class:{k}"), label: l.into() });
+    }
+    v
+}
+
+/// On-the-ground look of a ring (tinted yellow like a "difficult" con).
+#[tauri::command]
+async fn ring_preview(style: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use eqlforge_engine::features::ring as R;
+        let tex = if let Some(k) = style.strip_prefix("class:") {
+            R::class_ring_frames(k, Some(1)).into_iter().next()?
+        } else if style == "plasma" {
+            R::plasma_frame(0, 1)
+        } else {
+            return None;
+        };
+        let img = R::ring_preview(&tex, 160, (255, 214, 40));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok()?;
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[tauri::command]
 fn analyze_image(path: PathBuf) -> Res<eqlforge_engine::features::materials::ImageReport> {
     eqlforge_engine::features::materials::analyze_file(&path).map_err(err)
@@ -245,6 +282,8 @@ pub fn run() {
             analyze_image,
             find_outputfiles,
             cursor_preview,
+            ring_list,
+            ring_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running EQL Forge");

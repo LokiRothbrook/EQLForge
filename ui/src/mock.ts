@@ -43,6 +43,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "game_running": return false;
     case "find_outputfiles": return [{ file: "/games/EverQuest-Legends/Xaelin_qeynos-Inventory.txt", character: "Xaelin (qeynos)", modified: "2026-12-05 21:14", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0], bank: [10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0], inventoryBags: [], bankBags: [] }];
     case "cursor_preview": return previewSvg;
+    case "ring_list": return [{ id: "stock", label: "Game's own" }, { id: "plasma", label: "Neon plasma (con colored)" }, { id: "class:necromancer", label: "Necromancer: bones" }];
+    case "ring_preview": return null;
     default: throw `mock: ${cmd} not available in the browser`;
   }
 }

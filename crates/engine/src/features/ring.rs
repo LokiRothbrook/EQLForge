@@ -44,7 +44,11 @@ pub fn plasma_frame(k: u32, n: u32) -> RgbaImage {
 }
 
 pub fn target_ring(b: &mut Builder) -> Result<()> {
-    if b.recipe.target_ring.style != "plasma" {
+    let style = b.recipe.target_ring.style.clone();
+    if let Some(key) = style.strip_prefix("class:") {
+        return class_ring(b, key);
+    }
+    if style != "plasma" {
         return Ok(());
     }
     if let Some(real) = b.fs.real_name("TargetIndicator.ini") {
@@ -87,4 +91,315 @@ pub fn target_ring(b: &mut Builder) -> Result<()> {
     b.fs.add_file(&name, crate::img::io::encode_tga(&plasma_frame(0, 1)));
     b.say("target ring: alpha-blended plasma with neon con colors");
     Ok(())
+}
+
+// ---------------------------------------------------------------- class rings
+// From Heraldry / Reliquary / Mythos (rings.py). How the game draws
+// TargetIndicator.tga: the texture's HEIGHT runs once around the ring, its
+// WIDTH runs across the ring's thickness (TextureScale ~4 = whole width).
+// Animated frames (TargetIndicator0..N.tga) move the motif around.
+
+use crate::img::canvas::Canvas;
+use rayon::prelude::*;
+
+const N: u32 = 256;
+const FRAMES: u32 = 24;
+const FRAME_MS: u32 = 85;
+const K: f32 = 2.0;
+const CELL: f32 = 96.0;
+const WIDTH: f32 = 0.86;
+
+/// (key, label, motif, repeats around the ring)
+pub const CLASS_RINGS: [(&str, &str, &str, u32); 16] = [
+    ("warrior", "Warrior: shields", "shields", 8), ("cleric", "Cleric: holy symbols", "holy", 8),
+    ("paladin", "Paladin: crosses", "crosses", 8), ("ranger", "Ranger: leaves", "leaves", 7),
+    ("shadowknight", "Shadow Knight: chain", "chain", 10), ("druid", "Druid: vines", "vines", 6),
+    ("monk", "Monk: prayer beads", "beads", 12), ("bard", "Bard: notes", "notes", 8),
+    ("rogue", "Rogue: daggers", "daggers", 8), ("shaman", "Shaman: feathers", "feathers", 8),
+    ("necromancer", "Necromancer: bones", "bones", 6), ("wizard", "Wizard: runes", "runes", 8),
+    ("magician", "Magician: flames", "flames", 9), ("enchanter", "Enchanter: crystals", "crystals", 9),
+    ("beastlord", "Beastlord: paws", "paws", 8), ("berserker", "Berserker: chain", "chain", 10),
+];
+
+fn period(kind: &str) -> u32 {
+    match kind {
+        "chain" | "bones" | "holy" | "runes" => 2,
+        "beads" => 3,
+        _ => 1,
+    }
+}
+
+struct M<'a> {
+    c: &'a mut Canvas,
+}
+
+impl M<'_> {
+    fn g(v: u8) -> [u8; 4] {
+        [v, v, v, 255]
+    }
+    fn ell(&mut self, x: f32, y: f32, rx: f32, ry: f32, v: u8) {
+        self.c.ellipse([(x - rx) * K, (y - ry) * K, (x + rx) * K, (y + ry) * K], Some(Self::g(v)), None, 1.0);
+    }
+    fn ring(&mut self, x: f32, y: f32, rx: f32, ry: f32, v: u8, w: f32) {
+        self.c.ellipse([(x - rx) * K, (y - ry) * K, (x + rx) * K, (y + ry) * K], None, Some(Self::g(v)), (w * K).floor().max(1.0));
+    }
+    fn line(&mut self, pts: &[(f32, f32)], w: f32, v: u8) {
+        let p: Vec<(f32, f32)> = pts.iter().map(|(x, y)| (x * K, y * K)).collect();
+        self.c.line(&p, Self::g(v), (w * K).floor().max(1.0), true);
+    }
+    fn poly(&mut self, pts: &[(f32, f32)], v: u8) {
+        let p: Vec<(f32, f32)> = pts.iter().map(|(x, y)| (x * K, y * K)).collect();
+        self.c.polygon(&p, Some(Self::g(v)), None, 1.0);
+    }
+}
+
+fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
+    let s = p / 32.0;
+    use std::f32::consts::PI;
+    match kind {
+        "bones" => {
+            if i % 2 == 0 {
+                m.ell(c, y - 2.0 * s, 11.0 * s, 10.0 * s, 255);
+                m.poly(&[(c - 7.0 * s, y + 4.0 * s), (c + 7.0 * s, y + 4.0 * s), (c + 6.0 * s, y + 12.0 * s), (c - 6.0 * s, y + 12.0 * s)], 255);
+                m.ell(c - 4.5 * s, y - s, 3.2 * s, 3.6 * s, 0);
+                m.ell(c + 4.5 * s, y - s, 3.2 * s, 3.6 * s, 0);
+                m.poly(&[(c, y + 3.0 * s), (c - 1.6 * s, y + 6.0 * s), (c + 1.6 * s, y + 6.0 * s)], 0);
+            } else {
+                for sx in [-1.0f32, 1.0] {
+                    m.line(&[(c - 14.0 * s, y - sx * 9.0 * s), (c + 14.0 * s, y + sx * 9.0 * s)], 4.0 * s, 255);
+                    for (ex, ey) in [(c - 14.0 * s, y - sx * 9.0 * s), (c + 14.0 * s, y + sx * 9.0 * s)] {
+                        m.ell(ex, ey - 2.2 * s, 3.0 * s, 3.0 * s, 255);
+                        m.ell(ex, ey + 2.2 * s, 3.0 * s, 3.0 * s, 255);
+                    }
+                }
+            }
+        }
+        "vines" => {
+            let pts: Vec<(f32, f32)> = (0..30).map(|j| {
+                let yy = y - p / 2.0 + p * j as f32 / 29.0;
+                (c + 16.0 * s * (2.0 * PI * (yy - y) / p).sin(), yy)
+            }).collect();
+            m.line(&pts, 3.2 * s, 255);
+            for (side, off) in [(1.0f32, -0.25f32), (-1.0, 0.25)] {
+                let ly = y + off * p;
+                let lx = c + 16.0 * s * (2.0 * PI * off).sin() + side * 10.0 * s;
+                m.poly(&[(lx - side * 9.0 * s, ly), (lx, ly - 7.0 * s), (lx + side * 9.0 * s, ly), (lx, ly + 7.0 * s)], 255);
+            }
+            m.ell(c, y, 3.5 * s, 3.5 * s, 255);
+        }
+        "leaves" => {
+            m.poly(&[(c - 22.0 * s, y), (c - 4.0 * s, y - 9.0 * s), (c + 22.0 * s, y), (c - 4.0 * s, y + 9.0 * s)], 255);
+            m.line(&[(c - 22.0 * s, y), (c + 22.0 * s, y)], 1.4 * s, 0);
+            for t in [-0.5f32, 0.0, 0.5] {
+                m.line(&[(c + t * 16.0 * s, y), (c + t * 16.0 * s - 5.0 * s, y - 5.0 * s)], s, 0);
+            }
+        }
+        "runes" => {
+            let mut rng = rand_pcg::Pcg64::seed_from_u64(100 + (i % 2) as u64);
+            use rand::{Rng, SeedableRng};
+            for _ in 0..4 {
+                let a = (c + rng.gen_range(-12.0..12.0) * s, y + rng.gen_range(-10.0..10.0) * s);
+                let b = (c + rng.gen_range(-12.0..12.0) * s, y + rng.gen_range(-10.0..10.0) * s);
+                m.line(&[a, b], 3.0 * s, 255);
+            }
+            m.ring(c, y, 15.0 * s, 13.0 * s, 200, 2.0 * s);
+        }
+        "chain" => {
+            if i % 2 == 0 {
+                m.ell(c, y, 10.0 * s, 15.0 * s, 255);
+                m.ell(c, y, 5.5 * s, 10.0 * s, 0);
+            } else {
+                m.ell(c, y, 4.5 * s, 15.0 * s, 255);
+            }
+        }
+        "flames" => {
+            m.poly(&[(c - 26.0 * s, y - 9.0 * s), (c - 6.0 * s, y - 7.0 * s), (c + 8.0 * s, y - 12.0 * s), (c + 4.0 * s, y - 3.0 * s), (c + 26.0 * s, y), (c + 4.0 * s, y + 3.0 * s), (c + 8.0 * s, y + 12.0 * s), (c - 6.0 * s, y + 7.0 * s), (c - 26.0 * s, y + 9.0 * s)], 255);
+            m.poly(&[(c - 14.0 * s, y - 4.0 * s), (c + 8.0 * s, y), (c - 14.0 * s, y + 4.0 * s)], 120);
+        }
+        "crystals" => {
+            m.poly(&[(c - 24.0 * s, y), (c, y - 9.0 * s), (c + 24.0 * s, y), (c, y + 9.0 * s)], 255);
+            m.line(&[(c - 24.0 * s, y), (c + 24.0 * s, y)], 1.2 * s, 120);
+            m.line(&[(c, y - 9.0 * s), (c, y + 9.0 * s)], 1.2 * s, 160);
+        }
+        "holy" | "crosses" => {
+            let w = 4.0 * s;
+            if kind == "crosses" || i % 2 == 0 {
+                m.poly(&[(c - w, y - 13.0 * s), (c + w, y - 13.0 * s), (c + w, y + 13.0 * s), (c - w, y + 13.0 * s)], 255);
+                m.poly(&[(c - 13.0 * s, y - w), (c + 13.0 * s, y - w), (c + 13.0 * s, y + w), (c - 13.0 * s, y + w)], 255);
+                if kind == "holy" {
+                    m.ring(c, y, 9.0 * s, 9.0 * s, 255, 2.0 * s);
+                }
+            } else {
+                for a in 0..8 {
+                    let ang = a as f32 * PI / 4.0;
+                    m.line(&[(c + 5.0 * s * ang.cos(), y + 5.0 * s * ang.sin()), (c + 13.0 * s * ang.cos(), y + 13.0 * s * ang.sin())], 2.2 * s, 255);
+                }
+            }
+        }
+        "shields" => {
+            m.poly(&[(c - 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y + 2.0 * s), (c, y + 14.0 * s), (c - 12.0 * s, y + 2.0 * s)], 255);
+            m.poly(&[(c - 2.0 * s, y - 10.0 * s), (c + 2.0 * s, y - 10.0 * s), (c + 2.0 * s, y + 9.0 * s), (c - 2.0 * s, y + 9.0 * s)], 0);
+            m.poly(&[(c - 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y), (c - 9.0 * s, y)], 0);
+        }
+        "beads" => {
+            let r = if i % 3 != 0 { 7.0 * s } else { 10.0 * s };
+            m.ell(c, y, r, r, 255);
+            m.line(&[(c, y - p / 2.0), (c, y + p / 2.0)], 1.6 * s, 150);
+        }
+        "notes" => {
+            m.ell(c - 6.0 * s, y + 6.0 * s, 6.0 * s, 4.5 * s, 255);
+            m.line(&[(c - 0.5 * s, y + 6.0 * s), (c - 0.5 * s, y - 14.0 * s)], 2.2 * s, 255);
+            m.line(&[(c - 0.5 * s, y - 14.0 * s), (c + 8.0 * s, y - 8.0 * s)], 2.6 * s, 255);
+        }
+        "daggers" => {
+            m.poly(&[(c - 22.0 * s, y), (c + 6.0 * s, y - 4.0 * s), (c + 6.0 * s, y + 4.0 * s)], 255);
+            m.poly(&[(c + 6.0 * s, y - 9.0 * s), (c + 10.0 * s, y - 9.0 * s), (c + 10.0 * s, y + 9.0 * s), (c + 6.0 * s, y + 9.0 * s)], 255);
+            m.line(&[(c + 10.0 * s, y), (c + 20.0 * s, y)], 4.0 * s, 255);
+        }
+        "feathers" => {
+            m.line(&[(c - 20.0 * s, y + 4.0 * s), (c + 20.0 * s, y - 4.0 * s)], 1.6 * s, 255);
+            for j in 0..10 {
+                let t = -0.8 + 1.7 * j as f32 / 9.0;
+                let (x0, y0) = (c + t * 20.0 * s, y - t * 4.0 * s);
+                let w = 9.0 * s * (PI * (t + 0.9) / 1.8).sin();
+                m.line(&[(x0, y0), (x0 + 4.0 * s, y0 - w)], 1.6 * s, 255);
+                m.line(&[(x0, y0), (x0 + 4.0 * s, y0 + w)], 1.6 * s, 255);
+            }
+        }
+        "paws" => {
+            m.ell(c + 3.0 * s, y, 8.0 * s, 7.0 * s, 255);
+            for (dx, dy) in [(-7.0f32, -9.0f32), (-10.0, -2.0), (-10.0, 5.0), (-7.0, 11.0)] {
+                m.ell(c + dx * s, y + dy * s * 0.9, 3.0 * s, 3.0 * s, 255);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn class_frame_count(key: &str) -> u32 {
+    CLASS_RINGS.iter().find(|r| r.0 == key).map(|r| FRAMES * period(r.2)).unwrap_or(FRAMES)
+}
+
+/// RGBA frames (N x N) for a class ring; the motif moves one period per loop.
+pub fn class_ring_frames(key: &str, n: Option<u32>) -> Vec<RgbaImage> {
+    let Some(&(_, _, kind, reps)) = CLASS_RINGS.iter().find(|r| r.0 == key) else { return vec![] };
+    let k = period(kind);
+    let n = n.unwrap_or(FRAMES * k);
+    let w = (N as f32 * WIDTH) as u32;
+    (0..n)
+        .into_par_iter()
+        .map(|f| {
+            let off = f as f32 / n as f32 * CELL * k as f32;
+            let mut c = Canvas::new((CELL * K) as u32, (CELL * reps as f32 * K) as u32, 1);
+            c.rect([0.0, 0.0, c.width() as f32 - 1.0, c.height() as f32 - 1.0], Some([0, 0, 0, 255]), None, 1.0);
+            {
+                let mut m = M { c: &mut c };
+                for j in -(k as i32)..=reps as i32 {
+                    let i = j.rem_euclid(reps as i32) as u32;
+                    draw_motif(&mut m, kind, j as f32 * CELL + CELL / 2.0 + off, CELL, i, CELL / 2.0);
+                }
+            }
+            let strip = c.to_rgba();
+            let small = image::imageops::resize(&strip, w, N, image::imageops::FilterType::Lanczos3);
+            let x0 = (N - w) / 2;
+            let mut mask = image::GrayImage::new(N, N);
+            for (x, y, p) in small.enumerate_pixels() {
+                mask.put_pixel(x0 + x, y, image::Luma([p[0]]));
+            }
+            let rim = crate::img::ops::blur_gray(&mask, 2.0);
+            RgbaImage::from_fn(N, N, |x, y| {
+                let mv = mask.get_pixel(x, y)[0] as f32 / 255.0;
+                let xf = x as f32;
+                let band = (-((xf - N as f32 / 2.0) / 34.0).powi(2)).exp() * 0.22 + (-((xf - N as f32 / 2.0) / 7.0).powi(2)).exp() * 0.22;
+                let lum = (mv + band * 0.6).clamp(0.0, 1.0);
+                let alpha = (mv.max(band) + rim.get_pixel(x, y)[0] as f32 / 255.0 * 0.5).clamp(0.0, 1.0);
+                let l = ((0.08 + 0.92 * lum).clamp(0.0, 1.0) * 255.0) as u8;
+                Rgba([l, l, l, (alpha * 255.0) as u8])
+            })
+        })
+        .collect()
+}
+
+const EQ_CON: [(&str, (u8, u8, u8)); 7] = [
+    ("Trivial", (160, 160, 160)), ("VeryEasy", (40, 220, 60)), ("Easy", (90, 180, 255)),
+    ("FairlyEasy", (60, 110, 255)), ("FairMatch", (255, 255, 255)), ("Difficult", (255, 220, 40)), ("Deadly", (240, 40, 40)),
+];
+
+/// Class ring into the skin: TargetIndicator.tga, TargetIndicator0..N.tga, ini.
+pub fn class_ring(b: &mut Builder, key: &str) -> Result<()> {
+    let frames = class_ring_frames(key, None);
+    if frames.is_empty() {
+        anyhow::bail!("unknown ring {key}");
+    }
+    let enc = crate::img::io::encode_tga;
+    let base = b.fs.real_name("TargetIndicator.tga").unwrap_or_else(|| "TargetIndicator.tga".into());
+    b.fs.add_file(&base, enc(&frames[0]));
+    for (i, f) in frames.iter().chain(std::iter::once(&frames[0])).enumerate() {
+        b.fs.add_file(&format!("TargetIndicator{i}.tga"), enc(f));
+    }
+    let count = frames.len();
+    if let Some(real) = b.fs.real_name("TargetIndicator.ini") {
+        let t = crate::xml::latin1(&b.fs.read_raw(&real)?);
+        let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
+        let settings = [("Duration", FRAME_MS.to_string()), ("TextureScale", "4.0".into()), ("TextureSpeed", "0".into()), ("TwistFactor", "0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
+        let mut sec = String::new();
+        let out: Vec<String> = t
+            .split(nl)
+            .map(|line| {
+                let tr = line.trim();
+                if tr.starts_with('[') && tr.ends_with(']') {
+                    sec = tr[1..tr.len() - 1].to_string();
+                    return line.to_string();
+                }
+                if line.starts_with('\t') || line.starts_with(' ') || !line.contains('=') {
+                    return line.to_string();
+                }
+                let key = line.split('=').next().unwrap().trim();
+                if sec == "TargetIndicator" {
+                    return if key == "Additive" { "Additive=0".into() } else { line.to_string() };
+                }
+                if sec.is_empty() {
+                    return line.to_string();
+                }
+                if key == "FrameCount" {
+                    return format!("FrameCount={count}");
+                }
+                if let Some((_, v)) = settings.iter().find(|(k, _)| *k == key) {
+                    return format!("{key}={v}");
+                }
+                if let Some((_, c)) = EQ_CON.iter().find(|(n, _)| *n == sec) {
+                    match key {
+                        "Red" => return format!("Red={}", c.0),
+                        "Green" => return format!("Green={}", c.1),
+                        "Blue" => return format!("Blue={}", c.2),
+                        _ => {}
+                    }
+                }
+                line.to_string()
+            })
+            .collect();
+        b.fs.add_file(&real, crate::xml::to_latin1(&out.join(nl)));
+    }
+    b.say(format!("target ring: {key} ({count} frames)"));
+    Ok(())
+}
+
+/// How a ring looks on the ground (for the app's preview), tinted `tint`.
+pub fn ring_preview(tex: &RgbaImage, size: u32, tint: (u8, u8, u8)) -> RgbaImage {
+    let (cx, cy) = (size as f32 / 2.0, size as f32 / 2.0);
+    let r_out = size as f32 * 0.46;
+    let r_in = r_out * 0.62;
+    let (tw, th) = tex.dimensions();
+    RgbaImage::from_fn(size, size, |x, y| {
+        let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+        let r = (dx * dx + dy * dy).sqrt();
+        if r < r_in || r > r_out {
+            return Rgba([0, 0, 0, 0]);
+        }
+        let ang = dy.atan2(dx).rem_euclid(std::f32::consts::TAU);
+        let ty = ((ang / std::f32::consts::TAU) * th as f32) as u32 % th;
+        let tx = (((r - r_in) / (r_out - r_in)) * (tw - 1) as f32) as u32;
+        let p = tex.get_pixel(tw - 1 - tx.min(tw - 1), ty);
+        Rgba([(p[0] as u32 * tint.0 as u32 / 255) as u8, (p[1] as u32 * tint.1 as u32 / 255) as u8, (p[2] as u32 * tint.2 as u32 / 255) as u8, p[3]])
+    })
 }

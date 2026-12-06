@@ -87,6 +87,8 @@ export const api = {
   analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
   findOutputfiles: (game: string) => invoke<OutputFile[]>("find_outputfiles", { game }),
   cursorPreview: (recipe: Recipe) => invoke<string>("cursor_preview", { recipe }),
+  ringList: () => invoke<{ id: string; label: string }[]>("ring_list"),
+  ringPreview: (style: string) => invoke<string | null>("ring_preview", { style }),
 };
 
 export function errText(e: unknown): string {

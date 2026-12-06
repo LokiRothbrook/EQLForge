@@ -1017,6 +1017,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "eqlforge-engine",
+ "image",
  "serde_json",
 ]
 

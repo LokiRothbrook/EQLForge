@@ -392,16 +392,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           </div>
         );
       case "ring":
-        return (
-          <div className="card">
-            <h3>Target ring</h3>
-            <select value={r.targetRing.style} onChange={(e) => set({ targetRing: { style: e.target.value } })}>
-              <option value="stock">Game's own</option>
-              <option value="plasma">Neon plasma (con colored)</option>
-            </select>
-            <p className="hint">The class rings from Heraldry, Reliquary and Mythos are added as they're ported.</p>
-          </div>
-        );
+        return <RingSection {...p} />;
       case "bags":
         return <BagsSection {...p} />;
       case "compass":
@@ -470,6 +461,37 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       {!enabled && <div className="notice warn">This part is still being moved over from the NeonNorrath, Heraldry, Reliquary and Mythos skins. You can set it now; it will be used once it's ready.</div>}
       <div className={enabled ? "" : "card-dim"}>{body}</div>
     </>
+  );
+}
+
+function RingSection(p: Props) {
+  const r = p.recipe;
+  const [rings, setRings] = useState<{ id: string; label: string }[]>([]);
+  const [img, setImg] = useState<string | null>(null);
+  useEffect(() => { api.ringList().then(setRings).catch(() => {}); }, []);
+  useEffect(() => {
+    let live = true;
+    api.ringPreview(r.targetRing.style).then((u) => live && setImg(u)).catch(() => live && setImg(null));
+    return () => { live = false; };
+  }, [r.targetRing.style]);
+  return (
+    <div className="card">
+      <h3>Target ring</h3>
+      <p className="small muted">The ring under your target. It takes the target's con color in game (the preview shows yellow). Class rings come from the Heraldry, Reliquary and Mythos skins and turn slowly.</p>
+      <div className="row" style={{ alignItems: "flex-start", marginTop: 10 }}>
+        <div className="list grow" style={{ maxHeight: 380, overflow: "auto" }}>
+          {rings.map((x) => (
+            <div key={x.id} className={`item ${r.targetRing.style === x.id ? "sel" : ""}`} style={{ cursor: "pointer" }} onClick={() => p.setRecipe({ ...r, targetRing: { style: x.id } })}>
+              <span className={`dot ${r.targetRing.style === x.id ? "ok" : ""}`} />
+              {x.label}
+            </div>
+          ))}
+        </div>
+        <div style={{ width: 180, height: 180, borderRadius: 8, background: "radial-gradient(#5a6b4e, #2d3a2a)", display: "grid", placeItems: "center", border: "1px solid var(--line)" }}>
+          {img ? <img src={img} alt="Ring preview" width={160} height={160} /> : <span className="faint small">Game's own ring</span>}
+        </div>
+      </div>
+    </div>
   );
 }
 
