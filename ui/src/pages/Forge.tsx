@@ -1,0 +1,718 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { listen } from "@tauri-apps/api/event";
+import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, errText } from "../api";
+import { Check, ColorInput, Soon } from "../widgets";
+
+type Step = "game" | "look" | "customize" | "build";
+type Section =
+  | "colors" | "background" | "gauges" | "frames" | "cursors" | "ring"
+  | "bags" | "compass" | "player" | "spellbook" | "layout" | "advanced";
+
+const SECTIONS: { id: Section; label: string; key: string }[] = [
+  { id: "colors", label: "Colors", key: "palette" },
+  { id: "background", label: "Backgrounds", key: "background" },
+  { id: "gauges", label: "Health & mana bars", key: "gauges.colors" },
+  { id: "frames", label: "Window frames", key: "frames" },
+  { id: "cursors", label: "Cursors", key: "cursors" },
+  { id: "ring", label: "Target ring", key: "targetRing" },
+  { id: "bags", label: "Bags & bank", key: "bags" },
+  { id: "compass", label: "Compass & clock", key: "compass" },
+  { id: "player", label: "Player & pet windows", key: "playerWindow" },
+  { id: "spellbook", label: "Spellbook", key: "spellbook" },
+  { id: "layout", label: "Window layout", key: "hudLayouts" },
+  { id: "advanced", label: "Advanced", key: "parts" },
+];
+
+interface Props {
+  info: AppInfo;
+  presets: PalettePreset[];
+  game: string | null;
+  install: InstallInfo | null;
+  chooseGame: (path: string) => Promise<InstallInfo>;
+  recipe: Recipe;
+  setRecipe: (r: Recipe) => void;
+  refreshInstall: () => Promise<unknown>;
+}
+
+export default function Forge(p: Props) {
+  const [step, setStep] = useState<Step>(p.install?.ok ? "look" : "game");
+  const [section, setSection] = useState<Section>("colors");
+  const ready = !!p.install?.ok;
+  const impl = (k: string) => p.info.implemented.includes(k);
+
+  const go = (s: Step) => {
+    if (!ready && s !== "game") return;
+    setStep(s);
+  };
+
+  return (
+    <div className="forge">
+      <aside className="steps">
+        <StepBtn n={1} label="Game folder" sub={ready ? "Found" : "Choose it first"} active={step === "game"} done={ready} onClick={() => go("game")} />
+        <StepBtn n={2} label="Starting look" sub="Pick a style" active={step === "look"} done={false} onClick={() => go("look")} />
+        <StepBtn n={3} label="Customize" sub="Colors & features" active={step === "customize"} done={false} onClick={() => go("customize")} />
+        {step === "customize" && (
+          <div className="substeps">
+            {SECTIONS.map((s) => (
+              <button key={s.id} className={`substep ${section === s.id ? "active" : ""}`} onClick={() => setSection(s.id)}>
+                {s.label}
+                {!impl(s.key) && <span className="soon">soon</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        <StepBtn n={4} label="Build & install" sub="Write your UI" active={step === "build"} done={false} onClick={() => go("build")} />
+      </aside>
+
+      <section className="content">
+        <div className="section">
+          {step === "game" && <GameStep {...p} next={() => setStep("look")} />}
+          {step === "look" && <LookStep {...p} next={() => setStep("customize")} />}
+          {step === "customize" && <Customize {...p} section={section} impl={impl} />}
+          {step === "build" && <BuildStep {...p} />}
+          {step !== "game" && step !== "build" && (
+            <div className="row" style={{ marginTop: 20 }}>
+              <button className="btn primary" onClick={() => setStep(step === "look" ? "customize" : "build")}>
+                {step === "look" ? "Next: customize" : "Next: build & install"}
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <aside className="previewcol">
+        <h3>Preview</h3>
+        <Preview game={ready ? p.game : null} recipe={p.recipe} />
+        <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
+      </aside>
+    </div>
+  );
+}
+
+function StepBtn(p: { n: number; label: string; sub: string; active: boolean; done: boolean; onClick: () => void }) {
+  return (
+    <button className={`step ${p.active ? "active" : ""} ${p.done ? "done" : ""}`} onClick={p.onClick}>
+      <span className="num">{p.done ? "✓" : p.n}</span>
+      <span>
+        <div className="lbl">{p.label}</div>
+        <div className="sub">{p.sub}</div>
+      </span>
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ preview
+function Preview({ game, recipe }: { game: string | null; recipe: Recipe }) {
+  const [img, setImg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+  const key = JSON.stringify(recipe);
+
+  useEffect(() => {
+    if (!game) return;
+    const my = ++seq.current;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const url = await api.preview(game, recipe);
+        if (my === seq.current) {
+          setImg(url);
+          setError(null);
+        }
+      } catch (e) {
+        if (my === seq.current) setError(errText(e));
+      } finally {
+        if (my === seq.current) setBusy(false);
+      }
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, key]);
+
+  if (!game) return <div className="preview-frame"><div className="preview-empty">Choose your game folder to see a preview built from your own files.</div></div>;
+  return (
+    <>
+      <div className="preview-frame">
+        {img ? <img src={img} alt="Preview of your UI" /> : <div className="preview-empty">Building preview…</div>}
+        {busy && img && <span className="busy">Updating…</span>}
+      </div>
+      {error && <div className="notice bad small">{error}</div>}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ step 1
+function GameStep(p: Props & { next: () => void }) {
+  const [found, setFound] = useState<InstallInfo[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.detectInstalls().then(setFound).catch(() => setFound([]));
+  }, []);
+
+  const pick = async (path: string) => {
+    setChecking(true);
+    setProblem(null);
+    try {
+      const i = await p.chooseGame(path);
+      if (!i.ok) setProblem(i.problem);
+    } catch (e) {
+      setProblem(errText(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const browse = async () => {
+    const d = await open({ directory: true, title: "Choose your EverQuest Legends folder (the one with eqgame.exe)" });
+    if (typeof d === "string") pick(d);
+  };
+
+  return (
+    <>
+      <h2>Where is EverQuest Legends?</h2>
+      <p className="lead">EQL Forge builds your UI from the game's own files, so it needs the game folder: the one that has <code>eqgame.exe</code> and a <code>uifiles</code> folder in it.</p>
+
+      {p.install?.ok && (
+        <div className="notice ok">
+          Using <b>{p.install.path}</b>. Found {p.install.skins.length} UI skins
+          {p.install.characters.length > 0 && <> and settings for {p.install.characters.join(", ")}</>}.
+        </div>
+      )}
+
+      <div className="card">
+        <h3>Found on this computer</h3>
+        {found === null ? (
+          <p className="muted">Looking…</p>
+        ) : found.length === 0 ? (
+          <p className="muted">Nothing found in the usual places. Use <b>Browse</b> below.</p>
+        ) : (
+          <div className="list">
+            {found.map((f) => (
+              <div className={`item ${p.game === f.path ? "sel" : ""}`} key={f.path}>
+                <span className={`dot ${f.ok ? "ok" : ""}`} />
+                <span className="grow ellipsis mono small" title={f.path}>{f.path}</span>
+                <button className="btn small" disabled={checking} onClick={() => pick(f.path)}>{p.game === f.path ? "In use" : "Use this"}</button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn" onClick={browse} disabled={checking}>Browse…</button>
+          <span className="hint">On Linux, the game is usually inside a Wine or Lutris folder, under <code>drive_c</code>.</span>
+        </div>
+        {problem && <div className="notice bad">{problem}</div>}
+      </div>
+
+      {p.install?.ok && (
+        <div className="row" style={{ marginTop: 16 }}>
+          <button className="btn primary" onClick={p.next}>Next: pick a starting look</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ step 2
+function LookStep(p: Props & { next: () => void }) {
+  const r = p.recipe;
+  const groups = useMemo(() => {
+    const g: Record<string, PalettePreset[]> = {};
+    p.presets.forEach((x) => (g[x.group] ||= []).push(x));
+    return g;
+  }, [p.presets]);
+
+  const choose = (pr: PalettePreset) =>
+    p.setRecipe({ ...r, style: "neon", palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
+
+  const openForged = async (skin: string) => {
+    if (!p.game) return;
+    try {
+      p.setRecipe(await api.loadForgedRecipe(p.game, skin));
+    } catch (e) {
+      alert(errText(e));
+    }
+  };
+
+  const importFile = async () => {
+    const f = await open({ filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
+    if (typeof f === "string") {
+      try {
+        p.setRecipe(await api.importRecipe(f));
+      } catch (e) {
+        alert(errText(e));
+      }
+    }
+  };
+
+  return (
+    <>
+      <h2>Pick a starting look</h2>
+      <p className="lead">This is only a starting point. Every color and feature can be changed in the next step.</p>
+
+      <div className="card">
+        <h3>The game's own look</h3>
+        <div className="looks">
+          <button className={`preset look ${r.style === "stock" ? "active" : ""}`} onClick={() => p.setRecipe({ ...r, style: "stock" })}>
+            <div className="bar" style={{ background: "linear-gradient(90deg,#2b2b2b,#555,#2b2b2b)" }} />
+            <div className="nm">Default</div>
+            <div className="desc">Keeps the game's art and colors. You can still add features like bags and the compass clock.</div>
+          </button>
+        </div>
+      </div>
+
+      {Object.entries(groups).map(([group, list]) => (
+        <div className="card" key={group}>
+          <h3>{group === "Neon" ? "Neon" : "Classic colors"}</h3>
+          <p className="small muted">{group === "Neon" ? "Glowing frames, glass buttons and a nebula background." : "Calmer, non-neon colors on the same frames and buttons."}</p>
+          <div className="presets" style={{ marginTop: 10 }}>
+            {list.map((pr) => (
+              <button key={pr.id} className={`preset ${r.style === "neon" && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
+                <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+                <div className="nm">{pr.name}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <div className="card">
+        <h3>Start from something you made</h3>
+        {p.install && p.install.forged.length > 0 ? (
+          <div className="list">
+            {p.install.forged.map((s) => (
+              <div className="item" key={s}>
+                <span className="grow">{s}</span>
+                <button className="btn small" onClick={() => openForged(s)}>Open</button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted small">UIs you build with EQL Forge show up here, so you can change them later or rebuild them after a game patch.</p>
+        )}
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn" onClick={importFile}>Open a recipe file…</button>
+          <span className="hint">Recipes are small files people share. They contain your choices, never game files.</span>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ step 3
+function Customize(p: Props & { section: Section; impl: (k: string) => boolean }) {
+  const r = p.recipe;
+  const set = (patch: Partial<Recipe>) => p.setRecipe({ ...r, ...patch });
+  const sec = SECTIONS.find((s) => s.id === p.section)!;
+  const enabled = p.impl(sec.key);
+  const stock = r.style === "stock";
+
+  const body = (() => {
+    switch (p.section) {
+      case "colors":
+        return (
+          <>
+            {stock && <div className="notice">You're using the game's own look, so these colors aren't used. Pick a Neon or Classic look in step 2 to use them.</div>}
+            <div className="card">
+              <h3>Main and accent colors</h3>
+              <p className="small muted">The main color is used for frames and glows, the accent for highlights and pressed buttons. Health, mana, con colors and bag colors keep their own colors.</p>
+              <div className="row" style={{ marginTop: 10 }}>
+                <ColorInput label="Main" value={r.palette.main} onChange={(v) => set({ palette: { ...r.palette, main: v, preset: "custom" } })} />
+                <ColorInput label="Accent" value={r.palette.accent} onChange={(v) => set({ palette: { ...r.palette, accent: v, preset: "custom" } })} />
+                <Check label="Light window backgrounds (gray palettes)" checked={r.palette.lightBackground} onChange={(v) => set({ palette: { ...r.palette, lightBackground: v } })} />
+              </div>
+            </div>
+            <div className="card">
+              <h3>Presets</h3>
+              <div className="presets">
+                {p.presets.map((pr) => (
+                  <button key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`}
+                    onClick={() => set({ palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } })}>
+                    <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+                    <div className="nm">{pr.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        );
+      case "background":
+        return <BackgroundSection {...p} />;
+      case "gauges":
+        return (
+          <div className="card">
+            <h3>Bar colors</h3>
+            <p className="small muted">Your health color is also used for pet health bars, so every health bar matches.</p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <ColorInput label="Health" value={r.gauges.hp} onChange={(v) => set({ gauges: { ...r.gauges, hp: v } })} />
+              <ColorInput label="Mana" value={r.gauges.mana} onChange={(v) => set({ gauges: { ...r.gauges, mana: v } })} />
+              <ColorInput label="Endurance" value={r.gauges.endurance} onChange={(v) => set({ gauges: { ...r.gauges, endurance: v } })} />
+              <button className="btn small" onClick={async () => { const d = await api.defaultRecipe(); set({ gauges: { ...r.gauges, hp: d.gauges.hp, mana: d.gauges.mana, endurance: d.gauges.endurance } }); }}>Reset</button>
+            </div>
+            <div className="row" style={{ marginTop: 14 }}>
+              <Check label="Liquid bars (sloshing surface and rising bubbles)" checked={r.gauges.liquid} onChange={(v) => set({ gauges: { ...r.gauges, liquid: v } })} disabled={!p.impl("gauges.liquid")} />
+              {!p.impl("gauges.liquid") && <Soon />}
+            </div>
+          </div>
+        );
+      case "frames":
+        return (
+          <div className="card">
+            <h3>Window frames</h3>
+            <Check label="Rounded frames with a soft outer glow, textured title bars" checked={r.frames.roundedGlow} onChange={(v) => set({ frames: { ...r.frames, roundedGlow: v } })} />
+            <Check label="Slow pulse on window borders" checked={r.frames.pulse} onChange={(v) => set({ frames: { ...r.frames, pulse: v } })} />
+            <div className="row" style={{ marginTop: 10 }}>
+              <Check label="Use my own border color" checked={!!r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v ? r.palette.main : null } })} />
+              {r.frames.borderColor && <ColorInput label="Border" value={r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v } })} />}
+            </div>
+          </div>
+        );
+      case "cursors":
+        return (
+          <div className="card">
+            <h3>Cursors</h3>
+            <div className="row">
+              {["stock", "neon", "custom"].map((s) => (
+                <label key={s} className="check"><input type="radio" checked={r.cursors.set === s} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{s === "stock" ? "Game's own" : s === "neon" ? "Neon set" : "Build my own"}</label>
+              ))}
+            </div>
+            {r.cursors.set === "custom" && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <ColorInput label="Fill" value={r.cursors.fill ?? "#a855ff"} onChange={(v) => set({ cursors: { ...r.cursors, fill: v } })} />
+                <ColorInput label="Border" value={r.cursors.border ?? "#ffffff"} onChange={(v) => set({ cursors: { ...r.cursors, border: v } })} />
+                <ColorInput label="Glow" value={r.cursors.glow ?? "#ff46d6"} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />
+              </div>
+            )}
+            <p className="hint">Cursors are still images: the game shows only the first frame of animated cursors.</p>
+          </div>
+        );
+      case "ring":
+        return (
+          <div className="card">
+            <h3>Target ring</h3>
+            <select value={r.targetRing.style} onChange={(e) => set({ targetRing: { style: e.target.value } })}>
+              <option value="stock">Game's own</option>
+              <option value="plasma">Neon plasma (con colored)</option>
+            </select>
+            <p className="hint">The class rings from Heraldry, Reliquary and Mythos are added as they're ported.</p>
+          </div>
+        );
+      case "bags":
+        return <BagsSection {...p} />;
+      case "compass":
+        return (
+          <div className="card">
+            <h3>Compass</h3>
+            <div className="row">
+              {[["stock", "Game's own"], ["info", "Compass with info rows"], ["clock", "Big digital clock"]].map(([v, l]) => (
+                <label key={v} className="check"><input type="radio" checked={r.compass.mode === v} onChange={() => set({ compass: { ...r.compass, mode: v } })} />{l}</label>
+              ))}
+            </div>
+            {r.compass.mode === "info" && (
+              <>
+                <p className="small muted" style={{ marginTop: 10 }}>Rows shown at first (each can be turned on or off in game by right-clicking the compass):</p>
+                <Check label="Location (X Y Z)" checked={r.compass.showLocation} onChange={(v) => set({ compass: { ...r.compass, showLocation: v } })} />
+                <Check label="Zone name" checked={r.compass.showZone} onChange={(v) => set({ compass: { ...r.compass, showZone: v } })} />
+                <Check label="Norrath time" checked={r.compass.showNorrathTime} onChange={(v) => set({ compass: { ...r.compass, showNorrathTime: v } })} />
+                <Check label="Local time" checked={r.compass.showLocalTime} onChange={(v) => set({ compass: { ...r.compass, showLocalTime: v } })} />
+              </>
+            )}
+          </div>
+        );
+      case "player":
+        return (
+          <div className="card">
+            <h3>Player and pet windows</h3>
+            <Check label="% next to health, mana and endurance numbers" checked={r.playerWindow.percentLabels} onChange={(v) => set({ playerWindow: { ...r.playerWindow, percentLabels: v } })} />
+            <Check label="Pet health as numbers" checked={r.playerWindow.petHpNumbers} onChange={(v) => set({ playerWindow: { ...r.playerWindow, petHpNumbers: v } })} />
+            <Check label="Wider pet window" checked={r.playerWindow.widePetWindow} onChange={(v) => set({ playerWindow: { ...r.playerWindow, widePetWindow: v } })} />
+            <p className="hint">A stats layout (AC, ATK, unspent AA, weapon slots) is planned for this section.</p>
+          </div>
+        );
+      case "spellbook":
+        return (
+          <div className="card">
+            <h3>Spellbook</h3>
+            <select value={r.spellbook.style} onChange={(e) => set({ spellbook: { style: e.target.value } })}>
+              <option value="stock">Game's own</option>
+              <option value="galaxy">Galaxy</option>
+            </select>
+          </div>
+        );
+      case "layout":
+        return (
+          <div className="card">
+            <h3>Window layout</h3>
+            <Check label="Include designed layouts for 720p, 1080p, 1440p and 4K" checked={r.hudLayouts} onChange={(v) => set({ hudLayouts: v })} />
+            <p className="hint">Used only if you load the UI with <code>/loadskin Name 0</code>, which resets your window positions. <code>/loadskin Name 1</code> keeps your own layout.</p>
+          </div>
+        );
+      case "advanced":
+        return <AdvancedSection {...p} />;
+    }
+  })();
+
+  return (
+    <>
+      <h2>{sec.label}</h2>
+      {!enabled && <div className="notice warn">This part is still being moved over from the NeonNorrath, Heraldry, Reliquary and Mythos skins. You can set it now; it will be used once it's ready.</div>}
+      <div className={enabled ? "" : "card-dim"}>{body}</div>
+    </>
+  );
+}
+
+function BackgroundSection(p: Props) {
+  const r = p.recipe;
+  const set = (patch: Partial<Recipe["background"]>) => p.setRecipe({ ...r, background: { ...r.background, ...patch } });
+  const [report, setReport] = useState<import("../api").ImageReport | null>(null);
+
+  const pickImage = async () => {
+    const f = await open({ filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "tga", "bmp"] }] });
+    if (typeof f !== "string") return;
+    try {
+      setReport(await api.analyzeImage(f));
+      set({ material: "custom", image: f });
+    } catch (e) {
+      alert(errText(e));
+    }
+  };
+
+  return (
+    <>
+      <div className="card">
+        <h3>Window background</h3>
+        <div className="row">
+          {[["nebula", "Nebula (generated)"], ["stock", "Game's own"], ["custom", "My own image"]].map(([v, l]) => (
+            <label key={v} className="check"><input type="radio" checked={r.background.material === v} onChange={() => (v === "custom" && !r.background.image ? pickImage() : set({ material: v }))} />{l}</label>
+          ))}
+        </div>
+        {r.background.material === "nebula" && (
+          <div className="row" style={{ marginTop: 12 }}>
+            <span className="lbl2">Variation</span>
+            <button className="btn small" onClick={() => set({ seed: Math.floor(Math.random() * 1e9) })}>New pattern</button>
+            <button className="btn small" onClick={() => set({ seed: 1234 })}>Original</button>
+          </div>
+        )}
+        {r.background.material !== "stock" && (
+          <div className="row" style={{ marginTop: 12 }}>
+            <span className="lbl2">Brightness</span>
+            <input type="range" min={0.4} max={1.6} step={0.05} value={r.background.brightness} onChange={(e) => set({ brightness: parseFloat(e.target.value) })} />
+            <span className="small muted">{Math.round(r.background.brightness * 100)}%</span>
+          </div>
+        )}
+      </div>
+      {r.background.material === "custom" && (
+        <div className="card">
+          <h3>Your image</h3>
+          <p className="small mono ellipsis" title={r.background.image ?? ""}>{r.background.image ?? "none"}</p>
+          <button className="btn small" onClick={pickImage}>Choose another…</button>
+          <div className="notice small">
+            Any PNG, JPG, WebP or TGA works. EQL Forge makes it square, resizes it to 1024×1024 (the game needs power-of-two sizes) and blends the edges so it repeats without lines. 512×512 or larger looks best; dark, calm images keep text easy to read.
+          </div>
+          {report && report.advice.length > 0 && (
+            <div className="notice warn small">
+              {report.advice.map((a) => <div key={a}>• {a}</div>)}
+            </div>
+          )}
+          {report && report.advice.length === 0 && <div className="notice ok small">This image looks good for a background.</div>}
+        </div>
+      )}
+    </>
+  );
+}
+
+const BAG_DEFAULT_COLORS = ["#a855ff", "#ff46d6", "#28c8ff", "#34e8b2", "#ffb830", "#ff2e6e", "#466eff", "#a0ff3c", "#ff8030", "#ce96ff", "#28e6e6", "#ff78aa"];
+
+function BagsSection(p: Props) {
+  const r = p.recipe;
+  const b = r.bags;
+  const set = (patch: Partial<Recipe["bags"]>) => p.setRecipe({ ...r, bags: { ...b, ...patch } });
+  const color = (i: number) => b.colors[i] ?? BAG_DEFAULT_COLORS[i % BAG_DEFAULT_COLORS.length];
+  const setColor = (i: number, v: string) => {
+    const c = [...Array(12)].map((_, k) => color(k));
+    c[i] = v;
+    set({ colors: c });
+  };
+  const sizes = (list: number[], key: "inventory" | "bank", title: string) => (
+    <div className="field">
+      <label>{title}</label>
+      <div className="bagrow">
+        {list.map((n, i) => (
+          <div className="bagcell" key={i}>
+            <input type="number" min={0} max={50} value={n} onChange={(e) => {
+              const v = Math.max(0, Math.min(50, parseInt(e.target.value || "0")));
+              const nl = [...list];
+              nl[i] = v;
+              set({ [key]: nl } as Partial<Recipe["bags"]>);
+            }} />
+            {key === "inventory" && <span className="swatch" style={{ background: color(i) }} />}
+            <span className="faint small">{i + 1}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <div className="card">
+        <h3>Bag style</h3>
+        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />All bags in one window (any bag size, color-coded)</label>
+        <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own bag windows</label>
+      </div>
+      {b.mode === "views" && (
+        <>
+          <div className="card">
+            <h3>Bag sizes</h3>
+            <p className="small muted">How many slots each bag has (0 = no bag). The largest bags hold 50.</p>
+            {sizes(b.inventory, "inventory", "Inventory bags")}
+            {sizes(b.bank, "bank", "Bank bags")}
+            <div className="notice small">Reading your bag sizes straight from a <code>/outputfile inventory</code> file is coming here, so you won't have to type them.</div>
+          </div>
+          <div className="card">
+            <h3>Bag colors</h3>
+            <div className="row">
+              {[...Array(12)].map((_, i) => <ColorInput key={i} label={`${i + 1}`} value={color(i)} onChange={(v) => setColor(i, v)} />)}
+            </div>
+            <button className="btn small" style={{ marginTop: 10 }} onClick={() => set({ colors: [] })}>Reset colors</button>
+          </div>
+          <div className="card">
+            <h3>Bank preview</h3>
+            <Check label="Add a Bank tab to the inventory window (view only, with tooltips)" checked={b.bankPreview} onChange={(v) => set({ bankPreview: v })} />
+            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker.</p>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const PARTS: { id: string; label: string; desc: string }[] = [
+  { id: "frames", label: "Window frames", desc: "Borders and inner frames" },
+  { id: "titles", label: "Title bars", desc: "The bar with the window name" },
+  { id: "buttons", label: "Buttons", desc: "Regular and title-bar buttons" },
+  { id: "scrollbars", label: "Scrollbars", desc: "Arrows, thumbs and gutters" },
+  { id: "gauges", label: "Bar frames", desc: "Gauge backgrounds (bar colors are set in Health & mana bars)" },
+  { id: "chrome", label: "Everything else", desc: "Other recolored window art" },
+];
+
+function AdvancedSection(p: Props) {
+  const r = p.recipe;
+  const setPart = (id: string, k: "main" | "accent", v: string | null) => {
+    const parts = { ...r.parts, [id]: { ...(r.parts[id] ?? {}), [k]: v } };
+    p.setRecipe({ ...r, parts });
+  };
+  return (
+    <>
+      <div className="notice">Give parts of the UI their own colors. Anything you don't change follows your main and accent colors.</div>
+      {PARTS.map((part) => {
+        const o = r.parts[part.id] ?? {};
+        return (
+          <div className="card" key={part.id}>
+            <div className="row">
+              <div className="grow">
+                <h3>{part.label}</h3>
+                <div className="small muted">{part.desc}</div>
+              </div>
+              <Check label="Own main" checked={!!o.main} onChange={(v) => setPart(part.id, "main", v ? r.palette.main : null)} />
+              {o.main && <ColorInput label="" value={o.main} onChange={(v) => setPart(part.id, "main", v)} />}
+              <Check label="Own accent" checked={!!o.accent} onChange={(v) => setPart(part.id, "accent", v ? r.palette.accent : null)} />
+              {o.accent && <ColorInput label="" value={o.accent} onChange={(v) => setPart(part.id, "accent", v)} />}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ step 4
+function BuildStep(p: Props) {
+  const r = p.recipe;
+  const [problems, setProblems] = useState<string[]>([]);
+  const [progress, setProgress] = useState<{ fraction: number; message: string } | null>(null);
+  const [report, setReport] = useState<BuildReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const exists = p.install?.skins.some((s) => s.toLowerCase() === r.name.toLowerCase());
+  const forged = p.install?.forged.some((s) => s.toLowerCase() === r.name.toLowerCase());
+
+  useEffect(() => {
+    api.validateRecipe(r).then(setProblems).catch(() => {});
+  }, [r]);
+
+  useEffect(() => {
+    const un = listen<{ fraction: number; message: string }>("build-progress", (e) => setProgress(e.payload));
+    return () => { un.then((f) => f()); };
+  }, []);
+
+  const build = async () => {
+    if (!p.game) return;
+    setError(null);
+    setReport(null);
+    setProgress({ fraction: 0, message: "Starting" });
+    try {
+      setReport(await api.buildSkin(p.game, r));
+      await p.refreshInstall();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const exportRecipe = async () => {
+    const f = await save({ defaultPath: `${r.name}.eqlforge.json`, filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
+    if (f) await api.exportRecipe(f, r).catch((e) => alert(errText(e)));
+  };
+
+  return (
+    <>
+      <h2>Build &amp; install</h2>
+      <p className="lead">Your UI is written as a new folder in the game's <code>uifiles</code> folder. The game's own UI files are never changed.</p>
+      <div className="card">
+        <div className="field">
+          <label>Name of your UI (letters and numbers, no spaces)</label>
+          <input type="text" value={r.name} onChange={(e) => p.setRecipe({ ...r, name: e.target.value.replace(/\s/g, "") })} style={{ maxWidth: 320 }} />
+        </div>
+        {exists && !forged && <div className="notice bad">A UI called <b>{r.name}</b> already exists and wasn't made by EQL Forge. Pick another name so it isn't replaced.</div>}
+        {forged && <div className="notice">This replaces the <b>{r.name}</b> you built before.</div>}
+        {problems.map((x) => <div className="notice bad" key={x}>{x}</div>)}
+        <div className="row" style={{ marginTop: 14 }}>
+          <button className="btn primary big" disabled={!!progress || problems.length > 0 || (exists && !forged)} onClick={build}>
+            {progress ? "Building…" : forged ? "Rebuild my UI" : "Build my UI"}
+          </button>
+          <button className="btn" onClick={exportRecipe}>Save recipe file…</button>
+        </div>
+        {progress && (
+          <div style={{ marginTop: 14 }}>
+            <div className="progress"><div style={{ width: `${Math.round(progress.fraction * 100)}%` }} /></div>
+            <div className="small muted" style={{ marginTop: 6 }}>{progress.message}…</div>
+          </div>
+        )}
+        {error && <div className="notice bad">{error}</div>}
+      </div>
+
+      {report && (
+        <div className="card">
+          <h3>Done!</h3>
+          <div className="notice ok">Wrote {report.files} files to <span className="mono small">{report.folder}</span>.</div>
+          {report.warnings.map((w) => <div className="notice warn small" key={w}>{w}</div>)}
+          <p><b>To use it in game</b>, type:</p>
+          <p><code>/loadskin {r.name} 1</code> &nbsp;<span className="muted small">keeps your window positions</span></p>
+          {r.hudLayouts && <p><code>/loadskin {r.name} 0</code> &nbsp;<span className="muted small">uses EQL Forge's designed layout (resets window positions)</span></p>}
+          <div className="notice small">If chat windows go missing after loading a UI, camp to the character screen and log back in instead of using <code>/loadskin</code> again.</div>
+          <div className="row">
+            <button className="btn" onClick={() => openPath(report.folder)}>Open the folder</button>
+          </div>
+          <details style={{ marginTop: 10 }}>
+            <summary className="small muted">Build details</summary>
+            <pre className="small mono muted" style={{ whiteSpace: "pre-wrap" }}>{report.log.join("\n")}</pre>
+          </details>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,1 +1,224 @@
-pub fn run() {}
+//! Lokisoft EQL Forge — desktop shell. All real work happens in the engine;
+//! these commands are thin wrappers the React UI calls.
+
+use base64::Engine as _;
+use eqlforge_engine::{features, install, recipe, settings, Recipe};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::{Emitter, Manager};
+
+type Res<T> = Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    format!("{e:#}")
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AppConfig {
+    game_path: Option<PathBuf>,
+    /// Last recipe being edited (restored on start).
+    recipe: Option<Recipe>,
+    /// Player saw the welcome guide.
+    welcomed: bool,
+}
+
+fn config_path(app: &tauri::AppHandle) -> Res<PathBuf> {
+    let dir = app.path().app_config_dir().map_err(err)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    Ok(dir.join("config.json"))
+}
+
+#[tauri::command]
+fn get_config(app: tauri::AppHandle) -> Res<AppConfig> {
+    let p = config_path(&app)?;
+    Ok(std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+}
+
+#[tauri::command]
+fn set_config(app: tauri::AppHandle, config: AppConfig) -> Res<()> {
+    std::fs::write(config_path(&app)?, serde_json::to_string_pretty(&config).map_err(err)?).map_err(err)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    version: String,
+    implemented: Vec<&'static str>,
+    backup_folder: PathBuf,
+}
+
+#[tauri::command]
+fn app_info(app: tauri::AppHandle) -> AppInfo {
+    AppInfo {
+        version: app.package_info().version.to_string(),
+        implemented: features::implemented(),
+        backup_folder: settings::backup_root(),
+    }
+}
+
+#[tauri::command]
+async fn detect_installs() -> Vec<install::InstallInfo> {
+    tauri::async_runtime::spawn_blocking(install::detect).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn inspect_install(path: PathBuf) -> install::InstallInfo {
+    tauri::async_runtime::spawn_blocking(move || install::inspect(&path)).await.unwrap()
+}
+
+#[tauri::command]
+fn palette_presets() -> Vec<recipe::PalettePreset> {
+    recipe::palette_presets()
+}
+
+#[tauri::command]
+fn default_recipe() -> Recipe {
+    Recipe::default()
+}
+
+#[tauri::command]
+fn validate_recipe(recipe: Recipe) -> Vec<String> {
+    recipe.validate()
+}
+
+/// The recipe stored inside a skin EQL Forge built earlier.
+#[tauri::command]
+fn load_forged_recipe(game: PathBuf, skin: String) -> Res<Recipe> {
+    let p = install::uifiles(&game).join(&skin).join(eqlforge_engine::skin::MARKER);
+    let t = std::fs::read_to_string(&p).map_err(|_| format!("{skin} has no EQL Forge recipe"))?;
+    Recipe::from_json(&t).map_err(err)
+}
+
+#[tauri::command]
+fn import_recipe(path: PathBuf) -> Res<Recipe> {
+    Recipe::from_json(&std::fs::read_to_string(&path).map_err(err)?).map_err(err)
+}
+
+#[tauri::command]
+fn export_recipe(path: PathBuf, recipe: Recipe) -> Res<()> {
+    std::fs::write(path, recipe.to_json()).map_err(err)
+}
+
+/// Preview scene as a PNG data URL.
+#[tauri::command]
+async fn preview(game: PathBuf, recipe: Recipe) -> Res<String> {
+    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::preview_png(&game, &recipe))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
+#[derive(Clone, Serialize)]
+struct Progress {
+    fraction: f32,
+    message: String,
+}
+
+#[tauri::command]
+async fn build_skin(app: tauri::AppHandle, game: PathBuf, recipe: Recipe) -> Res<eqlforge_engine::BuildReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // settings snapshot first, so anything that follows can be undone
+        let _ = settings::create_snapshot(&game, &format!("Before building {}", recipe.name), true);
+        let mut cb = |f: f32, m: &str| {
+            let _ = app.emit("build-progress", Progress { fraction: f, message: m.to_string() });
+        };
+        eqlforge_engine::build(&game, &recipe, None, &mut cb)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+#[tauri::command]
+fn list_snapshots(game: PathBuf) -> Res<Vec<settings::Snapshot>> {
+    settings::list_snapshots(&game).map_err(err)
+}
+
+#[tauri::command]
+fn create_snapshot(game: PathBuf, label: String) -> Res<settings::Snapshot> {
+    settings::create_snapshot(&game, &label, false).map_err(err)
+}
+
+#[tauri::command]
+fn restore_snapshot(game: PathBuf, id: String, only: Option<Vec<String>>) -> Res<usize> {
+    settings::restore_snapshot(&game, &id, only.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn delete_snapshot(game: PathBuf, id: String) -> Res<()> {
+    settings::delete_snapshot(&game, &id).map_err(err)
+}
+
+#[tauri::command]
+fn snapshot_file(game: PathBuf, id: String, rel: String) -> Res<String> {
+    settings::snapshot_file(&game, &id, &rel).map_err(err)
+}
+
+#[tauri::command]
+fn config_files(game: PathBuf) -> Vec<String> {
+    settings::config_files(&game)
+        .into_iter()
+        .filter_map(|p| p.strip_prefix(&game).ok().map(|r| r.to_string_lossy().replace('\\', "/")))
+        .collect()
+}
+
+#[tauri::command]
+fn read_ini(game: PathBuf, rel: String) -> Res<Vec<settings::IniEntry>> {
+    settings::read_ini(&game, &rel).map_err(err)
+}
+
+#[tauri::command]
+fn edit_ini(game: PathBuf, rel: String, changes: Vec<settings::IniEntry>) -> Res<settings::Snapshot> {
+    settings::edit_ini(&game, &rel, &changes).map_err(err)
+}
+
+#[tauri::command]
+fn game_running() -> bool {
+    settings::game_running()
+}
+
+#[tauri::command]
+fn analyze_image(path: PathBuf) -> Res<eqlforge_engine::features::materials::ImageReport> {
+    eqlforge_engine::features::materials::analyze_file(&path).map_err(err)
+}
+
+pub fn run() {
+    // WebKitGTK's DMA-BUF renderer shows a blank window on many NVIDIA /
+    // rolling-release setups; the fallback costs nothing for this app.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            set_config,
+            app_info,
+            detect_installs,
+            inspect_install,
+            palette_presets,
+            default_recipe,
+            validate_recipe,
+            load_forged_recipe,
+            import_recipe,
+            export_recipe,
+            preview,
+            build_skin,
+            list_snapshots,
+            create_snapshot,
+            restore_snapshot,
+            delete_snapshot,
+            snapshot_file,
+            config_files,
+            read_ini,
+            edit_ini,
+            game_running,
+            analyze_image,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running EQL Forge");
+}

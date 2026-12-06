@@ -47,3 +47,9 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
     }
     s
 }
+
+/// Recipe options the engine can build today (the app greys out the rest
+/// while features are being ported).
+pub fn implemented() -> Vec<&'static str> {
+    vec!["style", "palette", "background", "gauges.colors", "parts"]
+}

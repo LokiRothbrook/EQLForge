@@ -1,0 +1,91 @@
+// Typed wrappers around the Tauri commands in src-tauri/src/lib.rs.
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { mockInvoke } from "./mock";
+
+const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+  inTauri ? tauriInvoke<T>(cmd, args) : (mockInvoke(cmd, args) as Promise<T>);
+
+export type Style = "stock" | "neon";
+
+export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
+export interface Background { material: string; image: string | null; brightness: number; seed: number }
+export interface Frames { roundedGlow: boolean; borderColor: string | null; pulse: boolean }
+export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
+export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null }
+export interface TargetRing { style: string }
+export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankPreview: boolean }
+export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean }
+export interface Spellbook { style: string }
+export interface PartOverride { main?: string | null; accent?: string | null }
+
+export interface Recipe {
+  version: number;
+  name: string;
+  base: string;
+  style: Style;
+  palette: Palette;
+  background: Background;
+  frames: Frames;
+  gauges: Gauges;
+  cursors: Cursors;
+  targetRing: TargetRing;
+  bags: Bags;
+  compass: Compass;
+  playerWindow: PlayerWindow;
+  spellbook: Spellbook;
+  hudLayouts: boolean;
+  parts: Record<string, PartOverride>;
+}
+
+export interface PalettePreset { id: string; name: string; group: string; main: string; accent: string; lightBackground: boolean }
+
+export interface InstallInfo {
+  path: string;
+  ok: boolean;
+  problem: string | null;
+  hasDefaultModern: boolean;
+  hasEqgame: boolean;
+  skins: string[];
+  forged: string[];
+  characters: string[];
+  stockFingerprint: string | null;
+}
+
+export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[] }
+export interface Snapshot { id: string; label: string; created: string; game: string; files: string[]; bytes: number; automatic: boolean }
+export interface IniEntry { section: string; key: string; value: string }
+export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean }
+export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
+export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
+
+export const api = {
+  getConfig: () => invoke<AppConfig>("get_config"),
+  setConfig: (config: AppConfig) => invoke<void>("set_config", { config }),
+  appInfo: () => invoke<AppInfo>("app_info"),
+  detectInstalls: () => invoke<InstallInfo[]>("detect_installs"),
+  inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
+  palettePresets: () => invoke<PalettePreset[]>("palette_presets"),
+  defaultRecipe: () => invoke<Recipe>("default_recipe"),
+  validateRecipe: (recipe: Recipe) => invoke<string[]>("validate_recipe", { recipe }),
+  loadForgedRecipe: (game: string, skin: string) => invoke<Recipe>("load_forged_recipe", { game, skin }),
+  importRecipe: (path: string) => invoke<Recipe>("import_recipe", { path }),
+  exportRecipe: (path: string, recipe: Recipe) => invoke<void>("export_recipe", { path, recipe }),
+  preview: (game: string, recipe: Recipe) => invoke<string>("preview", { game, recipe }),
+  buildSkin: (game: string, recipe: Recipe) => invoke<BuildReport>("build_skin", { game, recipe }),
+  listSnapshots: (game: string) => invoke<Snapshot[]>("list_snapshots", { game }),
+  createSnapshot: (game: string, label: string) => invoke<Snapshot>("create_snapshot", { game, label }),
+  restoreSnapshot: (game: string, id: string, only?: string[]) => invoke<number>("restore_snapshot", { game, id, only: only ?? null }),
+  deleteSnapshot: (game: string, id: string) => invoke<void>("delete_snapshot", { game, id }),
+  snapshotFile: (game: string, id: string, rel: string) => invoke<string>("snapshot_file", { game, id, rel }),
+  configFiles: (game: string) => invoke<string[]>("config_files", { game }),
+  readIni: (game: string, rel: string) => invoke<IniEntry[]>("read_ini", { game, rel }),
+  editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
+  gameRunning: () => invoke<boolean>("game_running"),
+  analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
+};
+
+export function errText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}

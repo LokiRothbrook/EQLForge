@@ -1,0 +1,265 @@
+import { useEffect, useMemo, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { api, IniEntry, Snapshot, errText } from "../api";
+
+interface Props {
+  game: string | null;
+  running: boolean;
+  goForge: () => void;
+}
+
+function size(n: number) {
+  return n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+}
+
+/** Friendly names for the game's config files. */
+function describe(rel: string): string {
+  const low = rel.toLowerCase();
+  if (low === "eqclient.ini") return "Game options (graphics, sound, interface)";
+  if (low === "defaults.ini") return "Default options";
+  if (low.startsWith("ui_")) {
+    const core = rel.slice(3, -4);
+    const [name, ...server] = core.split("_");
+    return `Window positions and UI for ${name} (${server.join("_")})`;
+  }
+  if (low.startsWith("userdata/")) return "Address book, ignore list, chat";
+  if (low.startsWith("launchpad")) return "Launcher settings";
+  if (low.startsWith("eqls")) return "Legends settings";
+  if (low === "_characters.ini") return "Character list";
+  if (/^[a-z]+_[a-z0-9]+\.ini$/i.test(rel)) {
+    const [name, ...server] = rel.slice(0, -4).split("_");
+    return `Hotkeys, socials and options for ${name} (${server.join("_")})`;
+  }
+  return "";
+}
+
+export default function Backups({ game, running, goForge }: Props) {
+  const [snaps, setSnaps] = useState<Snapshot[]>([]);
+  const [sel, setSel] = useState<Snapshot | null>(null);
+  const [label, setLabel] = useState("");
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [view, setView] = useState<"backups" | "edit">("backups");
+
+  const reload = async () => {
+    if (!game) return;
+    try {
+      const s = await api.listSnapshots(game);
+      setSnaps(s);
+      setSel((cur) => (cur ? s.find((x) => x.id === cur.id) ?? null : null));
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game]);
+
+  if (!game) {
+    return (
+      <div className="welcome card">
+        <h2>Settings &amp; Backups</h2>
+        <p className="lead">Choose your game folder first (in <b>Forge a UI</b>, step 1).</p>
+        <button className="btn primary" onClick={goForge}>Choose game folder</button>
+      </div>
+    );
+  }
+
+  const create = async () => {
+    try {
+      const s = await api.createSnapshot(game, label.trim() || "Manual backup");
+      setLabel("");
+      setMsg({ kind: "ok", text: `Backed up ${s.files.length} files.` });
+      await reload();
+      setSel(s);
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+
+  const restore = async (s: Snapshot, only?: string[]) => {
+    const what = only ? `${only[0]}` : `all ${s.files.length} files`;
+    const ok = await ask(`Restore ${what} from "${s.label}" (${s.created})?\n\nYour current settings are backed up first, so you can undo this.`, { title: "Restore backup", kind: "warning", okLabel: "Restore", cancelLabel: "Cancel" });
+    if (!ok) return;
+    try {
+      const n = await api.restoreSnapshot(game, s.id, only);
+      setMsg({ kind: "ok", text: `Restored ${n} file${n === 1 ? "" : "s"}. A backup of how things were just before is at the top of the list.` });
+      await reload();
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+
+  const remove = async (s: Snapshot) => {
+    const ok = await ask(`Delete the backup "${s.label}" (${s.created})? This can't be undone.`, { title: "Delete backup", kind: "warning", okLabel: "Delete", cancelLabel: "Keep it" });
+    if (!ok) return;
+    await api.deleteSnapshot(game, s.id).catch((e) => setMsg({ kind: "bad", text: errText(e) }));
+    setSel(null);
+    reload();
+  };
+
+  return (
+    <div className="backups">
+      <div>
+        <div className="row">
+          <h2 className="grow">Settings &amp; Backups</h2>
+          <button className={`tab ${view === "backups" ? "active" : ""}`} onClick={() => setView("backups")}>Backups</button>
+          <button className={`tab ${view === "edit" ? "active" : ""}`} onClick={() => setView("edit")}>Change settings</button>
+        </div>
+        <p className="lead">A backup is a copy of all the game's settings files: options, window positions, hotkeys and chat setup. EQL Forge makes one automatically before it changes anything.</p>
+        {running && <div className="notice warn">EverQuest Legends is running. You can make backups now, but restoring and changing settings wait until the game is closed: it rewrites its settings files when it exits.</div>}
+        {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
+
+        {view === "backups" ? (
+          <>
+            <div className="card">
+              <h3>Make a backup now</h3>
+              <div className="row">
+                <input type="text" placeholder="Name (optional), e.g. Before raid night" value={label} onChange={(e) => setLabel(e.target.value)} className="grow" />
+                <button className="btn primary" onClick={create}>Back up</button>
+              </div>
+            </div>
+            <div className="list">
+              {snaps.length === 0 && <div className="item muted">No backups yet.</div>}
+              {snaps.map((s) => (
+                <div key={s.id} className={`item ${sel?.id === s.id ? "sel" : ""}`} onClick={() => setSel(s)} style={{ cursor: "pointer" }}>
+                  <div className="grow">
+                    <div className="ellipsis">{s.label}</div>
+                    <div className="small faint">{s.created} · {s.files.length} files · {size(s.bytes)}</div>
+                  </div>
+                  {s.automatic ? <span className="badge">auto</span> : <span className="badge" style={{ color: "var(--gold)" }}>saved</span>}
+                </div>
+              ))}
+            </div>
+            <p className="hint" style={{ marginTop: 8 }}>The 30 newest automatic backups are kept. Backups you make yourself are never removed.</p>
+          </>
+        ) : (
+          <SettingsEditor game={game} running={running} onSaved={(t) => { setMsg({ kind: "ok", text: t }); reload(); }} />
+        )}
+      </div>
+
+      <div>
+        {view === "backups" && sel ? (
+          <div className="card">
+            <div className="row">
+              <div className="grow">
+                <h3>{sel.label}</h3>
+                <div className="small faint">{sel.created}</div>
+              </div>
+              <button className="btn primary" disabled={running} onClick={() => restore(sel)}>Restore all</button>
+              <button className="btn danger" onClick={() => remove(sel)}>Delete</button>
+            </div>
+            <div className="list" style={{ marginTop: 12, maxHeight: 520, overflow: "auto" }}>
+              {sel.files.map((f) => (
+                <div className="item" key={f}>
+                  <div className="grow">
+                    <div className="mono small ellipsis">{f}</div>
+                    <div className="small faint">{describe(f)}</div>
+                  </div>
+                  <button className="btn small" disabled={running} onClick={() => restore(sel, [f])}>Restore this file</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : view === "backups" ? (
+          <div className="card muted">Pick a backup to see what's in it and restore it.</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SettingsEditor({ game, running, onSaved }: { game: string; running: boolean; onSaved: (t: string) => void }) {
+  const [files, setFiles] = useState<string[]>([]);
+  const [file, setFile] = useState<string>("");
+  const [entries, setEntries] = useState<IniEntry[]>([]);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.configFiles(game).then((f) => {
+      const ini = f.filter((x) => x.toLowerCase().endsWith(".ini"));
+      setFiles(ini);
+      setFile((cur) => cur || ini.find((x) => x.toLowerCase() === "eqclient.ini") || ini[0] || "");
+    });
+  }, [game]);
+
+  const load = async (f: string) => {
+    setEdits({});
+    setError(null);
+    try {
+      setEntries(await api.readIni(game, f));
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  useEffect(() => {
+    if (file) load(file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
+
+  const k = (e: IniEntry) => `${e.section}\u0000${e.key}`;
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return entries.filter((e) => !q || e.key.toLowerCase().includes(q) || e.section.toLowerCase().includes(q) || e.value.toLowerCase().includes(q));
+  }, [entries, filter]);
+  const changed = Object.keys(edits).filter((key) => {
+    const e = entries.find((x) => k(x) === key);
+    return e && e.value !== edits[key];
+  });
+
+  const saveAll = async () => {
+    const changes = changed.map((key) => {
+      const [section, kk] = key.split("\u0000");
+      return { section, key: kk, value: edits[key] };
+    });
+    try {
+      await api.editIni(game, file, changes);
+      onSaved(`Saved ${changes.length} change${changes.length === 1 ? "" : "s"} to ${file}. The previous version is in your backups.`);
+      load(file);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="row">
+        <select value={file} onChange={(e) => setFile(e.target.value)} className="grow">
+          {files.map((f) => <option key={f} value={f}>{f} {describe(f) ? `— ${describe(f)}` : ""}</option>)}
+        </select>
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <input type="text" placeholder="Search settings…" value={filter} onChange={(e) => setFilter(e.target.value)} className="grow" />
+        <button className="btn primary" disabled={running || changed.length === 0} onClick={saveAll}>
+          Save {changed.length > 0 ? `${changed.length} change${changed.length === 1 ? "" : "s"}` : ""}
+        </button>
+        {changed.length > 0 && <button className="btn" onClick={() => setEdits({})}>Undo</button>}
+      </div>
+      <div className="notice small">Change a value and press Save. EQL Forge backs up the file first, so a wrong value is one click to undo in Backups. The game only reads these files when it starts.</div>
+      {error && <div className="notice bad">{error}</div>}
+      <div style={{ maxHeight: 460, overflow: "auto", marginTop: 8 }}>
+        <table className="ini">
+          <thead><tr><th>Section</th><th>Setting</th><th style={{ width: "40%" }}>Value</th></tr></thead>
+          <tbody>
+            {shown.slice(0, 600).map((e) => {
+              const key = k(e);
+              const v = edits[key] ?? e.value;
+              return (
+                <tr key={key} className={v !== e.value ? "changed" : ""}>
+                  <td className="faint small">{e.section}</td>
+                  <td className="mono small">{e.key}</td>
+                  <td><input type="text" value={v} disabled={running} onChange={(ev) => setEdits({ ...edits, [key]: ev.target.value })} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {shown.length > 600 && <p className="hint">Showing the first 600 of {shown.length}. Search to narrow it down.</p>}
+      </div>
+    </div>
+  );
+}

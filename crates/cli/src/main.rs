@@ -64,6 +64,23 @@ fn main() -> Result<()> {
             }
             println!("wrote {} files to {}", rep.files, rep.folder.display());
         }
+        "preview" => {
+            let game = PathBuf::from(args.get(1).context("give the game folder")?);
+            let out = args.get(2).context("give an output .png")?;
+            let mut r = Recipe::default();
+            if let Some(p) = args.get(3) {
+                if p.ends_with(".json") {
+                    r = Recipe::from_json(&std::fs::read_to_string(p)?)?;
+                } else if let Some(pr) = recipe::palette_presets().into_iter().find(|x| &x.id == p) {
+                    r.palette = recipe::Palette { preset: pr.id, main: pr.main, accent: pr.accent, light_background: pr.light_background };
+                } else if p == "stock" {
+                    r.style = recipe::Style::Stock;
+                }
+            }
+            let t = std::time::Instant::now();
+            std::fs::write(out, eqlforge_engine::preview_png(&game, &r)?)?;
+            eprintln!("preview in {} ms", t.elapsed().as_millis());
+        }
         "backup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let s = settings::create_snapshot(&game, args.get(2).map(String::as_str).unwrap_or("Manual backup"), false)?;

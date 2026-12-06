@@ -1,0 +1,46 @@
+// Browser-only stand-ins for the Tauri commands, so the interface can be
+// checked in a normal browser (`pnpm dev`). Never used inside the app.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const presets = [
+  ["neon-purple", "Neon Purple", "Neon", "#a855ff", "#ff46d6"], ["neon-cyan", "Neon Cyan", "Neon", "#55f0ff", "#468cff"],
+  ["neon-toxic", "Neon Toxic", "Neon", "#6eff55", "#e2ff46"], ["neon-crimson", "Neon Crimson", "Neon", "#f24956", "#ffa046"],
+  ["classic-leather", "Leather", "Classic", "#9e7a5d", "#e6c97e"], ["classic-stone", "Stone", "Classic", "#91979e", "#d9c997"],
+].map(([id, name, group, main, accent]) => ({ id, name, group, main, accent, lightBackground: false }));
+
+const recipe = {
+  version: 1, name: "MyForgedUI", base: "default_modern", style: "neon",
+  palette: { preset: "neon-purple", main: "#a855ff", accent: "#ff46d6", lightBackground: false },
+  background: { material: "nebula", image: null, brightness: 1, seed: 1234 },
+  frames: { roundedGlow: true, borderColor: null, pulse: true },
+  gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
+  cursors: { set: "neon", fill: null, border: null, glow: null },
+  targetRing: { style: "plasma" },
+  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10).concat(Array(8).fill(0)), colors: [], bankPreview: false },
+  compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
+  playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true },
+  spellbook: { style: "galaxy" }, hudLayouts: true, parts: {},
+};
+const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: [], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
+const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI", created: "2026-12-06 10:10:10", game: install.path, files: ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini", "userdata/AddressBook.txt"], bytes: 182000, automatic: true }];
+
+const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="430"><rect width="720" height="430" fill="#24302b"/><rect x="16" y="16" width="240" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="160" width="330" height="250" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="181" y="178" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text></svg>')}`;
+
+export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
+  await new Promise((r) => setTimeout(r, 60));
+  switch (cmd) {
+    case "get_config": return { gamePath: install.path, recipe: null, welcomed: true };
+    case "set_config": return null;
+    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors"], backupFolder: "~/.local/share/EQLForge/backups" };
+    case "detect_installs": return [install];
+    case "inspect_install": return install;
+    case "palette_presets": return presets;
+    case "default_recipe": return structuredClone(recipe);
+    case "validate_recipe": return [];
+    case "preview": return previewSvg;
+    case "list_snapshots": return snaps;
+    case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
+    case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
+    case "game_running": return false;
+    default: throw `mock: ${cmd} not available in the browser`;
+  }
+}
