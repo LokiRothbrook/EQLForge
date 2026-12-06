@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, AppInfo, InstallInfo, PalettePreset, Recipe, errText } from "./api";
 import Forge from "./pages/Forge";
+import { askUser } from "./widgets";
 import Backups from "./pages/Backups";
 import Help from "./pages/Help";
 import icon from "./icon.png";
@@ -14,6 +15,7 @@ export default function App() {
   const [game, setGame] = useState<string | null>(null);
   const [install, setInstall] = useState<InstallInfo | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [baseline, setBaseline] = useState<Recipe | null>(null);
   const [welcomed, setWelcomed] = useState(true);
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -25,7 +27,9 @@ export default function App() {
         const [cfg, inf, pre, def] = await Promise.all([api.getConfig(), api.appInfo(), api.palettePresets(), api.defaultRecipe()]);
         setInfo(inf);
         setPresets(pre);
-        setRecipe(cfg.recipe ? { ...def, ...cfg.recipe } : def);
+        const r = cfg.recipe ? { ...def, ...cfg.recipe } : def;
+        setRecipe(r);
+        setBaseline(cfg.baseline ? { ...def, ...cfg.baseline } : r);
         setWelcomed(cfg.welcomed);
         if (cfg.gamePath) {
           setGame(cfg.gamePath);
@@ -41,9 +45,26 @@ export default function App() {
   // remember the game folder and the recipe being edited
   useEffect(() => {
     if (!loaded.current) return;
-    const t = setTimeout(() => api.setConfig({ gamePath: game, recipe, welcomed }).catch(() => {}), 400);
+    const t = setTimeout(() => api.setConfig({ gamePath: game, recipe, welcomed, baseline }).catch(() => {}), 400);
     return () => clearTimeout(t);
-  }, [game, recipe, welcomed]);
+  }, [game, recipe, welcomed, baseline]);
+
+  const dirty = !!recipe && !!baseline && JSON.stringify(recipe) !== JSON.stringify(baseline);
+
+  /** Load a whole recipe (open / import), asking first if edits would be lost. */
+  const replaceRecipe = async (next: Recipe, what: string): Promise<boolean> => {
+    if (dirty) {
+      const ok = await askUser(
+        `You have changes to "${recipe!.name}" that haven't been built or saved yet.\n\nOpen ${what} anyway? Your changes will be lost.`,
+        "Unsaved changes",
+        "Open anyway",
+      );
+      if (!ok) return false;
+    }
+    setRecipe(next);
+    setBaseline(next);
+    return true;
+  };
 
   // the game rewrites its settings files when it exits: keep an eye on it
   useEffect(() => {
@@ -101,6 +122,9 @@ export default function App() {
             chooseGame={chooseGame}
             recipe={recipe}
             setRecipe={setRecipe}
+            dirty={dirty}
+            replaceRecipe={replaceRecipe}
+            markSaved={() => setBaseline(recipe)}
             refreshInstall={async () => game && setInstall(await api.inspectInstall(game))}
           />
         ) : tab === "backups" ? (
@@ -131,3 +155,4 @@ function Welcome({ onStart }: { onStart: () => void }) {
     </div>
   );
 }
+

@@ -21,6 +21,8 @@ struct AppConfig {
     recipe: Option<Recipe>,
     /// Player saw the welcome guide.
     welcomed: bool,
+    /// The recipe as last opened / built / saved (to spot unsaved edits).
+    baseline: Option<Recipe>,
 }
 
 fn config_path(app: &tauri::AppHandle) -> Res<PathBuf> {
@@ -82,12 +84,68 @@ fn validate_recipe(recipe: Recipe) -> Vec<String> {
     recipe.validate()
 }
 
-/// The recipe stored inside a skin EQL Forge built earlier.
+fn library(app: &tauri::AppHandle) -> Res<PathBuf> {
+    Ok(app.path().app_data_dir().map_err(err)?.join("images"))
+}
+
+/// The recipe stored inside a skin EQL Forge built (its images are copied
+/// into the app's image library).
 #[tauri::command]
-fn load_forged_recipe(game: PathBuf, skin: String) -> Res<Recipe> {
-    let p = install::uifiles(&game).join(&skin).join(eqlforge_engine::skin::MARKER);
-    let t = std::fs::read_to_string(&p).map_err(|_| format!("{skin} has no EQL Forge recipe"))?;
-    Recipe::from_json(&t).map_err(err)
+fn load_forged_recipe(app: tauri::AppHandle, game: PathBuf, skin: String) -> Res<Recipe> {
+    Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &library(&app)?).map_err(err)
+}
+
+/// Open a UI folder from anywhere (e.g. one someone shared).
+#[tauri::command]
+fn open_skin_folder(app: tauri::AppHandle, path: PathBuf) -> Res<Recipe> {
+    Recipe::from_skin_folder(&path, &library(&app)?).map_err(err)
+}
+
+/// Copy a picked image into the app's library; returns the library path.
+#[tauri::command]
+fn import_image(app: tauri::AppHandle, path: PathBuf) -> Res<String> {
+    recipe::import_image(&path, &library(&app)?).map(|p| p.to_string_lossy().to_string()).map_err(err)
+}
+
+#[tauri::command]
+fn missing_images(recipe: Recipe) -> Vec<String> {
+    recipe.missing_images()
+}
+
+fn presets_path(app: &tauri::AppHandle) -> Res<PathBuf> {
+    Ok(config_path(app)?.with_file_name("presets.json"))
+}
+
+fn read_presets(app: &tauri::AppHandle) -> Vec<recipe::PalettePreset> {
+    presets_path(app).ok().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// The player's own saved color presets.
+#[tauri::command]
+fn list_my_presets(app: tauri::AppHandle) -> Vec<recipe::PalettePreset> {
+    read_presets(&app)
+}
+
+#[tauri::command]
+fn save_my_preset(app: tauri::AppHandle, name: String, main: String, accent: String, light_background: bool) -> Res<recipe::PalettePreset> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Give your preset a name.".into());
+    }
+    let mut list = read_presets(&app);
+    let id = format!("mine-{}", name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+    let p = recipe::PalettePreset::custom(&id, &name, &main, &accent, light_background);
+    list.retain(|x| x.id != id);
+    list.push(p.clone());
+    std::fs::write(presets_path(&app)?, serde_json::to_string_pretty(&list).map_err(err)?).map_err(err)?;
+    Ok(p)
+}
+
+#[tauri::command]
+fn delete_my_preset(app: tauri::AppHandle, id: String) -> Res<()> {
+    let mut list = read_presets(&app);
+    list.retain(|x| x.id != id);
+    std::fs::write(presets_path(&app)?, serde_json::to_string_pretty(&list).map_err(err)?).map_err(err)
 }
 
 #[tauri::command]
@@ -266,6 +324,12 @@ pub fn run() {
             default_recipe,
             validate_recipe,
             load_forged_recipe,
+            open_skin_folder,
+            import_image,
+            missing_images,
+            list_my_presets,
+            save_my_preset,
+            delete_my_preset,
             import_recipe,
             export_recipe,
             preview,

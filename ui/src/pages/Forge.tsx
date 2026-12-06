@@ -3,7 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, errText } from "../api";
-import { Check, ColorInput, Soon } from "../widgets";
+import { askUser, Check, ColorInput, Soon } from "../widgets";
 
 type Step = "game" | "look" | "customize" | "build";
 type Section =
@@ -34,9 +34,27 @@ interface Props {
   recipe: Recipe;
   setRecipe: (r: Recipe) => void;
   refreshInstall: () => Promise<unknown>;
+  /** Edits not yet built or saved. */
+  dirty: boolean;
+  /** Load a whole recipe, asking first if unsaved edits would be lost. */
+  replaceRecipe: (r: Recipe, what: string) => Promise<boolean>;
+  /** The current recipe was built or saved. */
+  markSaved: () => void;
+  myPresets?: PalettePreset[];
+  reloadMyPresets?: () => void;
+  missing?: string[];
 }
 
-export default function Forge(p: Props) {
+export default function Forge(props: Props) {
+  const [myPresets, setMyPresets] = useState<PalettePreset[]>([]);
+  const [missing, setMissing] = useState<string[]>([]);
+  const reloadMyPresets = () => { api.listMyPresets().then(setMyPresets).catch(() => {}); };
+  useEffect(reloadMyPresets, []);
+  const imgKey = JSON.stringify(props.recipe.background);
+  useEffect(() => {
+    api.missingImages(props.recipe).then(setMissing).catch(() => setMissing([]));
+  }, [imgKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const p: Props = { ...props, myPresets, reloadMyPresets, missing };
   const [step, setStep] = useState<Step>(p.install?.ok ? "look" : "game");
   const [section, setSection] = useState<Section>("colors");
   const ready = !!p.install?.ok;
@@ -50,6 +68,11 @@ export default function Forge(p: Props) {
   return (
     <div className="forge">
       <aside className="steps">
+        <div className="editing">
+          <div className="faint small">Editing</div>
+          <div className="ellipsis" title={p.recipe.name}>{p.recipe.name}</div>
+          <div className={`small ${p.dirty ? "warnc" : "faint"}`}>{p.dirty ? "● Unsaved changes" : "Saved"}</div>
+        </div>
         <StepBtn n={1} label="Game folder" sub={ready ? "Found" : "Choose it first"} active={step === "game"} done={ready} onClick={() => go("game")} />
         <StepBtn n={2} label="Starting look" sub="Pick a style" active={step === "look"} done={false} onClick={() => go("look")} />
         <StepBtn n={3} label="Customize" sub="Colors & features" active={step === "customize"} done={false} onClick={() => go("customize")} />
@@ -68,6 +91,14 @@ export default function Forge(p: Props) {
 
       <section className="content">
         <div className="section">
+          {ready && step !== "game" && missing.length > 0 && (
+            <div className="notice bad">
+              Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="btn small" onClick={() => { setStep("customize"); setSection("background"); }}>Fix it in Backgrounds</button>
+              </div>
+            </div>
+          )}
           {step === "game" && <GameStep {...p} next={() => setStep("look")} />}
           {step === "look" && <LookStep {...p} next={() => setStep("customize")} />}
           {step === "customize" && <Customize {...p} section={section} impl={impl} />}
@@ -229,24 +260,26 @@ function LookStep(p: Props & { next: () => void }) {
   const choose = (pr: PalettePreset) =>
     p.setRecipe({ ...r, style: "neon", palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
 
-  const openForged = async (skin: string) => {
-    if (!p.game) return;
+  const [opened, setOpened] = useState<string | null>(null);
+  const load = async (get: () => Promise<Recipe>, what: string) => {
     try {
-      p.setRecipe(await api.loadForgedRecipe(p.game, skin));
+      const r2 = await get();
+      if (await p.replaceRecipe(r2, what)) {
+        setOpened(r2.name);
+        p.next();
+      }
     } catch (e) {
       alert(errText(e));
     }
   };
-
+  const openForged = (skin: string) => p.game && load(() => api.loadForgedRecipe(p.game!, skin), `"${skin}"`);
   const importFile = async () => {
     const f = await open({ filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
-    if (typeof f === "string") {
-      try {
-        p.setRecipe(await api.importRecipe(f));
-      } catch (e) {
-        alert(errText(e));
-      }
-    }
+    if (typeof f === "string") load(() => api.importRecipe(f), "that recipe file");
+  };
+  const openFolder = async () => {
+    const d = await open({ directory: true, title: "Choose a UI folder made with EQL Forge (it has an EQLForge_recipe.json file)" });
+    if (typeof d === "string") load(() => api.openSkinFolder(d), "that UI");
   };
 
   return (
@@ -264,6 +297,20 @@ function LookStep(p: Props & { next: () => void }) {
           </button>
         </div>
       </div>
+
+      {(p.myPresets?.length ?? 0) > 0 && (
+        <div className="card">
+          <h3>My colors</h3>
+          <div className="presets" style={{ marginTop: 10 }}>
+            {p.myPresets!.map((pr) => (
+              <button key={pr.id} className={`preset ${r.style === "neon" && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
+                <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+                <div className="nm">{pr.name}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {Object.entries(groups).map(([group, list]) => (
         <div className="card" key={group}>
@@ -285,8 +332,8 @@ function LookStep(p: Props & { next: () => void }) {
         {p.install && p.install.forged.length > 0 ? (
           <div className="list">
             {p.install.forged.map((s) => (
-              <div className="item" key={s}>
-                <span className="grow">{s}</span>
+              <div className={`item ${s === r.name ? "sel" : ""}`} key={s}>
+                <span className="grow">{s}{s === r.name && <span className="faint small"> (editing now)</span>}</span>
                 <button className="btn small" onClick={() => openForged(s)}>Open</button>
               </div>
             ))}
@@ -294,9 +341,13 @@ function LookStep(p: Props & { next: () => void }) {
         ) : (
           <p className="muted small">UIs you build with EQL Forge show up here, so you can change them later or rebuild them after a game patch.</p>
         )}
-        <div className="row" style={{ marginTop: 10 }}>
+        {opened && <div className="notice ok small">Opened {opened}.</div>}
+        <p className="small muted" style={{ marginTop: 10 }}>
+          Every UI made with EQL Forge keeps its settings inside its own folder (<code>EQLForge_recipe.json</code>, plus any of your own images), so it shows up here on a fresh install too. Someone shared a UI with you? Put its folder in your <code>uifiles</code> folder, or open it from wherever it is:
+        </p>
+        <div className="row" style={{ marginTop: 6 }}>
+          <button className="btn" onClick={openFolder}>Open a UI folder…</button>
           <button className="btn" onClick={importFile}>Open a recipe file…</button>
-          <span className="hint">Recipes are small files people share. They contain your choices, never game files.</span>
         </div>
       </div>
     </>
@@ -326,6 +377,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
                 <Check label="Light window backgrounds (gray palettes)" checked={r.palette.lightBackground} onChange={(v) => set({ palette: { ...r.palette, lightBackground: v } })} />
               </div>
             </div>
+            <SavePreset {...p} />
             <div className="card">
               <h3>Presets</h3>
               <div className="presets">
@@ -509,6 +561,55 @@ function CursorPreview({ recipe }: { recipe: Recipe }) {
   ) : null;
 }
 
+function SavePreset(p: Props) {
+  const r = p.recipe;
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const mine = p.myPresets ?? [];
+  const save = async () => {
+    try {
+      const pr = await api.saveMyPreset(name, r.palette.main, r.palette.accent, r.palette.lightBackground);
+      p.setRecipe({ ...r, palette: { ...r.palette, preset: pr.id } });
+      p.reloadMyPresets?.();
+      setMsg({ kind: "ok", text: `Saved "${pr.name}". It's in My colors, here and in step 2.` });
+      setName("");
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+  const remove = async (id: string, nm: string) => {
+    if (!(await askUser(`Delete your color preset "${nm}"? UIs already built with it keep their colors.`, "Delete preset", "Delete"))) return;
+    await api.deleteMyPreset(id).catch(() => {});
+    p.reloadMyPresets?.();
+  };
+  return (
+    <div className="card">
+      <h3>My colors</h3>
+      <div className="row">
+        <input type="text" placeholder="Name, e.g. Raid night teal" value={name} onChange={(e) => setName(e.target.value)} className="grow" />
+        <button className="btn primary" disabled={!name.trim()} onClick={save}>Save these colors</button>
+      </div>
+      {mine.some((x) => x.name.toLowerCase() === name.trim().toLowerCase()) && <div className="small faint" style={{ marginTop: 4 }}>A preset with this name exists; saving replaces it.</div>}
+      {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
+      {mine.length > 0 ? (
+        <div className="presets" style={{ marginTop: 10 }}>
+          {mine.map((pr) => (
+            <div key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`} style={{ position: "relative" }}
+              onClick={() => p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } })}>
+              <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+              <div className="row"><span className="nm grow ellipsis">{pr.name}</span>
+                <button className="btn link small" title="Delete this preset" onClick={(e) => { e.stopPropagation(); remove(pr.id, pr.name); }}>✕</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="small faint" style={{ marginTop: 8 }}>Colors you save show up here and in step 2, ready for your next UI.</p>
+      )}
+    </div>
+  );
+}
+
 function BackgroundSection(p: Props) {
   const r = p.recipe;
   const set = (patch: Partial<Recipe["background"]>) => p.setRecipe({ ...r, background: { ...r.background, ...patch } });
@@ -519,7 +620,10 @@ function BackgroundSection(p: Props) {
     if (typeof f !== "string") return;
     try {
       setReport(await api.analyzeImage(f));
-      set({ material: "custom", image: f });
+      // a copy goes into EQL Forge's own image folder, so moving or deleting
+      // the original later doesn't break this UI
+      const kept = await api.importImage(f);
+      set({ material: "custom", image: kept });
     } catch (e) {
       alert(errText(e));
     }
@@ -552,8 +656,20 @@ function BackgroundSection(p: Props) {
       {r.background.material === "custom" && (
         <div className="card">
           <h3>Your image</h3>
-          <p className="small mono ellipsis" title={r.background.image ?? ""}>{r.background.image ?? "none"}</p>
-          <button className="btn small" onClick={pickImage}>Choose another…</button>
+          {(p.missing?.length ?? 0) > 0 ? (
+            <div className="notice bad small">
+              {r.background.image ? <>This image can't be found: <span className="mono">{r.background.image}</span></> : "No image chosen yet."}
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="btn small" onClick={pickImage}>Choose an image…</button>
+                <button className="btn small" onClick={() => set({ material: "nebula", image: null })}>Use the nebula instead</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="small faint">EQL Forge keeps its own copy of your image, and bundles it inside the UI folder when you build, so shared UIs keep it too.</p>
+              <button className="btn small" onClick={pickImage}>Choose another…</button>
+            </>
+          )}
           <div className="notice small">
             Any PNG, JPG, WebP or TGA works. EQL Forge makes it square, resizes it to 1024×1024 (the game needs power-of-two sizes) and blends the edges so it repeats without lines. 512×512 or larger looks best; dark, calm images keep text easy to read.
           </div>
@@ -730,6 +846,7 @@ function BuildStep(p: Props) {
     setProgress({ fraction: 0, message: "Starting" });
     try {
       setReport(await api.buildSkin(p.game, r));
+      p.markSaved();
       await p.refreshInstall();
     } catch (e) {
       setError(errText(e));
@@ -740,7 +857,7 @@ function BuildStep(p: Props) {
 
   const exportRecipe = async () => {
     const f = await save({ defaultPath: `${r.name}.eqlforge.json`, filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
-    if (f) await api.exportRecipe(f, r).catch((e) => alert(errText(e)));
+    if (f) await api.exportRecipe(f, r).then(() => p.markSaved()).catch((e) => alert(errText(e)));
   };
 
   return (

@@ -20,7 +20,8 @@ const recipe = {
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true },
   spellbook: { style: "galaxy" }, hudLayouts: true, parts: {},
 };
-const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: [], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
+const myPresets: any[] = [];
+const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
 const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI", created: "2026-12-06 10:10:10", game: install.path, files: ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini", "userdata/AddressBook.txt"], bytes: 182000, automatic: true }];
 
 const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="430"><rect width="720" height="430" fill="#24302b"/><rect x="16" y="16" width="240" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="160" width="330" height="250" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="181" y="178" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text></svg>')}`;
@@ -28,7 +29,13 @@ const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="ht
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
-    case "get_config": return { gamePath: install.path, recipe: null, welcomed: true };
+    case "get_config": return { gamePath: install.path, recipe: null, welcomed: true, baseline: null };
+    case "list_my_presets": return myPresets;
+    case "save_my_preset": { const p = { id: "mine-" + _args.name.toLowerCase(), name: _args.name, group: "Mine", main: _args.main, accent: _args.accent, lightBackground: _args.lightBackground }; myPresets.push(p); return p; }
+    case "delete_my_preset": myPresets.splice(myPresets.findIndex((x) => x.id === _args.id), 1); return null;
+    case "missing_images": return _args.recipe.background.material === "custom" && !_args.recipe.background.image ? ["no image chosen"] : [];
+    case "load_forged_recipe": case "open_skin_folder": return { ...structuredClone(recipe), name: "SharedUI", palette: { preset: "custom", main: "#40c0a0", accent: "#ffcc44", lightBackground: false } };
+    case "import_image": return _args.path;
     case "set_config": return null;
     case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts"], backupFolder: "~/.local/share/EQLForge/backups" };
     case "detect_installs": return [install];

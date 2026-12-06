@@ -1,3 +1,4 @@
+import { ask } from "@tauri-apps/plugin-dialog";
 // Small shared controls.
 
 export function Check(p: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -20,4 +21,12 @@ export function ColorInput(p: { label: string; value: string; onChange: (v: stri
 
 export function Soon() {
   return <span className="soon">soon</span>;
+}
+
+/** Yes/no question (native dialog in the app, confirm() in a browser). */
+export async function askUser(message: string, title: string, okLabel: string): Promise<boolean> {
+  if ("__TAURI_INTERNALS__" in window) {
+    return ask(message, { title, kind: "warning", okLabel, cancelLabel: "Cancel" });
+  }
+  return window.confirm(message);
 }

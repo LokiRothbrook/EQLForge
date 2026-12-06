@@ -81,6 +81,14 @@ pub struct Anchor {
 }
 
 impl Anchor {
+    pub fn violet() -> Anchor {
+        Anchor { hue: VIOLET, sat: 1.0, val: 1.0 }
+    }
+
+    pub fn magenta() -> Anchor {
+        Anchor { hue: MAGENTA, sat: 1.0, val: 1.0 }
+    }
+
     /// Anchor that turns `design` (whose band hue is `anchor_hue`) into `picked`.
     pub fn from_pick(picked: Rgb, design: Rgb, anchor_hue: f32) -> Anchor {
         let (h, s, v) = hsv(picked.0 as f32 / 255.0, picked.1 as f32 / 255.0, picked.2 as f32 / 255.0);

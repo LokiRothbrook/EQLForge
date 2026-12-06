@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 
 pub const RECIPE_VERSION: u32 = 1;
 
+/// Folder inside a built skin holding copies of the player's own images, so
+/// the skin's recipe still works on another computer or a fresh install.
+pub const ASSET_DIR: &str = "EQLForge_assets";
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Recipe {
@@ -265,7 +269,7 @@ pub struct PartOverride {
 
 // ------------------------------------------------------------- presets ---
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PalettePreset {
     pub id: String,
@@ -274,10 +278,26 @@ pub struct PalettePreset {
     pub main: String,
     pub accent: String,
     pub light_background: bool,
-    #[serde(skip)]
+    #[serde(skip, default = "Anchor::violet")]
     pub main_anchor: Anchor,
-    #[serde(skip)]
+    #[serde(skip, default = "Anchor::magenta")]
     pub accent_anchor: Anchor,
+}
+
+impl PalettePreset {
+    /// A player's own preset (colors as picked).
+    pub fn custom(id: &str, name: &str, main: &str, accent: &str, light: bool) -> PalettePreset {
+        PalettePreset {
+            id: id.into(),
+            name: name.into(),
+            group: "Mine".into(),
+            main: main.into(),
+            accent: accent.into(),
+            light_background: light,
+            main_anchor: Anchor::violet(),
+            accent_anchor: Anchor::magenta(),
+        }
+    }
 }
 
 fn preset(id: &str, name: &str, group: &str, m: (f32, f32, f32), a: (f32, f32, f32), light: bool) -> PalettePreset {
@@ -328,7 +348,17 @@ impl Recipe {
     }
 
     /// Problems that stop a build (shown to the player in plain words).
+    /// Everything that stops a build, including missing images.
     pub fn validate(&self) -> Vec<String> {
+        let mut out = self.validate_core();
+        for m in self.missing_images() {
+            out.push(format!("Your background image can't be found ({m}). Choose it again or pick another background in Backgrounds."));
+        }
+        out
+    }
+
+    /// Problems that make the recipe unusable even for a preview.
+    pub fn validate_core(&self) -> Vec<String> {
         let mut out = vec![];
         if self.name.is_empty() || !self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             out.push("The skin name can only use letters, digits and _ (no spaces).".into());
@@ -347,6 +377,80 @@ impl Recipe {
         }
         out
     }
+
+    /// The player's own image files this recipe uses: (what, path).
+    pub fn images(&self) -> Vec<(&'static str, String)> {
+        let mut v = vec![];
+        if self.background.material == "custom" {
+            if let Some(p) = &self.background.image {
+                v.push(("background", p.clone()));
+            }
+        }
+        v
+    }
+
+    /// Images the recipe needs that aren't on disk.
+    pub fn missing_images(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.images().into_iter().map(|(_, p)| p).filter(|p| !std::path::Path::new(p).is_file()).collect();
+        if self.background.material == "custom" && self.background.image.is_none() {
+            v.push("no image chosen".into());
+        }
+        v
+    }
+
+    /// Copy for the skin folder: image paths point into `EQLForge_assets/`.
+    /// Returns the copy and the files to bundle as (path in skin, source).
+    pub fn portable(&self) -> (Recipe, Vec<(String, std::path::PathBuf)>) {
+        let mut r = self.clone();
+        let mut assets = vec![];
+        if let Some(src) = self.images().into_iter().find(|(w, _)| *w == "background").map(|(_, p)| p) {
+            let sp = std::path::PathBuf::from(&src);
+            if sp.is_file() {
+                let ext = sp.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+                let rel = format!("{ASSET_DIR}/background.{ext}");
+                assets.push((rel.clone(), sp));
+                r.background.image = Some(rel);
+            }
+        }
+        (r, assets)
+    }
+
+    /// Read the recipe inside a skin folder. Bundled images are copied into
+    /// the app's image `library` and the recipe points there.
+    pub fn from_skin_folder(skin: &std::path::Path, library: &std::path::Path) -> anyhow::Result<Recipe> {
+        let p = skin.join(crate::skin::MARKER);
+        let t = std::fs::read_to_string(&p).map_err(|_| anyhow::anyhow!("This folder has no EQL Forge recipe ({}).", crate::skin::MARKER))?;
+        let mut r = Recipe::from_json(&t)?;
+        if let Some(img) = r.background.image.clone() {
+            let path = std::path::PathBuf::from(&img);
+            let full = if path.is_absolute() { path } else { skin.join(&img) };
+            if full.is_file() {
+                r.background.image = Some(import_image(&full, library)?.to_string_lossy().to_string());
+            }
+        }
+        // a skin copied under another folder name keeps the folder's name
+        if let Some(n) = skin.file_name().map(|n| n.to_string_lossy().to_string()) {
+            if !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                r.name = n;
+            }
+        }
+        Ok(r)
+    }
+}
+
+/// Copy an image into the app's library (named by its contents, so the same
+/// image is stored once). Returns the library path.
+pub fn import_image(src: &std::path::Path, library: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
+    use sha2::{Digest, Sha256};
+    let data = std::fs::read(src)?;
+    image::load_from_memory(&data).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+    std::fs::create_dir_all(library)?;
+    let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(&data)[..8])));
+    if !dst.is_file() {
+        std::fs::write(&dst, &data)?;
+    }
+    Ok(dst)
 }
 
 #[cfg(test)]
@@ -360,6 +464,37 @@ mod tests {
         assert_eq!(r, back);
         assert!(r.validate().is_empty());
         assert!(r.palette.remap().is_identity());
+    }
+
+    #[test]
+    fn shared_ui_keeps_its_image() {
+        let tmp = std::env::temp_dir().join(format!("eqlf-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let img = tmp.join("my bg.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 255])).save(&img).unwrap();
+        let mut r = Recipe::default();
+        r.background.material = "custom".into();
+        r.background.image = Some(img.to_string_lossy().to_string());
+        assert!(r.missing_images().is_empty());
+        // build writes a portable recipe + the image into the skin folder
+        let (portable, assets) = r.portable();
+        let skin = tmp.join("SharedUI");
+        std::fs::create_dir_all(skin.join(ASSET_DIR)).unwrap();
+        std::fs::write(skin.join(crate::skin::MARKER), portable.to_json()).unwrap();
+        for (rel, src) in assets {
+            std::fs::copy(src, skin.join(rel)).unwrap();
+        }
+        // the original goes away (another computer / fresh install)
+        std::fs::remove_file(&img).unwrap();
+        assert_eq!(r.missing_images().len(), 1);
+        let lib = tmp.join("library");
+        let back = Recipe::from_skin_folder(&skin, &lib).unwrap();
+        assert_eq!(back.name, "SharedUI");
+        let p = back.background.image.clone().unwrap();
+        assert!(p.starts_with(lib.to_string_lossy().as_ref()), "{p}");
+        assert!(back.missing_images().is_empty());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

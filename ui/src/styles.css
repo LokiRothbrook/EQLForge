@@ -222,3 +222,7 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .bagcell .swatch { width: 54px; height: 6px; border-radius: 3px; }
 
 .card-dim .card { opacity: 0.7; }
+
+.editing { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 12px; background: rgba(0, 0, 0, 0.15); font-family: var(--title); font-size: 13px; }
+.editing .small { font-family: system-ui, sans-serif; }
+.warnc { color: var(--warn); }

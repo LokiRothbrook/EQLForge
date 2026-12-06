@@ -56,7 +56,7 @@ export interface InstallInfo {
 export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[] }
 export interface Snapshot { id: string; label: string; created: string; game: string; files: string[]; bytes: number; automatic: boolean }
 export interface IniEntry { section: string; key: string; value: string }
-export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean }
+export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
 export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
@@ -71,6 +71,12 @@ export const api = {
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
   validateRecipe: (recipe: Recipe) => invoke<string[]>("validate_recipe", { recipe }),
   loadForgedRecipe: (game: string, skin: string) => invoke<Recipe>("load_forged_recipe", { game, skin }),
+  openSkinFolder: (path: string) => invoke<Recipe>("open_skin_folder", { path }),
+  importImage: (path: string) => invoke<string>("import_image", { path }),
+  missingImages: (recipe: Recipe) => invoke<string[]>("missing_images", { recipe }),
+  listMyPresets: () => invoke<PalettePreset[]>("list_my_presets"),
+  saveMyPreset: (name: string, main: string, accent: string, lightBackground: boolean) => invoke<PalettePreset>("save_my_preset", { name, main, accent, lightBackground }),
+  deleteMyPreset: (id: string) => invoke<void>("delete_my_preset", { id }),
   importRecipe: (path: string) => invoke<Recipe>("import_recipe", { path }),
   exportRecipe: (path: string, recipe: Recipe) => invoke<void>("export_recipe", { path, recipe }),
   preview: (game: string, recipe: Recipe) => invoke<string>("preview", { game, recipe }),

@@ -34,7 +34,7 @@ pub struct Builder {
 
 impl Builder {
     pub fn new(stock: &Path, recipe: Recipe) -> Result<Builder> {
-        let problems = recipe.validate();
+        let problems = recipe.validate_core();
         if !problems.is_empty() {
             bail!(problems.join("\n"));
         }
@@ -306,8 +306,11 @@ impl Builder {
         Ok(())
     }
 
+    /// Write the skin with a portable copy of the recipe and the player's
+    /// images bundled in EQLForge_assets/.
     pub fn write(&self, dst: &Path) -> Result<usize> {
-        self.fs.write(dst, &self.recipe.to_json())
+        let (portable, assets) = self.recipe.portable();
+        self.fs.write(dst, &portable.to_json(), &assets)
     }
 }
 
@@ -325,6 +328,10 @@ pub fn frames_xml(frames: &[(String, u32, u32, u32, u32, u32)], nl: &str) -> Str
 
 /// Build a skin into `<game>/uifiles/<name>` (or `out`).
 pub fn build(game: &Path, recipe: &Recipe, out: Option<PathBuf>, progress: Progress) -> Result<BuildReport> {
+    let problems = recipe.validate();
+    if !problems.is_empty() {
+        bail!(problems.join("\n"));
+    }
     let stock = crate::install::find_skin(game, &recipe.base)?;
     let mut b = Builder::new(&stock, recipe.clone())?;
     b.run(progress)?;

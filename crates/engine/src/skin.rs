@@ -172,7 +172,7 @@ impl SkinFs {
 
     /// Write the skin to `dst`. Refuses to touch stock skins or folders that
     /// EQL Forge didn't build. Writes to a temp folder first, then swaps.
-    pub fn write(&self, dst: &Path, recipe_json: &str) -> Result<usize> {
+    pub fn write(&self, dst: &Path, recipe_json: &str, assets: &[(String, PathBuf)]) -> Result<usize> {
         check_target(dst)?;
         let parent = dst.parent().context("bad output folder")?;
         std::fs::create_dir_all(parent)?;
@@ -193,6 +193,13 @@ impl SkinFs {
             }
         }
         std::fs::write(tmp.join(MARKER), recipe_json)?;
+        for (rel, src) in assets {
+            let to = tmp.join(rel);
+            if let Some(p) = to.parent() {
+                std::fs::create_dir_all(p)?;
+            }
+            std::fs::copy(src, &to).with_context(|| format!("copying your image {}", src.display()))?;
+        }
         if dst.exists() {
             let old = parent.join(format!(".{}.eqlforge-old", dst.file_name().unwrap().to_string_lossy()));
             if old.exists() {
