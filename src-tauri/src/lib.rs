@@ -424,6 +424,16 @@ pub fn run() {
             }
         }))
         .manage(StartupFile(std::sync::Mutex::new(eqlforge_arg(&args))))
+        .setup(|app| {
+            // sharp icon for the taskbar / Alt-Tab on Windows and X11 (KDE and
+            // GNOME on Wayland use the installed .desktop entry's icon instead)
+            if let Some(w) = app.get_webview_window("main") {
+                if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png")) {
+                    let _ = w.set_icon(icon);
+                }
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
