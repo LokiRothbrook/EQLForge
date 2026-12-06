@@ -387,6 +387,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
                 <ColorInput label="Glow" value={r.cursors.glow ?? "#ff46d6"} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />
               </div>
             )}
+            {r.cursors.set !== "stock" && <CursorPreview recipe={r} />}
             <p className="hint">Cursors are still images: the game shows only the first frame of animated cursors.</p>
           </div>
         );
@@ -412,6 +413,13 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
                 <label key={v} className="check"><input type="radio" checked={r.compass.mode === v} onChange={() => set({ compass: { ...r.compass, mode: v } })} />{l}</label>
               ))}
             </div>
+            {r.compass.mode === "clock" && (
+              <>
+                <div className="notice warn small">New: the big clock hasn't been tried in game yet. If it looks wrong, switch back to "Compass with info rows" and rebuild.</div>
+                <Check label="Norrath time under the clock" checked={r.compass.showNorrathTime} onChange={(v) => set({ compass: { ...r.compass, showNorrathTime: v } })} />
+                <Check label="Zone name under the clock" checked={r.compass.showZone} onChange={(v) => set({ compass: { ...r.compass, showZone: v } })} />
+              </>
+            )}
             {r.compass.mode === "info" && (
               <>
                 <p className="small muted" style={{ marginTop: 10 }}>Rows shown at first (each can be turned on or off in game by right-clicking the compass):</p>
@@ -463,6 +471,20 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       <div className={enabled ? "" : "card-dim"}>{body}</div>
     </>
   );
+}
+
+function CursorPreview({ recipe }: { recipe: Recipe }) {
+  const [img, setImg] = useState<string | null>(null);
+  const key = JSON.stringify([recipe.cursors, recipe.palette]);
+  useEffect(() => {
+    const t = setTimeout(() => api.cursorPreview(recipe).then(setImg).catch(() => {}), 150);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return img ? (
+    <div style={{ marginTop: 12, padding: 10, background: "#3a4a40", borderRadius: 6, display: "inline-block" }}>
+      <img src={img} alt="Cursor preview" style={{ imageRendering: "pixelated", height: 64 }} />
+    </div>
+  ) : null;
 }
 
 function BackgroundSection(p: Props) {
@@ -570,7 +592,7 @@ function BagsSection(p: Props) {
             <p className="small muted">How many slots each bag has (0 = no bag). The largest bags hold 50.</p>
             {sizes(b.inventory, "inventory", "Inventory bags")}
             {sizes(b.bank, "bank", "Bank bags")}
-            <div className="notice small">Reading your bag sizes straight from a <code>/outputfile inventory</code> file is coming here, so you won't have to type them.</div>
+            <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />
           </div>
           <div className="card">
             <h3>Bag colors</h3>
@@ -582,11 +604,40 @@ function BagsSection(p: Props) {
           <div className="card">
             <h3>Bank preview</h3>
             <Check label="Add a Bank tab to the inventory window (view only, with tooltips)" checked={b.bankPreview} onChange={(v) => set({ bankPreview: v })} />
-            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker.</p>
+            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker. New: not yet tried in this exact form in game.</p>
           </div>
         </>
       )}
     </>
+  );
+}
+
+function OutputFileReader({ game, onPick }: { game: string | null; onPick: (inv: number[], bank: number[]) => void }) {
+  const [files, setFiles] = useState<import("../api").OutputFile[] | null>(null);
+  const [used, setUsed] = useState<string | null>(null);
+  const look = () => game && api.findOutputfiles(game).then(setFiles).catch(() => setFiles([]));
+  useEffect(() => { look(); }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="notice small" style={{ marginTop: 12 }}>
+      <div className="row">
+        <span className="grow">Let EQL Forge read your bag sizes: in game, type <code>/outputfile inventory</code>, then pick your character here.</span>
+        <button className="btn small" onClick={look}>Look again</button>
+      </div>
+      {files && files.length === 0 && <div style={{ marginTop: 6 }}>No inventory files found yet.</div>}
+      {files && files.length > 0 && (
+        <div className="list" style={{ marginTop: 8 }}>
+          {files.map((f) => (
+            <div className="item" key={f.file}>
+              <div className="grow">
+                <div>{f.character}</div>
+                <div className="faint small">Saved {f.modified} · bags {f.inventory.filter((n) => n > 0).length} · bank bags {f.bank.filter((n) => n > 0).length}</div>
+              </div>
+              <button className="btn small" onClick={() => { onPick(f.inventory, f.bank); setUsed(f.file); }}>{used === f.file ? "Used ✓" : "Use these sizes"}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -596,6 +647,8 @@ const PARTS: { id: string; label: string; desc: string }[] = [
   { id: "buttons", label: "Buttons", desc: "Regular and title-bar buttons" },
   { id: "scrollbars", label: "Scrollbars", desc: "Arrows, thumbs and gutters" },
   { id: "gauges", label: "Bar frames", desc: "Gauge backgrounds (bar colors are set in Health & mana bars)" },
+  { id: "slots", label: "Item slots & hotbuttons", desc: "Equipment slots, spell gems, hotbutton frames" },
+  { id: "background", label: "Window backgrounds", desc: "The nebula behind every window" },
   { id: "chrome", label: "Everything else", desc: "Other recolored window art" },
 ];
 

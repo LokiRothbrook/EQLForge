@@ -243,8 +243,25 @@ pub fn paint_thumb(length: u32, thick: u32, vertical: bool) -> RgbaImage {
     c.finish()
 }
 
-/// Seamless nebula-galaxy tile. `variant`: 0 main, 1 mid, 2 dark.
+static BG_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Vec<((usize, u8, u64, u32), RgbaImage)>>> =
+    once_cell::sync::Lazy::new(|| std::sync::Mutex::new(Vec::new()));
+
+/// Seamless nebula-galaxy tile. `variant`: 0 main, 1 mid, 2 dark. Cached.
 pub fn paint_background(n: usize, variant: u8, seed: u64, brightness: f32) -> RgbaImage {
+    let key = (n, variant, seed, brightness.to_bits());
+    if let Some((_, img)) = BG_CACHE.lock().unwrap().iter().find(|(k, _)| *k == key) {
+        return img.clone();
+    }
+    let img = paint_background_uncached(n, variant, seed, brightness);
+    let mut c = BG_CACHE.lock().unwrap();
+    c.push((key, img.clone()));
+    if c.len() > 9 {
+        c.remove(0);
+    }
+    img
+}
+
+fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32) -> RgbaImage {
     let amt = [1.0, 0.8, 0.55][variant as usize];
     let star_amt = [1.0, 0.7, 0.4][variant as usize];
     let s = seed;

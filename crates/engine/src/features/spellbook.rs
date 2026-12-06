@@ -1,0 +1,281 @@
+//! Galaxy spellbook: nebula pages with constellations, arcane rings behind
+//! the spell icons, name plates, neon page frames, and neon page arrows.
+//! Port of extras.py `galaxy_spellbook` / `neon_page_arrows`.
+
+use crate::build::Builder;
+use crate::img::canvas::{col, cola, rrect_ring_mask, Canvas};
+use crate::img::ops::{self, smoothstep, Rgb};
+use crate::paint::neon as N;
+use crate::paint::noise::periodic_noise;
+use crate::xml::{cap, mask_comments, rx};
+use anyhow::Result;
+use image::{GrayImage, Rgba, RgbaImage};
+use rand::{Rng, SeedableRng};
+use regex::Regex;
+use std::collections::BTreeMap;
+
+const SB_W: f32 = 397.0;
+const SB_H: u32 = 363;
+const SB_VIS_H: f32 = 348.0;
+const SB_TEXT: Rgb = (228, 214, 255);
+const SB_ICON: i64 = 36;
+const SB_NAME_DROP: i64 = 2;
+const SB_PAGENUM: Rgb = (255, 150, 236);
+
+fn layout(t: &[u8]) -> BTreeMap<String, (i64, i64, i64, i64)> {
+    let m = mask_comments(t);
+    let mut out = BTreeMap::new();
+    let open = rx(r#"<(StaticText|Button)\s+item\s*=\s*"(SBW_[^"]+)"\s*>"#);
+    let loc = Regex::new(r"<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap();
+    let sz = Regex::new(r"<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").unwrap();
+    let mut pos = 0;
+    while let Some(c) = open.captures_at(&m, pos) {
+        let g = c.get(0).unwrap();
+        let close = format!("</{}>", cap(&c, 1));
+        let Some(rel) = crate::xml::find(&m[g.end()..], close.as_bytes()) else { break };
+        let body = crate::xml::latin1(&m[g.end()..g.end() + rel]);
+        if let (Some(l), Some(s)) = (loc.captures(&body), sz.captures(&body)) {
+            out.insert(cap(&c, 2), (l[1].parse().unwrap_or(0), l[2].parse().unwrap_or(0), s[1].parse().unwrap_or(0), s[2].parse().unwrap_or(0)));
+        }
+        pos = g.end() + rel + close.len();
+    }
+    out
+}
+
+fn glow_layer(c: &mut Canvas, mask: &GrayImage, color: Rgb, r: f32, s: f32) {
+    c.composite(&ops::glow(mask, color, r, s));
+}
+
+fn canvas_art(rects: &BTreeMap<String, (i64, i64, i64, i64)>) -> RgbaImage {
+    let k = 2.0;
+    let (w, h) = (512u32, SB_H);
+    let (ww, hh) = (w * 2, h * 2);
+    let mut rng = rand_pcg::Pcg64::seed_from_u64(404);
+    let mut c = Canvas::new(w, h, 2);
+    let cover = [0.0, 0.0, (SB_W - 1.0) * k, (SB_VIS_H - 1.0) * k];
+    c.rrect(cover, 10.0 * k, Some([10, 5, 20, 255]), None, 1.0);
+    let spine = 203.0;
+    let pages = [(6.0, 6.0, spine - 3.0, 308.0), (spine + 3.0, 6.0, SB_W - 7.0, 308.0)];
+    let neb = periodic_noise(512, 1.8, 77);
+    let neb2 = periodic_noise(512, 2.2, 78);
+    let mut layer = RgbaImage::new(w, h);
+    for &(x0, y0, x1, y1) in &pages {
+        for y in y0 as u32..=y1 as u32 {
+            for x in x0 as u32..=x1 as u32 {
+                let t = (y as f32 - y0) / (y1 - y0).max(1.0);
+                let i = (y * 512 + x) as usize;
+                let e1 = smoothstep(0.45, 0.85, neb[i]);
+                let e2 = smoothstep(0.55, 0.9, neb2[i]);
+                let base = [16.0 + 6.0 * t + 34.0 * e1 + 40.0 * e2, 9.0 + 2.0 * t + 12.0 * e1 + 6.0 * e2, 32.0 + 4.0 * t + 60.0 * e1 + 34.0 * e2];
+                let dx = (x as f32 - x0).min(x1 - x as f32) / 40.0;
+                let dy = (y as f32 - y0).min(y1 - y as f32) / 40.0;
+                let vig = dx.min(dy).clamp(0.0, 1.0);
+                let f = 0.65 + 0.35 * vig;
+                layer.put_pixel(x, y, Rgba([(base[0] * f).min(255.0) as u8, (base[1] * f).min(255.0) as u8, (base[2] * f).min(255.0) as u8, 255]));
+            }
+        }
+    }
+    c.composite(&ops::resize(&layer, ww, hh));
+    // constellations + stars
+    for &(x0, y0, x1, y1) in &pages {
+        let pts: Vec<(f32, f32)> = (0..9).map(|_| (rng.gen_range(x0 + 12.0..x1 - 12.0), rng.gen_range(y0 + 12.0..y1 - 12.0))).collect();
+        for p in pts.windows(2) {
+            if rng.gen::<f32>() < 0.7 {
+                c.line(&[(p[0].0 * k, p[0].1 * k), (p[1].0 * k, p[1].1 * k)], [150, 110, 230, 40], k, false);
+            }
+        }
+        for (x, y) in &pts {
+            c.ellipse([(x - 1.6) * k, (y - 1.6) * k, (x + 1.6) * k, (y + 1.6) * k], Some([220, 200, 255, 150]), None, 1.0);
+        }
+        for _ in 0..70 {
+            let (x, y) = (rng.gen_range(x0 + 3.0..x1 - 3.0), rng.gen_range(y0 + 3.0..y1 - 3.0));
+            let r = [0.5, 0.5, 0.8, 1.1][rng.gen_range(0..4)];
+            let a = rng.gen_range(60.0..200.0) as u8;
+            let cc = [(226, 210, 255), (255, 180, 240), (180, 210, 255)][rng.gen_range(0..3)];
+            c.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], Some(cola(cc, a)), None, 1.0);
+        }
+    }
+    let spell = Regex::new(r"^SBW_Spell\d+$").unwrap();
+    let sname = Regex::new(r"^SBW_SpellName\d+$").unwrap();
+    for (name, &(x, y, w_, h_)) in rects {
+        let (x, y, w_, h_) = (x as f32, y as f32, w_ as f32, h_ as f32);
+        if spell.is_match(name) {
+            let (cx, cy, r) = (x + w_ / 2.0, y + h_ / 2.0, w_.max(h_) * 0.62);
+            let mut ring = Canvas::new(ww, hh, 1);
+            ring.ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], None, Some([255; 4]), (1.5 * k).floor());
+            glow_layer(&mut c, &ring.alpha(), N::NEON, 3.0 * k, 0.6);
+            c.ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], None, Some([150, 90, 240, 150]), k);
+            for i in 0..8 {
+                let ang = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (a1, b1) = (cx + (r + 2.0) * ang.cos(), cy + (r + 2.0) * ang.sin());
+                let (a2, b2) = (cx + (r + 5.0) * ang.cos(), cy + (r + 5.0) * ang.sin());
+                c.line(&[(a1 * k, b1 * k), (a2 * k, b2 * k)], [200, 150, 255, 120], k, false);
+            }
+        } else if sname.is_match(name) {
+            c.rrect([x * k, (y + 1.0) * k, (x + w_) * k, (y + h_ - 1.0) * k], 4.0 * k, Some([6, 3, 12, 150]), Some([110, 60, 190, 90]), k);
+        } else if name == "SBW_LeftPageNum" || name == "SBW_RightPageNum" {
+            c.rrect([(x - 2.0) * k, y * k, (x + w_ + 2.0) * k, (y + h_) * k], 5.0 * k, Some([30, 10, 46, 230]), Some(cola(N::HOT, 220)), k);
+        }
+    }
+    for &(x0, y0, x1, y1) in &pages {
+        let mut fr = Canvas::new(ww, hh, 1);
+        fr.rect([x0 * k, y0 * k, x1 * k, y1 * k], None, Some([255; 4]), k);
+        glow_layer(&mut c, &fr.alpha(), N::NEON, 3.0 * k, 0.9);
+        c.rect([x0 * k, y0 * k, x1 * k, y1 * k], None, Some([168, 100, 255, 255]), k);
+        for (cx, cy, sx, sy) in [(x0, y0, 1.0, 1.0), (x1, y0, -1.0, 1.0), (x0, y1, 1.0, -1.0), (x1, y1, -1.0, -1.0)] {
+            let l = 16.0;
+            c.line(&[(cx * k, (cy + sy * 3.0) * k), ((cx + sx * l) * k, (cy + sy * 3.0) * k)], cola(N::HOT, 230), k, false);
+            c.line(&[((cx + sx * 3.0) * k, cy * k), ((cx + sx * 3.0) * k, (cy + sy * l) * k)], cola(N::HOT, 230), k, false);
+            let dd = 5.0;
+            let poly = [
+                ((cx + sx * 9.0) * k, (cy + sy * (9.0 - dd)) * k),
+                ((cx + sx * (9.0 + dd)) * k, (cy + sy * 9.0) * k),
+                ((cx + sx * 9.0) * k, (cy + sy * (9.0 + dd)) * k),
+                ((cx + sx * (9.0 - dd)) * k, (cy + sy * 9.0) * k),
+            ];
+            c.polygon(&poly, None, Some([220, 170, 255, 220]), 1.0);
+        }
+    }
+    let mut sp = Canvas::new(ww, hh, 1);
+    sp.line(&[(spine * k, 4.0 * k), (spine * k, 310.0 * k)], [255; 4], 2.0 * k, false);
+    glow_layer(&mut c, &sp.alpha(), N::HOT, 4.0 * k, 1.0);
+    c.line(&[(spine * k, 4.0 * k), (spine * k, 310.0 * k)], [255, 170, 240, 255], k, false);
+    c.rrect([4.0 * k, 313.0 * k, (SB_W - 5.0) * k, (SB_VIS_H - 4.0) * k], 6.0 * k, Some([16, 7, 30, 255]), Some([110, 56, 200, 255]), k);
+    c.line(&[(14.0 * k, 314.0 * k), ((SB_W - 15.0) * k, 314.0 * k)], [168, 85, 255, 160], k, false);
+    let edge = rrect_ring_mask(ww, hh, cover, 10.0 * k, 2.0 * k);
+    glow_layer(&mut c, &edge, N::NEON, 3.0 * k, 0.8);
+    c.rrect(cover, 10.0 * k, None, Some([150, 72, 250, 255]), k);
+    c.finish()
+}
+
+pub fn galaxy(b: &mut Builder) -> Result<()> {
+    if b.recipe.spellbook.style != "galaxy" {
+        return Ok(());
+    }
+    let rects = {
+        let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+        layout(&x.t)
+    };
+    let mut art = canvas_art(&rects);
+    b.remap.grey_background(&mut art);
+    let spell = Regex::new(r"^SBW_Spell\d+$").unwrap();
+    let sname = Regex::new(r"^SBW_SpellName\d+$").unwrap();
+    {
+        let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+        for (name, &(lx, ly, w, _h)) in &rects {
+            if spell.is_match(name) && w > SB_ICON {
+                let off = (w - SB_ICON) / 2;
+                x.set_loc(name, lx + off, ly + off);
+                x.set_size(name, SB_ICON, SB_ICON);
+                set_compound(x, name, "DecalOffset", "X", "Y", 2, 2);
+                set_compound(x, name, "DecalSize", "CX", "CY", SB_ICON - 4, SB_ICON - 4);
+            } else if sname.is_match(name) {
+                x.set_loc(name, lx, ly + SB_NAME_DROP);
+            }
+        }
+    }
+    let pieces = [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)];
+    for (f, cx, cy, w, h, tx, ty) in pieces {
+        b.in_part("chrome", |b| b.tag_texture(f));
+        let Some(t) = b.fs.texture(f) else { continue };
+        let (tw, th) = t.img.dimensions();
+        let mut a = RgbaImage::new(tw, th);
+        let piece = ops::crop(&art, cx, cy, w, h);
+        ops::blit(&mut a, &piece, tx, ty);
+        t.img = a;
+        t.dirty = true;
+    }
+    // the modern skin ships the book art switched off (TextureInfo 0x0)
+    let mut sizes = vec![];
+    for f in ["default_spellbook01.tga", "default_spellbook02.tga", "default_spellbook03.tga", "default_spellbook04.tga", "default_spellbook05.tga"] {
+        if let Some(t) = b.fs.texture(f) {
+            sizes.push((f, t.img.width(), t.img.height()));
+        }
+    }
+    {
+        let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+        for (f, w, h) in sizes {
+            let pat = format!(r#"(<TextureInfo item="{}">\s*<Size>\s*<CX>)\d+(</CX>\s*<CY>)\d+(</CY>)"#, regex::escape(f));
+            x.replace_all(&pat, |c| Some(format!("{}{w}{}{h}{}", cap(c, 1), cap(c, 2), cap(c, 3))));
+        }
+    }
+    // readable text on the dark pages, every layout variant
+    let mut n = 0;
+    let files: Vec<String> = b.fs.xml_names().into_iter().filter(|f| Regex::new(r"(?i)^EQUI_SpellBookWnd\d*\.xml$").unwrap().is_match(f)).collect();
+    let item_re = rx(r#"<StaticText\s+item\s*=\s*"(SBW_(?:SpellName\d+|LeftPageNum|RightPageNum))""#);
+    let tc_re = Regex::new(r"(?s)<TextColor>.*?</TextColor>").unwrap();
+    for f in files {
+        let x = b.fs.xml(&f)?;
+        let m = mask_comments(&x.t);
+        let items: Vec<String> = item_re.captures_iter(&m).map(|c| cap(&c, 1)).collect();
+        let nl = x.nl;
+        for item in items {
+            let c = if item.contains("PageNum") { SB_PAGENUM } else { SB_TEXT };
+            let tc = format!("<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>", c.0, c.1, c.2);
+            let Some(body) = x.body(&item) else { continue };
+            let nb = if body.contains("<TextColor>") { tc_re.replace(&body, tc.as_str()).to_string() } else { format!("{}{nl}\t\t{tc}{nl}\t", body.trim_end()) };
+            x.put_body(&item, &nb);
+            n += 1;
+        }
+    }
+    b.say(format!("galaxy spellbook ({n} labels)"));
+    Ok(())
+}
+
+fn set_compound(x: &mut crate::xml::XFile, item: &str, tag: &str, a: &str, bb: &str, va: i64, vb: i64) {
+    let nl = x.nl;
+    let new = format!("<{tag}>{nl}\t\t\t<{a}>{va}</{a}>{nl}\t\t\t<{bb}>{vb}</{bb}>{nl}\t\t</{tag}>");
+    let Some(body) = x.body(item) else { return };
+    let r = Regex::new(&format!(r"(?s)<{tag}>.*?</{tag}>")).unwrap();
+    let nb = if r.is_match(&body) { r.replacen(&body, 1, new.as_str()).to_string() } else { format!("{}{nl}\t\t{new}{nl}\t", body.trim_end()) };
+    x.put_body(item, &nb);
+}
+
+fn page_arrow(w: u32, h: u32, left: bool, st: &str) -> RgbaImage {
+    let (fill, border, colr, gl): (Rgb, Rgb, Rgb, f32) = match st {
+        "flyby" => ((46, 20, 84), N::NEON_LT, N::WHITE, 1.3),
+        "pressed" => ((110, 28, 160), N::HOT, N::WHITE, 1.1),
+        "disabled" => ((14, 10, 20), (60, 48, 78), (72, 60, 92), 0.0),
+        _ => ((22, 10, 40), N::NEON, N::NEON_LT, 0.9),
+    };
+    let k = 4.0;
+    let (ww, hh) = (w * 4, h * 4);
+    let mut c = Canvas::new(w, h, 4);
+    let bx = [k, k, ww as f32 - k - 1.0, hh as f32 - k - 1.0];
+    if gl > 0.0 {
+        let ring = rrect_ring_mask(ww, hh, bx, 3.0 * k, 2.0 * k);
+        c.composite(&ops::glow(&ring, border, 1.6 * k, gl));
+    }
+    c.rrect(bx, 3.0 * k, Some(col(fill)), Some(col(border)), (1.6f32 * k).floor());
+    let (cx, cy, sz) = (ww as f32 / 2.0, hh as f32 / 2.0, ww as f32 * 0.26);
+    let pts = if left {
+        [(cx + sz * 0.55, cy - sz * 1.3), (cx - sz * 0.65, cy), (cx + sz * 0.55, cy + sz * 1.3)]
+    } else {
+        [(cx - sz * 0.55, cy - sz * 1.3), (cx + sz * 0.65, cy), (cx - sz * 0.55, cy + sz * 1.3)]
+    };
+    let mut lay = Canvas::new(ww, hh, 1);
+    lay.line(&pts, col(colr), (2.2f32 * k).floor(), true);
+    if st != "disabled" {
+        c.composite(&ops::glow(&lay.alpha(), border, 1.2 * k, 0.8));
+    }
+    c.composite(&lay.to_rgba());
+    c.finish()
+}
+
+pub fn page_arrows(b: &mut Builder) -> Result<()> {
+    let mut n = 0;
+    b.in_part("buttons", |b| {
+        for (side, left) in [("Left", true), ("Right", false)] {
+            for (st, key) in [("Normal", "normal"), ("Flyby", "flyby"), ("Pressed", "pressed"), ("PressedFlyby", "flyby"), ("Disabled", "disabled")] {
+                let nm = format!("SBW_{side}SplBkBtn{st}");
+                if let Some(q) = b.rect(&nm) {
+                    if q.w > 0 && b.put_anim(&nm, &page_arrow(q.w, q.h, left, key)) {
+                        n += 1;
+                    }
+                }
+            }
+        }
+    });
+    b.say(format!("spellbook page arrows: {n} states"));
+    Ok(())
+}

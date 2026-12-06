@@ -58,6 +58,7 @@ export interface Snapshot { id: string; label: string; created: string; game: st
 export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
+export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
 export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
 
 export const api = {
@@ -84,6 +85,8 @@ export const api = {
   editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
   gameRunning: () => invoke<boolean>("game_running"),
   analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
+  findOutputfiles: (game: string) => invoke<OutputFile[]>("find_outputfiles", { game }),
+  cursorPreview: (recipe: Recipe) => invoke<string>("cursor_preview", { recipe }),
 };
 
 export function errText(e: unknown): string {

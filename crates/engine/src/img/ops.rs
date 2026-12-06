@@ -138,12 +138,40 @@ pub fn blur_plane(p: &[f32], w: usize, h: usize, sigma: f32, wrap: bool) -> Vec<
 }
 
 /// PIL `glow()`: blurred coverage as the alpha of a flat color layer.
+/// Only the area around the shape is blurred (shapes are usually small).
 pub fn glow(alpha: &GrayImage, color: Rgb, radius: f32, strength: f32) -> RgbaImage {
-    let b = blur_gray(alpha, radius);
-    RgbaImage::from_fn(alpha.width(), alpha.height(), |x, y| {
-        let a = (b.get_pixel(x, y)[0] as f32 * strength).min(255.0) as u8;
-        Rgba([color.0, color.1, color.2, a])
-    })
+    let (w, h) = alpha.dimensions();
+    let mut out = RgbaImage::from_pixel(w, h, Rgba([color.0, color.1, color.2, 0]));
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
+    for (x, y, p) in alpha.enumerate_pixels() {
+        if p[0] > 0 {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    if x1 < x0 {
+        return out;
+    }
+    let pad = (radius * 3.0).ceil() as u32 + 1;
+    let (bx0, by0) = (x0.saturating_sub(pad), y0.saturating_sub(pad));
+    let (bx1, by1) = ((x1 + pad).min(w - 1), (y1 + pad).min(h - 1));
+    let (bw, bh) = ((bx1 - bx0 + 1) as usize, (by1 - by0 + 1) as usize);
+    let mut plane = vec![0f32; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            plane[y * bw + x] = alpha.get_pixel(bx0 + x as u32, by0 + y as u32)[0] as f32;
+        }
+    }
+    let b = blur_plane(&plane, bw, bh, radius, false);
+    for y in 0..bh {
+        for x in 0..bw {
+            let a = (b[y * bw + x].round() * strength).min(255.0).max(0.0) as u8;
+            out.get_pixel_mut(bx0 + x as u32, by0 + y as u32)[3] = a;
+        }
+    }
+    out
 }
 
 pub fn premultiply(img: &RgbaImage) -> RgbaImage {

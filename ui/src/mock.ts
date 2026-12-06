@@ -30,7 +30,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   switch (cmd) {
     case "get_config": return { gamePath: install.path, recipe: null, welcomed: true };
     case "set_config": return null;
-    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors"], backupFolder: "~/.local/share/EQLForge/backups" };
+    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts"], backupFolder: "~/.local/share/EQLForge/backups" };
     case "detect_installs": return [install];
     case "inspect_install": return install;
     case "palette_presets": return presets;
@@ -41,6 +41,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
     case "game_running": return false;
+    case "find_outputfiles": return [{ file: "/games/EverQuest-Legends/Xaelin_qeynos-Inventory.txt", character: "Xaelin (qeynos)", modified: "2026-12-05 21:14", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0], bank: [10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0], inventoryBags: [], bankBags: [] }];
+    case "cursor_preview": return previewSvg;
     default: throw `mock: ${cmd} not available in the browser`;
   }
 }

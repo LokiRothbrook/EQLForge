@@ -179,6 +179,31 @@ fn game_running() -> bool {
     settings::game_running()
 }
 
+/// Bag sizes from the player's /outputfile inventory files.
+#[tauri::command]
+fn find_outputfiles(game: PathBuf) -> Vec<eqlforge_engine::features::bags::OutputFile> {
+    eqlforge_engine::features::bags::find_outputfiles(&game)
+}
+
+/// PNG data URL of the cursor set a recipe would build.
+#[tauri::command]
+fn cursor_preview(recipe: Recipe) -> String {
+    use eqlforge_engine::features::cursors as C;
+    let c = &recipe.cursors;
+    let hex = |v: &Option<String>, d: (u8, u8, u8)| v.as_deref().and_then(eqlforge_engine::color::parse_hex).unwrap_or(d);
+    let (colors, themed) = match c.set.as_str() {
+        "custom" => (C::custom_colors(hex(&c.fill, (30, 11, 56)), hex(&c.border, (206, 150, 255)), hex(&c.glow, (168, 85, 255))), false),
+        _ => (C::neon_colors(), true),
+    };
+    let mut img = C::preview_sheet(&colors);
+    if themed {
+        recipe.palette.remap().remap_image(&mut img, |_, _| true);
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png);
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
+}
+
 #[tauri::command]
 fn analyze_image(path: PathBuf) -> Res<eqlforge_engine::features::materials::ImageReport> {
     eqlforge_engine::features::materials::analyze_file(&path).map_err(err)
@@ -218,6 +243,8 @@ pub fn run() {
             edit_ini,
             game_running,
             analyze_image,
+            find_outputfiles,
+            cursor_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running EQL Forge");

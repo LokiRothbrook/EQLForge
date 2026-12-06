@@ -24,6 +24,6 @@ pub use recipe::Recipe;
 pub fn preview_png(game: &std::path::Path, recipe: &Recipe) -> anyhow::Result<Vec<u8>> {
     let stock = install::find_skin(game, &recipe.base)?;
     let mut b = Builder::new(&stock, recipe.clone())?;
-    b.run(&mut |_, _| {})?;
+    b.run_preview()?;
     Ok(preview::render_png(&mut b))
 }

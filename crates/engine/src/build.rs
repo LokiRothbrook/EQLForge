@@ -275,8 +275,18 @@ impl Builder {
 
     /// Run every feature the recipe asks for.
     pub fn run(&mut self, progress: Progress) -> Result<()> {
-        let t0 = Instant::now();
         let steps = features::pipeline(&self.recipe);
+        self.run_steps(steps, progress)
+    }
+
+    /// Only what the preview scene shows.
+    pub fn run_preview(&mut self) -> Result<()> {
+        let steps = features::preview_pipeline(&self.recipe);
+        self.run_steps(steps, &mut |_, _| {})
+    }
+
+    fn run_steps(&mut self, steps: Vec<features::Step>, progress: Progress) -> Result<()> {
+        let t0 = Instant::now();
         let n = steps.len() as f32;
         for (i, step) in steps.iter().enumerate() {
             progress(i as f32 / n, step.label);
