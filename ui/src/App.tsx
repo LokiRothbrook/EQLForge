@@ -114,25 +114,29 @@ export default function App() {
             <div className="by">Lokisoft</div>
           </div>
         </div>
-        <nav className="tabs">
-          <button className={`tab ${tab === "forge" ? "active" : ""}`} onClick={() => setTab("forge")}>Forge a UI</button>
-          <button className={`tab ${tab === "backups" ? "active" : ""}`} onClick={() => setTab("backups")}>Settings &amp; Backups</button>
-          <button className={`tab ${tab === "help" ? "active" : ""}`} onClick={() => setTab("help")}>Help</button>
-        </nav>
+        {welcomed && (
+          <nav className="tabs">
+            <button className={`tab ${tab === "forge" ? "active" : ""}`} onClick={() => setTab("forge")}>Forge a UI</button>
+            <button className={`tab ${tab === "backups" ? "active" : ""}`} onClick={() => setTab("backups")}>Settings &amp; Backups</button>
+            <button className={`tab ${tab === "help" ? "active" : ""}`} onClick={() => setTab("help")}>Help</button>
+          </nav>
+        )}
         <div className="spacer" />
-        {running && (
+        {welcomed && running && (
           <span className="chip" title="Settings can't be changed while the game runs">
             <span className="dot warn" /> Game is running
           </span>
         )}
-        <span className="chip" title={game ?? ""}>
-          <span className={`dot ${install?.ok ? "ok" : ""}`} />
-          {install?.ok ? game : "No game folder chosen"}
-        </span>
+        {welcomed && (
+          <span className="chip" title={game ?? ""}>
+            <span className={`dot ${install?.ok ? "ok" : ""}`} />
+            {install?.ok ? game : "No game folder chosen"}
+          </span>
+        )}
       </header>
       <main className="main">
         {!welcomed ? (
-          <Welcome onStart={() => setWelcomed(true)} />
+          <Welcome onStart={() => { setTab("forge"); setWelcomed(true); }} />
         ) : tab === "forge" ? (
           <Forge
             info={info}

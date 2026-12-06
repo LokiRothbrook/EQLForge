@@ -29,7 +29,7 @@ const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="ht
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
-    case "get_config": return { gamePath: install.path, recipe: null, welcomed: true, baseline: null };
+    case "get_config": return { gamePath: install.path, recipe: null, welcomed: new URLSearchParams(location.search).get("welcome") !== "1", baseline: null };
     case "list_my_presets": return myPresets;
     case "save_my_preset": { const p = { id: "mine-" + _args.name.toLowerCase(), name: _args.name, group: "Mine", main: _args.main, accent: _args.accent, lightBackground: _args.lightBackground }; myPresets.push(p); return p; }
     case "delete_my_preset": myPresets.splice(myPresets.findIndex((x) => x.id === _args.id), 1); return null;
