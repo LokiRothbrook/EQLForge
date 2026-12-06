@@ -59,7 +59,14 @@ impl Builder {
     }
 
     fn setup_parts(&mut self) {
-        let parts = self.recipe.parts.clone();
+        let mut parts = self.recipe.parts.clone();
+        // "use my own border color" = the frames part's main color
+        if let Some(bc) = self.recipe.frames.border_color.clone() {
+            let e = parts.entry("frames".into()).or_default();
+            if e.main.is_none() {
+                e.main = Some(bc);
+            }
+        }
         for (id, ov) in parts {
             if ov.main.is_none() && ov.accent.is_none() {
                 continue;
@@ -154,6 +161,23 @@ impl Builder {
         }
     }
 
+    /// Attribute a texture rectangle to the current part (advanced mode).
+    pub fn tag_rect(&mut self, tex: &str, x: u32, y: u32, w: u32, h: u32) {
+        let part = self.current_part;
+        if part == 0 {
+            return;
+        }
+        if let Some(t) = self.fs.texture(tex) {
+            let (tw, th) = t.img.dimensions();
+            let parts = t.parts.get_or_insert_with(|| vec![0; (tw * th) as usize]);
+            for yy in y..(y + h).min(th) {
+                for xx in x..(x + w).min(tw) {
+                    parts[(yy * tw + xx) as usize] = part;
+                }
+            }
+        }
+    }
+
     /// Register a brand-new texture and declare it in EQUI_Animations.xml.
     pub fn register_texture(&mut self, name: &str, img: RgbaImage, themed: bool) -> Result<()> {
         let mut img = img;
@@ -178,6 +202,38 @@ impl Builder {
         let pos = crate::xml::find(&m, b"<TextureInfo item=").unwrap_or(0);
         let ls = x.t[..pos].iter().rposition(|&c| c == b'\n').map(|i| i + 1).unwrap_or(0);
         x.splice(ls, ls, snippet.as_bytes());
+        Ok(())
+    }
+
+    /// Point animation `name` at new frames (texture, x, y, w, h, ms).
+    pub fn retarget(&mut self, name: &str, frames: &[(String, u32, u32, u32, u32, u32)]) -> bool {
+        let Some(a) = self.anims.get(name).cloned() else { return false };
+        let Ok(x) = self.fs.xml(&a.file) else { return false };
+        let nl = x.nl;
+        let body = format!("{nl}\t\t<Cycle>true</Cycle>{nl}{}{nl}\t", frames_xml(frames, nl));
+        if !x.put_body(name, &body) {
+            return false;
+        }
+        self.anims.get_mut(name).unwrap().frames =
+            frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect();
+        true
+    }
+
+    /// Declare a new animation at the end of EQUI_Animations.xml.
+    pub fn add_anim(&mut self, name: &str, frames: &[(String, u32, u32, u32, u32, u32)]) -> Result<()> {
+        let x = self.fs.xml("EQUI_Animations.xml")?;
+        let nl = x.nl;
+        let block = format!(
+            "\t<Ui2DAnimation item=\"{name}\">{nl}\t\t<Cycle>true</Cycle>{nl}{}{nl}\t</Ui2DAnimation>{nl}",
+            frames_xml(frames, nl)
+        );
+        let pos = x.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(x.t.len());
+        x.splice(pos, pos, block.as_bytes());
+        let file = x.name.clone();
+        self.anims.insert(
+            name.to_string(),
+            Anim { file, frames: frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect() },
+        );
         Ok(())
     }
 
@@ -243,6 +299,18 @@ impl Builder {
     pub fn write(&self, dst: &Path) -> Result<usize> {
         self.fs.write(dst, &self.recipe.to_json())
     }
+}
+
+pub fn frames_xml(frames: &[(String, u32, u32, u32, u32, u32)], nl: &str) -> String {
+    frames
+        .iter()
+        .map(|(tex, x, y, w, h, dur)| {
+            format!(
+                "\t\t<Frames>{nl}\t\t\t<Texture>{tex}</Texture>{nl}\t\t\t<Location>{nl}\t\t\t\t<X>{x}</X>{nl}\t\t\t\t<Y>{y}</Y>{nl}\t\t\t</Location>{nl}\t\t\t<Size>{nl}\t\t\t\t<CX>{w}</CX>{nl}\t\t\t\t<CY>{h}</CY>{nl}\t\t\t</Size>{nl}\t\t\t<Hotspot>{nl}\t\t\t\t<X>0</X>{nl}\t\t\t\t<Y>0</Y>{nl}\t\t\t</Hotspot>{nl}\t\t\t<Duration>{dur}</Duration>{nl}\t\t</Frames>"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(nl)
 }
 
 /// Build a skin into `<game>/uifiles/<name>` (or `out`).

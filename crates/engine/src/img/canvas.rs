@@ -147,6 +147,20 @@ impl Canvas {
         }
     }
 
+    /// PIL `arc`: bbox inclusive, angles in degrees, 0 = 3 o'clock, clockwise.
+    pub fn arc(&mut self, b: [f32; 4], start: f32, end: f32, color: [u8; 4], width: f32) {
+        let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+        let (rx, ry) = ((b[2] - b[0]) / 2.0, (b[3] - b[1]) / 2.0);
+        let n = 48;
+        let pts: Vec<(f32, f32)> = (0..=n)
+            .map(|i| {
+                let a = (start + (end - start) * i as f32 / n as f32).to_radians();
+                (cx + rx * a.cos(), cy + ry * a.sin())
+            })
+            .collect();
+        self.line(&pts, color, width, true);
+    }
+
     pub fn fill_path(&mut self, path: &Path, color: [u8; 4]) {
         self.pm.fill_path(path, &paint(color), FillRule::Winding, Transform::identity(), None);
     }

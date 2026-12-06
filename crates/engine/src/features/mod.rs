@@ -7,6 +7,7 @@ use anyhow::Result;
 
 pub mod materials;
 pub mod neon_base;
+pub mod neon_extras;
 pub mod tints;
 pub mod xml_colors;
 
@@ -30,7 +31,18 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Painting buttons", neon_base::buttons));
             s.push(step("Painting scrollbars", neon_base::scrollbars));
             s.push(step("Painting gauges", neon_base::gauges));
-            // look-only extras and window features are added here as they are ported
+            if r.frames.rounded_glow {
+                s.push(step("Rounded frames with glow", neon_extras::rounded_frames));
+                s.push(step("Drifting title bars", neon_extras::titles));
+            }
+            s.push(step("Item slots, spell gems, hotbuttons", neon_extras::slots));
+            s.push(step("Slider bars", neon_extras::slider_fill));
+            s.push(step("Toolbar icons", neon_extras::toolbar));
+            // window features are added here as they are ported
+            if r.frames.pulse {
+                s.push(step("Breathing borders", neon_extras::pulse_borders));
+            }
+            s.push(step("Background sizes", neon_extras::bg_texture_info));
             s.push(step("Gauge colors", tints::remap_tints));
             s.push(step("Pet health bars", tints::hp_gauge_types));
             s.push(step("Readable labels", tints::label_colors));
@@ -51,5 +63,5 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
 /// Recipe options the engine can build today (the app greys out the rest
 /// while features are being ported).
 pub fn implemented() -> Vec<&'static str> {
-    vec!["style", "palette", "background", "gauges.colors", "parts"]
+    vec!["style", "palette", "background", "gauges.colors", "parts", "frames"]
 }
