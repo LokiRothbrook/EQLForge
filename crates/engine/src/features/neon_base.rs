@@ -1,0 +1,393 @@
+//! Neon style, base pass: chrome recolor + procedurally painted window
+//! frame, title bar, inner frames, buttons, scrollbars, gauges, backgrounds.
+//! (Port of the Builder steps in NeonNorrath's build.py.)
+
+use crate::build::Builder;
+use crate::img::ops::{self, lerp_rgb, vgrad, Rgb};
+use crate::paint::neon::{self as N, set_rgb, BtnState, Dir, Glyph};
+use anyhow::Result;
+use image::{Rgba, RgbaImage};
+use regex::Regex;
+
+/// Atlases that are pure UI chrome (safe to recolor).
+const RECOLOR: &[&str] = &[
+    "window_pieces*.tga", "window_pieces*.dds", "window_br_pieces*.tga", "window_fg_pieces*.tga",
+    "wnd_bg_*.tga", "rounded_br_tooltip.tga", "border-rounded-tooltip.tga", "scrollbar_*.tga",
+    "Achievement_Title*.tga", "Achievement_subcat_*.tga", "stoneui_*.tga", "TargetRole.dds", "grouprole.dds",
+];
+const HUESHIFT: &[&str] = &["default_spellbook*.tga"];
+
+pub fn glob_match(pat: &str, name: &str) -> bool {
+    let p = pat.to_ascii_lowercase();
+    let n = name.to_ascii_lowercase();
+    let parts: Vec<&str> = p.split('*').collect();
+    if parts.len() == 1 {
+        return p == n;
+    }
+    let mut pos = 0;
+    for (i, part) in parts.iter().enumerate() {
+        if i == 0 {
+            if !n.starts_with(part) {
+                return false;
+            }
+            pos = part.len();
+        } else if i == parts.len() - 1 {
+            return n.len() >= pos + part.len() && n.ends_with(part);
+        } else if let Some(f) = n[pos..].find(part) {
+            pos += f + part.len();
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn recolor_pass(b: &mut Builder) -> Result<()> {
+    let names: Vec<String> = b.fs.files.values().cloned().collect();
+    let protect = Regex::new(r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station").unwrap();
+    let mut prot: std::collections::HashMap<String, Vec<crate::anims::Frame>> = Default::default();
+    for (name, a) in &b.anims {
+        if protect.is_match(name) {
+            for fr in &a.frames {
+                if !fr.tex.is_empty() && fr.w > 0 {
+                    prot.entry(fr.tex.to_ascii_lowercase()).or_default().push(fr.clone());
+                }
+            }
+        }
+    }
+    let mut n = 0;
+    for f in names.iter().filter(|f| RECOLOR.iter().any(|p| glob_match(p, f))) {
+        let rects = prot.get(&f.to_ascii_lowercase()).cloned().unwrap_or_default();
+        b.in_part("chrome", |b| b.tag_texture(f));
+        let Some(t) = b.fs.texture(f) else { continue };
+        N::recolor(&mut t.img);
+        for fr in rects {
+            let piece = ops::crop(&t.orig, fr.x, fr.y, fr.w.min(t.orig.width().saturating_sub(fr.x)), fr.h.min(t.orig.height().saturating_sub(fr.y)));
+            ops::blit(&mut t.img, &piece, fr.x as i64, fr.y as i64);
+        }
+        t.dirty = true;
+        n += 1;
+    }
+    let mut m = 0;
+    for f in names.iter().filter(|f| HUESHIFT.iter().any(|p| glob_match(p, f))) {
+        if let Some(t) = b.fs.texture(f) {
+            N::hue_shift(&mut t.img, 0.76, 0.25, 0.85);
+            t.dirty = true;
+            m += 1;
+        }
+    }
+    b.say(format!("recolored {n} chrome atlases, hue-shifted {m} art textures"));
+    Ok(())
+}
+
+pub fn backgrounds(b: &mut Builder) -> Result<()> {
+    if b.recipe.background.material == "stock" {
+        return Ok(());
+    }
+    let files = [
+        ("wnd_bg_light_rock.tga", 0u8),
+        ("wnd_bg_mid_rock.tga", 1),
+        ("wnd_bg_dark_rock.tga", 2),
+        ("wnd_bg_light_rock_inner.tga", 1),
+        ("wnd_fg_dark_rock.tga", 2),
+    ];
+    let seed = b.recipe.background.seed;
+    let bright = b.recipe.background.brightness.clamp(0.3, 2.0);
+    let custom = crate::features::materials::load_custom_background(b)?;
+    let mut cache: std::collections::HashMap<u8, RgbaImage> = Default::default();
+    for (f, var) in files {
+        if !b.fs.exists(f) {
+            continue;
+        }
+        let bg = cache
+            .entry(var)
+            .or_insert_with(|| match &custom {
+                Some(img) => crate::features::materials::background_variant(img, var),
+                None => N::paint_background(1024, var, seed, bright),
+            })
+            .clone();
+        let remap = b.remap.clone();
+        b.in_part("background", |b| b.tag_texture(f));
+        let Some(t) = b.fs.texture(f) else { continue };
+        let mut bg = bg;
+        remap.grey_background(&mut bg);
+        let mean_a = (t.orig.pixels().map(|p| p[3] as f64).sum::<f64>() / (t.orig.width() * t.orig.height()).max(1) as f64).round() as u8;
+        for p in bg.pixels_mut() {
+            p[3] = mean_a;
+        }
+        t.img = bg;
+        t.dirty = true;
+        t.no_remap = custom.is_some();
+    }
+    Ok(())
+}
+
+const OUT: Rgb = (150, 72, 250);
+const IN: Rgb = (54, 24, 98);
+const ACC: Rgb = N::HOT;
+const ACC_IN: Rgb = (120, 30, 110);
+
+fn hline(w: u32, outer_top: bool, accent: u32) -> RgbaImage {
+    let mut a = RgbaImage::from_pixel(w, 2, Rgba([0, 0, 0, 255]));
+    let (o, i) = if outer_top { (0, 1) } else { (1, 0) };
+    for x in 0..w {
+        let acc = x < accent;
+        set_rgb(&mut a, x, o, if acc { ACC } else { OUT });
+        set_rgb(&mut a, x, i, if acc { ACC_IN } else { IN });
+    }
+    a
+}
+
+fn vline(h: u32, w: u32, outer_left: bool, accent: u32, from_bottom: bool) -> RgbaImage {
+    let mut a = RgbaImage::new(w, h);
+    let cols: Vec<u32> = if w == 3 { vec![1, 2] } else { (0..w).collect() };
+    if cols.len() < 2 {
+        return RgbaImage::from_pixel(w, h, Rgba([OUT.0, OUT.1, OUT.2, 255]));
+    }
+    let (o, i) = if outer_left { (cols[0], cols[1]) } else { (cols[1], cols[0]) };
+    for y in 0..h {
+        for &c in &cols {
+            a.get_pixel_mut(c, y)[3] = 255;
+        }
+        let acc = if from_bottom { y >= h.saturating_sub(accent) } else { y < accent };
+        set_rgb(&mut a, o, y, if acc { ACC } else { OUT });
+        set_rgb(&mut a, i, y, if acc { ACC_IN } else { IN });
+    }
+    a
+}
+
+fn title(w: u32, h: u32, cap: Option<&str>) -> RgbaImage {
+    let mut a = vgrad(w, h, (40, 17, 72), (14, 6, 27), 255);
+    for x in 0..w {
+        set_rgb(&mut a, x, 0, (58, 28, 100));
+        set_rgb(&mut a, x, h - 2, (96, 44, 176));
+        set_rgb(&mut a, x, h - 1, N::NEON);
+    }
+    let mut y = 1;
+    while y + 2 < h {
+        for x in 0..w {
+            let p = a.get_pixel_mut(x, y);
+            for c in 0..3 {
+                p[c] = (p[c] as f32 * 0.9) as u8;
+            }
+        }
+        y += 2;
+    }
+    match cap {
+        Some("left") => {
+            for yy in 4..h.saturating_sub(4) {
+                set_rgb(&mut a, 2, yy, ACC);
+                set_rgb(&mut a, 3, yy, (150, 40, 130));
+            }
+            for x in 0..w {
+                let t = if w > 1 { x as f32 / (w - 1) as f32 } else { 0.0 };
+                set_rgb(&mut a, x, h - 1, lerp_rgb(ACC, N::NEON, t));
+            }
+        }
+        Some("right") => {
+            for i in 0..4u32 {
+                if w >= 5 + i && h >= 6 + i {
+                    set_rgb(&mut a, w - 4 - i, 4 + i, (90, 40, 160));
+                    set_rgb(&mut a, w - 4 - i, h - 4 - i - 1, (90, 40, 160));
+                }
+            }
+        }
+        _ => {}
+    }
+    a
+}
+
+pub fn frame(b: &mut Builder) -> Result<()> {
+    b.in_part("frames", |b| {
+        let r = |b: &Builder, n: &str| b.rect(n);
+        if let Some(q) = r(b, "A_BorderFrameTopLeft") {
+            b.put_anim("A_BorderFrameTopLeft", &hline(q.w, true, 13));
+        }
+        if let Some(q) = r(b, "A_BorderFrameTop") {
+            b.put_anim("A_BorderFrameTop", &hline(q.w, true, 0));
+        }
+        if let Some(q) = r(b, "A_BorderFrameTopRight") {
+            let mut tr = hline(q.w, true, 0);
+            for x in q.w.saturating_sub(13)..q.w {
+                set_rgb(&mut tr, x, 0, ACC);
+                set_rgb(&mut tr, x, 1, ACC_IN);
+            }
+            b.put_anim("A_BorderFrameTopRight", &tr);
+        }
+        for n in ["A_BorderFrameBottom", "A_BorderFrameBottomLeft", "A_BorderFrameBottomRight"] {
+            if let Some(q) = r(b, n) {
+                b.put_anim(n, &hline(q.w, false, 0));
+            }
+        }
+        if let Some(q) = r(b, "A_BorderFrameLeftTop") {
+            b.put_anim("A_BorderFrameLeftTop", &vline(q.h, q.w, true, 12, false));
+        }
+        if let Some(q) = r(b, "A_BorderFrameRightTop") {
+            b.put_anim("A_BorderFrameRightTop", &vline(q.h, q.w, false, 12, false));
+        }
+        for (n, left) in [("A_BorderFrameLeft", true), ("A_BorderFrameLeftBottom", true), ("A_BorderFrameRight", false), ("A_BorderFrameRightBottom", false)] {
+            if let Some(q) = r(b, n) {
+                b.put_anim(n, &vline(q.h, q.w, left, 0, false));
+            }
+        }
+    });
+    b.in_part("titles", |b| {
+        for (n, cap) in [("A_WindowTitleLeft", Some("left")), ("A_WindowTitleMiddle", None), ("A_WindowTitleRight", Some("right"))] {
+            if let Some(q) = b.rect(n) {
+                b.put_anim(n, &title(q.w, q.h, cap));
+            }
+        }
+    });
+    Ok(())
+}
+
+pub fn inner_frames(b: &mut Builder) -> Result<()> {
+    b.in_part("frames", |b| {
+        for (suffix, o, i) in [("", (92, 44, 164), (34, 15, 60)), ("Black", (70, 32, 124), (8, 4, 14))] {
+            for part in ["TopLeft", "Top", "TopRight", "Left", "Right", "BottomLeft", "Bottom", "BottomRight"] {
+                let nm = format!("A_InnerFrame{part}{suffix}");
+                let Some(q) = b.rect(&nm) else { continue };
+                if q.w == 0 {
+                    continue;
+                }
+                let mut a = RgbaImage::from_pixel(q.w, q.h, Rgba([i.0, i.1, i.2, 255]));
+                for x in 0..q.w {
+                    if part.contains("Top") {
+                        set_rgb(&mut a, x, 0, o);
+                    }
+                    if part.contains("Bottom") {
+                        set_rgb(&mut a, x, q.h - 1, o);
+                    }
+                }
+                for y in 0..q.h {
+                    if part.contains("Left") {
+                        set_rgb(&mut a, 0, y, o);
+                    }
+                    if part.contains("Right") {
+                        set_rgb(&mut a, q.w - 1, y, o);
+                    }
+                }
+                b.put_anim(&nm, &a);
+            }
+        }
+    });
+    Ok(())
+}
+
+const STATES: [(&str, BtnState); 5] = [
+    ("Normal", BtnState::Normal),
+    ("Flyby", BtnState::Flyby),
+    ("Pressed", BtnState::Pressed),
+    ("PressedFlyby", BtnState::PressedFlyby),
+    ("Disabled", BtnState::Disabled),
+];
+
+pub fn buttons(b: &mut Builder) -> Result<()> {
+    b.in_part("buttons", |b| {
+        for fam in ["A_Btn", "A_BigBtn", "A_SquareBtn", "A_SmallBtn"] {
+            for (st, s) in STATES {
+                let n = format!("{fam}{st}");
+                if let Some(q) = b.rect(&n) {
+                    if q.w > 0 {
+                        b.put_anim(&n, &N::paint_button(q.w, q.h, s));
+                    }
+                }
+            }
+        }
+        for (nm, g) in [("Close", Glyph::Close), ("Minimize", Glyph::Minimize), ("Maximize", Glyph::Maximize)] {
+            for (st, s) in [("Normal", BtnState::Normal), ("Flyby", BtnState::Flyby), ("Pressed", BtnState::Pressed), ("PressedFlyby", BtnState::Pressed), ("Disabled", BtnState::Disabled)] {
+                let n = format!("A_{nm}Btn{st}");
+                if let Some(q) = b.rect(&n) {
+                    if q.w > 0 {
+                        b.put_anim(&n, &N::paint_glyph_btn(q.w, q.h, g, s));
+                    }
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+pub fn scrollbars(b: &mut Builder) -> Result<()> {
+    b.in_part("scrollbars", |b| {
+        for (base, d) in [("A_VSBUp", Dir::Up), ("A_VSBDown", Dir::Down), ("A_HSBLeft", Dir::Left), ("A_HSBRight", Dir::Right)] {
+            for (st, s) in [("Normal", BtnState::Normal), ("Flyby", BtnState::Flyby), ("Pressed", BtnState::Pressed), ("PressedFlyby", BtnState::Pressed), ("Disabled", BtnState::Disabled)] {
+                let n = format!("{base}{st}");
+                if let Some(q) = b.rect(&n) {
+                    if q.w > 0 {
+                        b.put_anim(&n, &N::paint_chevron_btn(q.w, q.h, d, s));
+                    }
+                }
+            }
+        }
+        if let (Some(t), Some(m), Some(bt)) = (b.rect("A_VSBThumbTop"), b.rect("A_VSBThumbMiddle"), b.rect("A_VSBThumbBottom")) {
+            let full = N::paint_thumb(t.h + bt.h + 8, t.w, true);
+            let fh = full.height();
+            b.put_anim("A_VSBThumbTop", &ops::crop(&full, 0, 0, full.width(), t.h));
+            b.put_anim("A_VSBThumbMiddle", &ops::crop(&full, 0, t.h + 2, full.width(), m.h.min(fh - t.h - 2)));
+            b.put_anim("A_VSBThumbBottom", &ops::crop(&full, 0, fh - bt.h, full.width(), bt.h));
+        }
+        if let (Some(l), Some(m), Some(rr)) = (b.rect("A_HSBThumbLeft"), b.rect("A_HSBThumbMiddle"), b.rect("A_HSBThumbRight")) {
+            let full = N::paint_thumb(l.w + rr.w + 8, l.h, false);
+            let fw = full.width();
+            b.put_anim("A_HSBThumbLeft", &ops::crop(&full, 0, 0, l.w, full.height()));
+            b.put_anim("A_HSBThumbMiddle", &ops::crop(&full, l.w + 2, 0, m.w.min(fw - l.w - 2), full.height()));
+            b.put_anim("A_HSBThumbRight", &ops::crop(&full, fw - rr.w, 0, rr.w, full.height()));
+        }
+        for (f, vertical) in [("scrollbar_gutter.tga", true), ("scrollbar_Hgutter.tga", false)] {
+            b.tag_texture(f);
+            let Some(t) = b.fs.texture(f) else { continue };
+            let (w, h) = t.img.dimensions();
+            let mut a = RgbaImage::from_pixel(w, h, Rgba([40, 18, 72, 90]));
+            for y in 0..h {
+                for x in 0..w {
+                    let on = if vertical { x + 1 >= w / 2 && x < w / 2 + 1 } else { y + 1 >= h / 2 && y < h / 2 + 1 };
+                    if on {
+                        a.put_pixel(x, y, Rgba([150, 80, 250, 200]));
+                    }
+                }
+            }
+            t.img = a;
+            t.dirty = true;
+        }
+    });
+    Ok(())
+}
+
+pub fn gauges(b: &mut Builder) -> Result<()> {
+    b.in_part("gauges", |b| {
+        if let Some(q) = b.rect("A_GaugeFill") {
+            b.put_anim("A_GaugeFill", &N::paint_gauge_fill(q.w, q.h));
+        }
+        if let Some(q) = b.rect("A_GaugeFill_transparent") {
+            let mut f = N::paint_gauge_fill(q.w, q.h);
+            if let Some(t) = b.fs.texture(&q.tex) {
+                for (x, y, p) in f.enumerate_pixels_mut() {
+                    if q.x + x < t.orig.width() && q.y + y < t.orig.height() {
+                        p[3] = t.orig.get_pixel(q.x + x, q.y + y)[3];
+                    }
+                }
+            }
+            b.put_anim("A_GaugeFill_transparent", &f);
+        }
+        for (n, dark) in [("A_GaugeBackground", false), ("A_GaugeBackgroundDark", true)] {
+            if let Some(q) = b.rect(n) {
+                b.put_anim(n, &N::paint_gauge_bg(q.w, q.h, dark));
+            }
+        }
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::glob_match;
+
+    #[test]
+    fn globs() {
+        assert!(glob_match("window_pieces*.tga", "Window_Pieces01.tga"));
+        assert!(glob_match("TargetRole.dds", "targetrole.dds"));
+        assert!(!glob_match("wnd_bg_*.tga", "wnd_fg_dark_rock.tga"));
+        assert!(glob_match("a*b*c", "axxbyyc"));
+    }
+}

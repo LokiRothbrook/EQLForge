@@ -1,0 +1,264 @@
+//! The build pipeline: recipe + stock skin -> new skin.
+
+use crate::anims::{self, Anim, Frame};
+use crate::color::Remap;
+use crate::features;
+use crate::img::ops;
+use crate::recipe::{Recipe, Style};
+use crate::skin::SkinFs;
+use anyhow::{bail, Result};
+use image::RgbaImage;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+/// Progress callback: (fraction 0..1, message).
+pub type Progress<'a> = &'a mut dyn FnMut(f32, &str);
+
+pub struct Builder {
+    pub fs: SkinFs,
+    pub anims: HashMap<String, Anim>,
+    pub recipe: Recipe,
+    pub remap: Remap,
+    /// Part remaps for advanced mode; index 0 is the global palette.
+    pub part_remaps: Vec<Remap>,
+    pub part_ids: Vec<String>,
+    /// Part painted pixels belong to while a feature runs.
+    pub current_part: u8,
+    claimed: HashSet<(String, u32, u32, u32, u32)>,
+    pub log: Vec<String>,
+    pub warnings: Vec<String>,
+    /// Cache for expensive generated images shared between features.
+    pub cache: HashMap<String, RgbaImage>,
+}
+
+impl Builder {
+    pub fn new(stock: &Path, recipe: Recipe) -> Result<Builder> {
+        let problems = recipe.validate();
+        if !problems.is_empty() {
+            bail!(problems.join("\n"));
+        }
+        let fs = SkinFs::open(stock)?;
+        let remap = recipe.palette.remap();
+        let mut b = Builder {
+            fs,
+            anims: HashMap::new(),
+            remap: remap.clone(),
+            part_remaps: vec![remap],
+            part_ids: vec!["*".into()],
+            current_part: 0,
+            recipe,
+            claimed: HashSet::new(),
+            log: vec![],
+            warnings: vec![],
+            cache: HashMap::new(),
+        };
+        b.anims = anims::parse(&mut b.fs);
+        b.setup_parts();
+        Ok(b)
+    }
+
+    fn setup_parts(&mut self) {
+        let parts = self.recipe.parts.clone();
+        for (id, ov) in parts {
+            if ov.main.is_none() && ov.accent.is_none() {
+                continue;
+            }
+            let mut p = self.recipe.palette.clone();
+            if let Some(m) = ov.main {
+                p.main = m;
+            }
+            if let Some(a) = ov.accent {
+                p.accent = a;
+            }
+            p.preset = "custom".into();
+            self.part_ids.push(id);
+            self.part_remaps.push(p.remap());
+        }
+    }
+
+    /// Run `f` with painted pixels attributed to part `id` (advanced mode).
+    pub fn in_part<T>(&mut self, id: &str, f: impl FnOnce(&mut Builder) -> T) -> T {
+        let prev = self.current_part;
+        self.current_part = self.part_ids.iter().position(|p| p == id).unwrap_or(0) as u8;
+        let r = f(self);
+        self.current_part = prev;
+        r
+    }
+
+    /// Remap for the part currently painting.
+    pub fn part_remap(&self) -> &Remap {
+        &self.part_remaps[self.current_part as usize]
+    }
+
+    pub fn say(&mut self, s: impl Into<String>) {
+        self.log.push(s.into());
+    }
+
+    pub fn warn(&mut self, s: impl Into<String>) {
+        self.warnings.push(s.into());
+    }
+
+    pub fn rect(&self, anim: &str) -> Option<Frame> {
+        self.frame(anim, 0)
+    }
+
+    pub fn frame(&self, anim: &str, i: usize) -> Option<Frame> {
+        self.anims.get(anim).and_then(|a| a.frames.get(i)).cloned()
+    }
+
+    /// Paint `img` into the atlas rectangle of `anim` (first paint wins).
+    pub fn put_anim(&mut self, anim: &str, img: &RgbaImage) -> bool {
+        self.put_anim_frame(anim, img, 0)
+    }
+
+    pub fn put_anim_frame(&mut self, anim: &str, img: &RgbaImage, frame: usize) -> bool {
+        let Some(r) = self.frame(anim, frame) else { return false };
+        if r.w == 0 || r.h == 0 {
+            return false;
+        }
+        let key = (r.tex.to_ascii_lowercase(), r.x, r.y, r.w, r.h);
+        if self.claimed.contains(&key) {
+            return false;
+        }
+        let part = self.current_part;
+        let img = if img.dimensions() != (r.w, r.h) { ops::resize(img, r.w, r.h) } else { img.clone() };
+        let Some(t) = self.fs.texture(&r.tex) else { return false };
+        self.claimed.insert(key);
+        let (tw, th) = t.img.dimensions();
+        if r.x >= tw || r.y >= th {
+            return false;
+        }
+        ops::blit(&mut t.img, &img, r.x as i64, r.y as i64);
+        if part != 0 {
+            let parts = t.parts.get_or_insert_with(|| vec![0; (tw * th) as usize]);
+            for y in r.y..(r.y + r.h).min(th) {
+                for x in r.x..(r.x + r.w).min(tw) {
+                    parts[(y * tw + x) as usize] = part;
+                }
+            }
+        }
+        t.dirty = true;
+        true
+    }
+
+    /// Mark a whole texture as belonging to the current part.
+    pub fn tag_texture(&mut self, name: &str) {
+        let part = self.current_part;
+        if part == 0 {
+            return;
+        }
+        if let Some(t) = self.fs.texture(name) {
+            let (w, h) = t.img.dimensions();
+            t.parts = Some(vec![part; (w * h) as usize]);
+        }
+    }
+
+    /// Register a brand-new texture and declare it in EQUI_Animations.xml.
+    pub fn register_texture(&mut self, name: &str, img: RgbaImage, themed: bool) -> Result<()> {
+        let mut img = img;
+        if themed {
+            self.part_remap().clone().remap_image(&mut img, |_, _| true);
+        }
+        let (w, h) = img.dimensions();
+        self.fs.add_texture(name, img);
+        // themed new textures are already remapped: keep finalize() off them
+        if let Some(Some(t)) = self.fs.tex.get_mut(&name.to_ascii_lowercase()) {
+            t.orig = t.img.clone();
+        }
+        let x = self.fs.xml("EQUI_Animations.xml")?;
+        if x.contains(&format!("TextureInfo item=\"{name}\"")) {
+            return Ok(());
+        }
+        let nl = x.nl;
+        let snippet = format!(
+            "\t<TextureInfo item=\"{name}\">{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t</TextureInfo>{nl}"
+        );
+        let m = x.masked();
+        let pos = crate::xml::find(&m, b"<TextureInfo item=").unwrap_or(0);
+        let ls = x.t[..pos].iter().rposition(|&c| c == b'\n').map(|i| i + 1).unwrap_or(0);
+        x.splice(ls, ls, snippet.as_bytes());
+        Ok(())
+    }
+
+    /// Apply palettes to every pixel the build changed (stock pixels that
+    /// were never painted keep their colors), like the Python `Atlas.save`.
+    fn finalize_textures(&mut self) {
+        let remaps = self.part_remaps.clone();
+        let exclude = regex::Regex::new(r"(?i)^(neon_bagcol|eqlf_bagcol)").unwrap();
+        for t in self.fs.tex.values_mut().flatten() {
+            if !t.dirty || t.no_remap || exclude.is_match(&t.name) {
+                continue;
+            }
+            let same = t.orig.dimensions() == t.img.dimensions();
+            let (w, _) = t.img.dimensions();
+            let orig = &t.orig;
+            let parts = t.parts.clone();
+            let mut img = std::mem::take(&mut t.img);
+            for (x, y, p) in img.enumerate_pixels_mut() {
+                if same && orig.get_pixel(x, y) == p {
+                    continue;
+                }
+                if !same && orig.width() == 0 {
+                    // new textures were remapped when registered
+                    continue;
+                }
+                let idx = parts.as_ref().map(|v| v[(y * w + x) as usize] as usize).unwrap_or(0);
+                let r = &remaps[idx.min(remaps.len() - 1)];
+                if r.is_identity() {
+                    continue;
+                }
+                let c = r.remap_rgb((p[0], p[1], p[2]), false);
+                p[0] = c.0;
+                p[1] = c.1;
+                p[2] = c.2;
+            }
+            t.img = img;
+        }
+    }
+
+    /// Run every feature the recipe asks for.
+    pub fn run(&mut self, progress: Progress) -> Result<()> {
+        let t0 = Instant::now();
+        let steps = features::pipeline(&self.recipe);
+        let n = steps.len() as f32;
+        for (i, step) in steps.iter().enumerate() {
+            progress(i as f32 / n, step.label);
+            let t = Instant::now();
+            if let Err(e) = (step.run)(self) {
+                self.warn(format!("{} skipped: {e:#}", step.label));
+            }
+            self.say(format!("{} ({} ms)", step.label, t.elapsed().as_millis()));
+        }
+        progress(0.97, "Applying colors");
+        self.finalize_textures();
+        if self.recipe.style != Style::Stock {
+            features::xml_colors::apply_palette_xml(self);
+        }
+        self.say(format!("built in {:.1} s", t0.elapsed().as_secs_f32()));
+        progress(1.0, "Done");
+        Ok(())
+    }
+
+    pub fn write(&self, dst: &Path) -> Result<usize> {
+        self.fs.write(dst, &self.recipe.to_json())
+    }
+}
+
+/// Build a skin into `<game>/uifiles/<name>` (or `out`).
+pub fn build(game: &Path, recipe: &Recipe, out: Option<PathBuf>, progress: Progress) -> Result<BuildReport> {
+    let stock = crate::install::find_skin(game, &recipe.base)?;
+    let mut b = Builder::new(&stock, recipe.clone())?;
+    b.run(progress)?;
+    let dst = out.unwrap_or_else(|| crate::install::uifiles(game).join(&recipe.name));
+    let files = b.write(&dst)?;
+    Ok(BuildReport { folder: dst, files, log: b.log, warnings: b.warnings })
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct BuildReport {
+    pub folder: PathBuf,
+    pub files: usize,
+    pub log: Vec<String>,
+    pub warnings: Vec<String>,
+}

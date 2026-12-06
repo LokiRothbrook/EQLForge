@@ -1,0 +1,15 @@
+[package]
+name = "eqlforge-cli"
+description = "Command-line EQL Forge: build skins from recipes (testing and power users)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "eqlforge"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+eqlforge-engine.workspace = true
