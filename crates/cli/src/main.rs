@@ -94,6 +94,26 @@ fn main() -> Result<()> {
             image::imageops::overlay(&mut sheet, &pv, 256, 0);
             sheet.save(out)?;
         }
+        "export-zip" | "share" | "import" => {
+            use eqlforge_engine::share;
+            let a = |i: usize| args.get(i).cloned().context("missing argument");
+            if cmd == "import" {
+                let i = share::import_any(std::path::Path::new(&a(1)?), &std::env::temp_dir().join("eqlf-cli-lib"))?;
+                println!("{} '{}' preview={} image={:?}", i.kind, i.recipe.name, i.preview_png.is_some(), i.recipe.background.image);
+                return Ok(());
+            }
+            let game = PathBuf::from(a(1)?);
+            let r = Recipe::from_json(&std::fs::read_to_string(a(2)?)?)?;
+            let out = PathBuf::from(a(3)?);
+            if cmd == "share" {
+                let pv = eqlforge_engine::preview_png(&game, &r).ok();
+                share::export_share(&r, pv.as_deref(), &out)?;
+            } else {
+                let (k, s) = share::export_ui_zip(&game, &r, &out, &mut |_, _| {})?;
+                println!("kept {k}, skipped {s}");
+            }
+            println!("wrote {} ({} KB)", out.display(), std::fs::metadata(&out)?.len() / 1024);
+        }
         "backup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let s = settings::create_snapshot(&game, args.get(2).map(String::as_str).unwrap_or("Manual backup"), false)?;

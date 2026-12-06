@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
-import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, errText } from "../api";
+import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, SharedFile, errText } from "../api";
 import { askUser, Check, ColorInput, Soon } from "../widgets";
 
 type Step = "game" | "look" | "customize" | "build";
@@ -40,6 +40,8 @@ interface Props {
   replaceRecipe: (r: Recipe, what: string) => Promise<boolean>;
   /** The current recipe was built or saved. */
   markSaved: () => void;
+  pendingFile?: string | null;
+  clearPendingFile?: () => void;
   myPresets?: PalettePreset[];
   reloadMyPresets?: () => void;
   missing?: string[];
@@ -56,6 +58,9 @@ export default function Forge(props: Props) {
   }, [imgKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const p: Props = { ...props, myPresets, reloadMyPresets, missing };
   const [step, setStep] = useState<Step>(p.install?.ok ? "look" : "game");
+  useEffect(() => {
+    if (props.pendingFile && p.install?.ok) setStep("look");
+  }, [props.pendingFile]); // eslint-disable-line react-hooks/exhaustive-deps
   const [section, setSection] = useState<Section>("colors");
   const ready = !!p.install?.ok;
   const impl = (k: string) => p.info.implemented.includes(k);
@@ -273,13 +278,66 @@ function LookStep(p: Props & { next: () => void }) {
     }
   };
   const openForged = (skin: string) => p.game && load(() => api.loadForgedRecipe(p.game!, skin), `"${skin}"`);
+  const [incoming, setIncoming] = useState<SharedFile | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const readShared = async (path: string) => {
+    setMsg(null);
+    try {
+      setIncoming(await api.readShare(path));
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+  useEffect(() => {
+    if (p.pendingFile) {
+      readShared(p.pendingFile);
+      p.clearPendingFile?.();
+    }
+  }, [p.pendingFile]); // eslint-disable-line react-hooks/exhaustive-deps
   const importFile = async () => {
-    const f = await open({ filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
-    if (typeof f === "string") load(() => api.importRecipe(f), "that recipe file");
+    const f = await open({ filters: [{ name: "EQL Forge recipe or UI zip", extensions: ["eqlforge", "zip", "json"] }] });
+    if (typeof f === "string") readShared(f);
   };
   const openFolder = async () => {
     const d = await open({ directory: true, title: "Choose a UI folder made with EQL Forge (it has an EQLForge_recipe.json file)" });
-    if (typeof d === "string") load(() => api.openSkinFolder(d), "that UI");
+    if (typeof d === "string") readShared(d);
+  };
+  const useIncoming = async () => {
+    if (!incoming) return;
+    if (await p.replaceRecipe(incoming.recipe, `"${incoming.recipe.name}"`)) {
+      setIncoming(null);
+      setOpened(incoming.recipe.name);
+      p.next();
+    }
+  };
+  const shareSkin = async (skin: string) => {
+    if (!p.game) return;
+    const f = await save({ defaultPath: `${skin}.eqlforge`, filters: [{ name: "EQL Forge recipe", extensions: ["eqlforge"] }] });
+    if (!f) return;
+    setBusy(`Sharing ${skin}…`);
+    try {
+      await api.exportShareSkin(p.game, skin, f);
+      setMsg({ kind: "ok", text: `Saved ${f}. Anyone with EQL Forge can double-click it to open your UI.` });
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const zipSkin = async (skin: string) => {
+    if (!p.game) return;
+    const f = await save({ defaultPath: `${skin}.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] });
+    if (!f) return;
+    setBusy(`Packing ${skin}…`);
+    try {
+      const rep = await api.zipExistingUi(p.game, skin, f);
+      setMsg({ kind: "ok", text: `Saved ${f} (${rep.kept} files). Extract it into uifiles to install; no app needed.` });
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -335,6 +393,8 @@ function LookStep(p: Props & { next: () => void }) {
               <div className={`item ${s === r.name ? "sel" : ""}`} key={s}>
                 <span className="grow">{s}{s === r.name && <span className="faint small"> (editing now)</span>}</span>
                 <button className="btn small" onClick={() => openForged(s)}>Open</button>
+                <button className="btn small" disabled={!!busy} title="Save a small .eqlforge file with this UI's settings and images to share" onClick={() => shareSkin(s)}>Share recipe…</button>
+                <button className="btn small" disabled={!!busy} title="Zip this UI as it is now, for players without EQL Forge" onClick={() => zipSkin(s)}>Export UI zip…</button>
               </div>
             ))}
           </div>
@@ -342,12 +402,28 @@ function LookStep(p: Props & { next: () => void }) {
           <p className="muted small">UIs you build with EQL Forge show up here, so you can change them later or rebuild them after a game patch.</p>
         )}
         {opened && <div className="notice ok small">Opened {opened}.</div>}
+        {busy && <div className="notice small">{busy}</div>}
+        {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
+        {incoming && (
+          <div className="card" style={{ borderColor: "var(--gold)" }}>
+            <h3>Open "{incoming.recipe.name}"?</h3>
+            <p className="small muted">
+              {incoming.kind === "share" ? "A shared EQL Forge recipe." : incoming.kind === "ui zip" ? "A UI zip made with EQL Forge: it will be rebuilt from your own game files." : incoming.kind === "ui folder" ? "A UI folder made with EQL Forge." : "A recipe file."}
+              {" "}It only changes what you're editing; nothing is written to the game until you build.
+            </p>
+            {incoming.preview && <img src={incoming.preview} alt="Preview" style={{ width: "100%", borderRadius: 6, border: "1px solid var(--line)", margin: "8px 0" }} />}
+            <div className="row">
+              <button className="btn primary" onClick={useIncoming}>Open it</button>
+              <button className="btn" onClick={() => setIncoming(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
         <p className="small muted" style={{ marginTop: 10 }}>
           Every UI made with EQL Forge keeps its settings inside its own folder (<code>EQLForge_recipe.json</code>, plus any of your own images), so it shows up here on a fresh install too. Someone shared a UI with you? Put its folder in your <code>uifiles</code> folder, or open it from wherever it is:
         </p>
         <div className="row" style={{ marginTop: 6 }}>
           <button className="btn" onClick={openFolder}>Open a UI folder…</button>
-          <button className="btn" onClick={importFile}>Open a recipe file…</button>
+          <button className="btn" onClick={importFile}>Open a shared recipe or UI zip…</button>
         </div>
       </div>
     </>
@@ -855,9 +931,37 @@ function BuildStep(p: Props) {
     }
   };
 
-  const exportRecipe = async () => {
-    const f = await save({ defaultPath: `${r.name}.eqlforge.json`, filters: [{ name: "EQL Forge recipe", extensions: ["json"] }] });
-    if (f) await api.exportRecipe(f, r).then(() => p.markSaved()).catch((e) => alert(errText(e)));
+  const [shareMsg, setShareMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [zipProgress, setZipProgress] = useState<{ fraction: number; message: string } | null>(null);
+  useEffect(() => {
+    const un = listen<{ fraction: number; message: string }>("export-progress", (e) => setZipProgress(e.payload));
+    return () => { un.then((f) => f()); };
+  }, []);
+  const shareRecipe = async () => {
+    const f = await save({ defaultPath: `${r.name}.eqlforge`, filters: [{ name: "EQL Forge recipe", extensions: ["eqlforge"] }] });
+    if (!f) return;
+    try {
+      await api.exportShare(p.game, r, f);
+      p.markSaved();
+      setShareMsg({ kind: "ok", text: `Saved ${f}. Anyone with EQL Forge can double-click it to open your UI.` });
+    } catch (e) {
+      setShareMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+  const exportZip = async () => {
+    if (!p.game) return;
+    const f = await save({ defaultPath: `${r.name}.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] });
+    if (!f) return;
+    setShareMsg(null);
+    setZipProgress({ fraction: 0, message: "Starting" });
+    try {
+      const rep = await api.exportUiZip(p.game, r, f);
+      setShareMsg({ kind: "ok", text: `Saved ${f} (${rep.kept} files; ${rep.skipped} unchanged game files left out). Players extract it into uifiles; no app needed.` });
+    } catch (e) {
+      setShareMsg({ kind: "bad", text: errText(e) });
+    } finally {
+      setZipProgress(null);
+    }
   };
 
   return (
@@ -876,7 +980,6 @@ function BuildStep(p: Props) {
           <button className="btn primary big" disabled={!!progress || problems.length > 0 || (exists && !forged)} onClick={build}>
             {progress ? "Building…" : forged ? "Rebuild my UI" : "Build my UI"}
           </button>
-          <button className="btn" onClick={exportRecipe}>Save recipe file…</button>
         </div>
         {progress && (
           <div style={{ marginTop: 14 }}>
@@ -885,6 +988,27 @@ function BuildStep(p: Props) {
           </div>
         )}
         {error && <div className="notice bad">{error}</div>}
+      </div>
+
+      <div className="card">
+        <h3>Share</h3>
+        <div className="row" style={{ alignItems: "flex-start" }}>
+          <div className="grow">
+            <button className="btn" onClick={shareRecipe}>Share recipe…</button>
+            <p className="small muted">A small <code>.eqlforge</code> file with your settings and images. Friends with EQL Forge double-click it, and it's built from their own game files, so it keeps working after patches. Best way to share.</p>
+          </div>
+          <div className="grow">
+            <button className="btn" disabled={!!zipProgress || problems.length > 0} onClick={exportZip}>Export UI zip…</button>
+            <p className="small muted">The finished UI in a zip, for players without EQL Forge: they extract it into <code>uifiles</code>. It's a snapshot of today's game files, so it can go out of date after a patch. Your recipe is inside, so EQL Forge users can rebuild it.</p>
+          </div>
+        </div>
+        {zipProgress && (
+          <div style={{ marginTop: 10 }}>
+            <div className="progress"><div style={{ width: `${Math.round(zipProgress.fraction * 100)}%` }} /></div>
+            <div className="small muted" style={{ marginTop: 6 }}>{zipProgress.message}…</div>
+          </div>
+        )}
+        {shareMsg && <div className={`notice small ${shareMsg.kind}`}>{shareMsg.text}</div>}
       </div>
 
       {report && (

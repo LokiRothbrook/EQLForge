@@ -59,6 +59,8 @@ export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
+export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
+export interface ZipReport { kept: number; skipped: number }
 export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
 
 export const api = {
@@ -91,6 +93,12 @@ export const api = {
   editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
   gameRunning: () => invoke<boolean>("game_running"),
   analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
+  exportShare: (game: string | null, recipe: Recipe, path: string) => invoke<void>("export_share", { game, recipe, path }),
+  exportShareSkin: (game: string, skin: string, path: string) => invoke<void>("export_share_skin", { game, skin, path }),
+  readShare: (path: string) => invoke<SharedFile>("read_share", { path }),
+  exportUiZip: (game: string, recipe: Recipe, path: string) => invoke<ZipReport>("export_ui_zip", { game, recipe, path }),
+  zipExistingUi: (game: string, skin: string, path: string) => invoke<ZipReport>("zip_existing_ui", { game, skin, path }),
+  startupFile: () => invoke<string | null>("startup_file"),
   findOutputfiles: (game: string) => invoke<OutputFile[]>("find_outputfiles", { game }),
   cursorPreview: (recipe: Recipe) => invoke<string>("cursor_preview", { recipe }),
   ringList: () => invoke<{ id: string; label: string }[]>("ring_list"),

@@ -299,6 +299,105 @@ async fn ring_preview(style: String) -> Option<String> {
     .flatten()
 }
 
+fn png_data_url(png: &[u8]) -> String {
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+}
+
+/// Write a .eqlforge share file (recipe + your images + a preview picture).
+#[tauri::command]
+async fn export_share(game: Option<PathBuf>, recipe: Recipe, path: PathBuf) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let preview = game.as_ref().and_then(|g| eqlforge_engine::preview_png(g, &recipe).ok());
+        eqlforge_engine::share::export_share(&recipe, preview.as_deref(), &path)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+/// Share a UI straight from the list (without opening it).
+#[tauri::command]
+async fn export_share_skin(app: tauri::AppHandle, game: PathBuf, skin: String, path: PathBuf) -> Res<()> {
+    let lib = library(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let recipe = Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &lib)?;
+        let preview = eqlforge_engine::preview_png(&game, &recipe).ok();
+        eqlforge_engine::share::export_share(&recipe, preview.as_deref(), &path)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedFile {
+    recipe: Recipe,
+    preview: Option<String>,
+    kind: String,
+    path: String,
+}
+
+/// Read a .eqlforge file, UI zip, recipe .json or UI folder (doesn't apply it).
+#[tauri::command]
+async fn read_share(app: tauri::AppHandle, path: PathBuf) -> Res<SharedFile> {
+    let lib = library(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let i = eqlforge_engine::share::import_any(&path, &lib)?;
+        Ok::<_, anyhow::Error>(SharedFile { recipe: i.recipe, preview: i.preview_png.as_deref().map(png_data_url), kind: i.kind.into(), path: path.to_string_lossy().to_string() })
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+#[derive(Serialize)]
+struct ZipReport {
+    kept: usize,
+    skipped: usize,
+}
+
+/// Build the recipe and zip it for players without EQL Forge.
+#[tauri::command]
+async fn export_ui_zip(app: tauri::AppHandle, game: PathBuf, recipe: Recipe, path: PathBuf) -> Res<ZipReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cb = |f: f32, m: &str| {
+            let _ = app.emit("export-progress", Progress { fraction: f, message: m.to_string() });
+        };
+        eqlforge_engine::share::export_ui_zip(&game, &recipe, &path, &mut cb).map(|(kept, skipped)| ZipReport { kept, skipped })
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+/// Zip a UI that's already built (from the list), as it is now.
+#[tauri::command]
+async fn zip_existing_ui(app: tauri::AppHandle, game: PathBuf, skin: String, path: PathBuf) -> Res<ZipReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cb = |f: f32, m: &str| {
+            let _ = app.emit("export-progress", Progress { fraction: f, message: m.to_string() });
+        };
+        let default = install::find_skin(&game, "default").ok();
+        eqlforge_engine::share::zip_ui_folder(&install::uifiles(&game).join(&skin), default, &path, &mut cb).map(|(kept, skipped)| ZipReport { kept, skipped })
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+/// A .eqlforge file the app was started with (double-click), if any.
+#[tauri::command]
+fn startup_file(state: tauri::State<'_, StartupFile>) -> Option<String> {
+    state.0.lock().unwrap().take()
+}
+
+struct StartupFile(std::sync::Mutex<Option<String>>);
+
+fn eqlforge_arg(args: &[String]) -> Option<String> {
+    args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(".eqlforge") || a.to_ascii_lowercase().ends_with(".zip")).cloned()
+}
+
 #[tauri::command]
 fn analyze_image(path: PathBuf) -> Res<eqlforge_engine::features::materials::ImageReport> {
     eqlforge_engine::features::materials::analyze_file(&path).map_err(err)
@@ -311,7 +410,20 @@ pub fn run() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    let args: Vec<String> = std::env::args().collect();
     tauri::Builder::default()
+        // a second launch (double-clicking a .eqlforge file while the app is
+        // open) hands its file to the running window instead
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            if let Some(f) = eqlforge_arg(&argv) {
+                let _ = app.emit("open-file", f);
+            }
+        }))
+        .manage(StartupFile(std::sync::Mutex::new(eqlforge_arg(&args))))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -345,10 +457,31 @@ pub fn run() {
             game_running,
             analyze_image,
             find_outputfiles,
+            export_share,
+            export_share_skin,
+            read_share,
+            export_ui_zip,
+            zip_existing_ui,
+            startup_file,
             cursor_preview,
             ring_list,
             ring_preview,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running EQL Forge");
+        .build(tauri::generate_context!())
+        .expect("error while starting EQL Forge")
+        .run(|_app, _event| {
+            // macOS hands double-clicked files over as an event
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &_event {
+                for u in urls {
+                    if let Ok(p) = u.to_file_path() {
+                        let f = p.to_string_lossy().to_string();
+                        if let Some(st) = _app.try_state::<StartupFile>() {
+                            *st.0.lock().unwrap() = Some(f.clone());
+                        }
+                        let _ = _app.emit("open-file", f);
+                    }
+                }
+            }
+        });
 }

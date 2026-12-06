@@ -19,6 +19,7 @@ export default function App() {
   const [welcomed, setWelcomed] = useState(true);
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<string | null>(null);
   const loaded = useRef(false);
 
   useEffect(() => {
@@ -36,6 +37,11 @@ export default function App() {
           setInstall(await api.inspectInstall(cfg.gamePath));
         }
         loaded.current = true;
+        const f = await api.startupFile().catch(() => null);
+        if (f) {
+          setPendingFile(f);
+          setWelcomed(true);
+        }
       } catch (e) {
         setLoadError(errText(e));
       }
@@ -65,6 +71,20 @@ export default function App() {
     setBaseline(next);
     return true;
   };
+
+  // double-clicking a .eqlforge file while the app is open
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let un: (() => void) | undefined;
+    import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<string>("open-file", (e) => {
+        setPendingFile(e.payload);
+        setTab("forge");
+        setWelcomed(true);
+      }).then((f) => (un = f)),
+    );
+    return () => un?.();
+  }, []);
 
   // the game rewrites its settings files when it exits: keep an eye on it
   useEffect(() => {
@@ -125,6 +145,8 @@ export default function App() {
             dirty={dirty}
             replaceRecipe={replaceRecipe}
             markSaved={() => setBaseline(recipe)}
+            pendingFile={pendingFile}
+            clearPendingFile={() => setPendingFile(null)}
             refreshInstall={async () => game && setInstall(await api.inspectInstall(game))}
           />
         ) : tab === "backups" ? (

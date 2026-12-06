@@ -36,6 +36,10 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "missing_images": return _args.recipe.background.material === "custom" && !_args.recipe.background.image ? ["no image chosen"] : [];
     case "load_forged_recipe": case "open_skin_folder": return { ...structuredClone(recipe), name: "SharedUI", palette: { preset: "custom", main: "#40c0a0", accent: "#ffcc44", lightBackground: false } };
     case "import_image": return _args.path;
+    case "startup_file": return null;
+    case "read_share": return { recipe: { ...structuredClone(recipe), name: "FriendsUI", palette: { preset: "custom", main: "#e05050", accent: "#ffd060", lightBackground: false } }, preview: previewSvg, kind: "share", path: _args.path };
+    case "export_share": case "export_share_skin": return null;
+    case "export_ui_zip": case "zip_existing_ui": return { kept: 412, skipped: 590 };
     case "set_config": return null;
     case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts"], backupFolder: "~/.local/share/EQLForge/backups" };
     case "detect_installs": return [install];
