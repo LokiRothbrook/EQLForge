@@ -290,20 +290,20 @@ pub fn pulse_borders(b: &mut Builder) -> Result<()> {
 // ----------------------------------------------------------------- slots
 
 #[derive(Default, Clone)]
-struct Sq {
-    fill: Option<[u8; 4]>,
-    border: Option<[u8; 4]>,
-    bw: f32,
-    brackets: Option<[u8; 4]>,
-    blen: f32,
-    glow_c: Option<Rgb>,
-    glow_s: f32,
-    x_mark: Option<[u8; 4]>,
-    label: Option<&'static str>,
-    label_c: [u8; 4],
+pub(crate) struct Sq {
+    pub fill: Option<[u8; 4]>,
+    pub border: Option<[u8; 4]>,
+    pub bw: f32,
+    pub brackets: Option<[u8; 4]>,
+    pub blen: f32,
+    pub glow_c: Option<Rgb>,
+    pub glow_s: f32,
+    pub x_mark: Option<[u8; 4]>,
+    pub label: Option<&'static str>,
+    pub label_c: [u8; 4],
 }
 
-fn frame_square(w: u32, h: u32, s: &Sq) -> RgbaImage {
+pub(crate) fn frame_square(w: u32, h: u32, s: &Sq) -> RgbaImage {
     let k = 4.0;
     let (ww, hh) = (w * 4, h * 4);
     let mut c = Canvas::new(w, h, 4);

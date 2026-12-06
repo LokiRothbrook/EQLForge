@@ -5,13 +5,16 @@ use crate::build::Builder;
 use crate::recipe::{Recipe, Style};
 use anyhow::Result;
 
+pub mod bags;
 pub mod cursors;
 pub mod liquid;
 pub mod materials;
 pub mod neon_base;
 pub mod neon_extras;
+pub mod neon_ui;
 pub mod ring;
 pub mod tints;
+pub mod windows;
 pub mod xml_colors;
 
 pub struct Step {
@@ -42,10 +45,14 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Slider bars", neon_extras::slider_fill));
             s.push(step("Toolbar icons", neon_extras::toolbar));
             common(r, &mut s);
+            s.push(step("Checkboxes", neon_ui::checkboxes));
+            s.push(step("Menu bar buttons", neon_ui::menu_buttons));
+            s.push(step("Difficulty selector", neon_ui::difficulty));
             if r.frames.pulse {
                 s.push(step("Breathing borders", neon_extras::pulse_borders));
             }
             s.push(step("Background sizes", neon_extras::bg_texture_info));
+            s.push(step("Text colors", neon_ui::text_colors));
             s.push(step("Gauge colors", tints::remap_tints));
             s.push(step("Pet health bars", tints::hp_gauge_types));
             s.push(step("Readable labels", tints::label_colors));
@@ -76,11 +83,28 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.target_ring.style != "stock" {
         s.push(step("Target ring", ring::target_ring));
     }
-    // window features (bags, compass, player window...) are added here as they are ported
+    if r.bags.mode == "views" {
+        s.push(step("Inventory layout names", bags::layout_names));
+        s.push(step("Bag colors", bags::assets));
+        s.push(step("Inventory bag view", bags::inventory));
+        s.push(step("Bank windows", bags::banks));
+    }
+    if r.compass.mode != "stock" {
+        s.push(step("Compass", windows::compass));
+    }
+    if r.player_window.wide_pet_window {
+        s.push(step("Pet window width", windows::pet_window_width));
+    }
+    if r.player_window.percent_labels {
+        s.push(step("% labels", windows::percent_suffixes));
+    }
+    if r.player_window.pet_hp_numbers {
+        s.push(step("Pet HP numbers", windows::pet_hp_numbers));
+    }
 }
 
 /// Recipe options the engine can build today (the app greys out the rest
 /// while features are being ported).
 pub fn implemented() -> Vec<&'static str> {
-    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing"]
+    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow"]
 }
