@@ -174,10 +174,17 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.target_ring.style != "stock" {
         s.push(step("Target ring", ring::target_ring));
     }
-    if r.bags.mode == "views" {
+    let (tabs, bank) = (r.bags.inventory_tabs(), r.bags.bank_views());
+    if tabs {
         s.push(step("Inventory layout names", bags::layout_names));
+    }
+    if tabs || bank {
         s.push(step("Bag colors", bags::assets));
+    }
+    if tabs {
         s.push(step("Inventory bag view", bags::inventory));
+    }
+    if bank {
         s.push(step("Bank windows", bags::banks));
     }
     if r.compass.mode != "stock" {

@@ -1155,7 +1155,10 @@ const BAG_CLASSIC_COLORS = ["#c42228", "#285ac8", "#2e9642", "#dcb034", "#8238a4
 
 function BagsSection(p: Props) {
   const r = p.recipe;
-  const b = { ...r.bags, bankColors: r.bags.bankColors ?? [] };
+  const tabs = r.bags.mode === "views" || r.bags.mode === "legacy";
+  // older recipes had one choice for the inventory and the bank
+  const b = { ...r.bags, bankColors: r.bags.bankColors ?? [], bankMode: r.bags.bankMode || (tabs ? "views" : "classic") };
+  const bankViews = b.bankMode === "views";
   const set = (patch: Partial<Recipe["bags"]>) => p.setRecipe({ ...r, bags: { ...b, ...patch } });
   const color = (key: "inventory" | "bank", i: number) =>
     (key === "bank" ? b.bankColors[i] : b.colors[i]) ?? BAG_DEFAULT_COLORS[i % BAG_DEFAULT_COLORS.length];
@@ -1191,11 +1194,15 @@ function BagsSection(p: Props) {
   return (
     <>
       <div className="card">
-        <h3>Bag style</h3>
-        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />All bags in one window (any bag size, color-coded)</label>
-        <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own bag windows</label>
+        <h3>Inventory window</h3>
+        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />Default layout with Bags and Bank tabs (all your bags in one color-coded view)</label>
+        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's smaller Legacy layout, with the same Bags and Bank tabs</label>
+        <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own inventory window</label>
+        <h3 style={{ marginTop: 14 }}>Bank window</h3>
+        <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} />Every bank bag on one screen (color-coded)</label>
+        <label className="check"><input type="radio" checked={!bankViews} onChange={() => set({ bankMode: "classic" })} />The game's own bank window</label>
       </div>
-      {b.mode === "views" && (
+      {(tabs || bankViews) && (
         <>
           <div className="card">
             <h3>Bag sizes and colors</h3>
@@ -1216,11 +1223,13 @@ function BagsSection(p: Props) {
               <label className="check"><input type="radio" checked={b.slotStyle === "border"} onChange={() => set({ slotStyle: "border" })} />Border only (plain dark inside)</label>
             </div>
           </div>
-          <div className="card">
-            <h3>Bank preview</h3>
-            <Check label="Add a Bank tab to the inventory window (view only, with tooltips)" checked={b.bankPreview} onChange={(v) => set({ bankPreview: v })} />
-            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker.</p>
-          </div>
+          {tabs && (
+            <div className="card">
+              <h3>Bank preview</h3>
+              <Check label="Add a Bank tab to the inventory window (view only, with tooltips)" checked={b.bankPreview} onChange={(v) => set({ bankPreview: v })} />
+              <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker.</p>
+            </div>
+          )}
         </>
       )}
     </>
@@ -1424,6 +1433,7 @@ const PANEL_OPTS: [string, string, string][] = [
   ["none", "No stats panel", "Just the bars"],
 ];
 const BUFF_OPTS: [string, string][] = [["top", "On top"], ["bottom", "On the bottom"], ["off", "Off"]];
+const BUFF_SIZE_OPTS: [string, string][] = [["0", "Regular"], ["30", "Large"], ["36", "Extra large"]];
 /** Like the game's own layouts and their "Large ... Indicator" versions. */
 const BORDER_OPTS: [string, string][] = [["regular", "Regular"], ["large", "Large"]];
 
@@ -1446,6 +1456,7 @@ function PlayerSection(p: Props) {
     slotSize: r.playerWindow.slotSize ?? 28,
     slotAlign: r.playerWindow.slotAlign ?? "left",
     // older recipes picked a thickness: anything above 3 px is the large border now
+    targetBuffSize: r.playerWindow.targetBuffSize ?? 0,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
@@ -1567,6 +1578,13 @@ function PlayerSection(p: Props) {
             <h3>Target window</h3>
             <span className="lbl2">Buffs</span>
             {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
+            {pw.targetBuffs !== "off" && (
+              <>
+                <span className="lbl2">Buff icon size</span>
+                {radios(String(pw.targetBuffSize), BUFF_SIZE_OPTS, (v) => setPw({ targetBuffSize: parseInt(v) }))}
+                <p className="hint">Bigger icons make your DoTs and debuffs easier to spot. The buff area gets taller so about as many buffs still fit.</p>
+              </>
+            )}
             <Check label="Border in the target's con color" checked={pw.targetConBorder} onChange={(v) => setPw({ targetConBorder: v })} />
             {pw.targetConBorder && (
               <>

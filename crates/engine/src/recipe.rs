@@ -62,7 +62,7 @@ impl Default for Recipe {
             gauges: Gauges { liquid: false, ..Gauges::default() },
             cursors: Cursors { set: "stock".into(), ..Cursors::default() },
             target_ring: TargetRing { style: "stock".into() },
-            bags: Bags { mode: "classic".into(), ..Bags::default() },
+            bags: Bags { mode: "classic".into(), bank_mode: "classic".into(), ..Bags::default() },
             compass: Compass { mode: "stock".into(), ..Compass::default() },
             player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false, ..PlayerWindow::default() },
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
@@ -421,8 +421,13 @@ impl Default for TargetRing {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Bags {
-    /// "views" (one window, any bag size) or "classic" (the game's own windows).
+    /// The inventory window: "views" (the game's default layout plus Bags and Bank tabs),
+    /// "legacy" (the game's smaller Legacy layout plus the same tabs) or "classic" (the game's own).
     pub mode: String,
+    /// The bank windows: "views" (every bank bag on one screen) or "classic" (the game's own).
+    /// Empty in older recipes: follows `mode`.
+    #[serde(default)]
+    pub bank_mode: String,
     /// Slots per inventory bag (10 pack slots + 2 perk slots).
     pub inventory: Vec<u8>,
     /// Slots per bank bag.
@@ -438,10 +443,27 @@ pub struct Bags {
     pub slot_style: String,
 }
 
+impl Bags {
+    /// The inventory gets EQL Forge's Bags (and Bank) tabs.
+    pub fn inventory_tabs(&self) -> bool {
+        self.mode == "views" || self.mode == "legacy"
+    }
+
+    /// The bank windows show every bank bag on one screen.
+    pub fn bank_views(&self) -> bool {
+        match self.bank_mode.as_str() {
+            "views" => true,
+            "classic" => false,
+            _ => self.inventory_tabs(),
+        }
+    }
+}
+
 impl Default for Bags {
     fn default() -> Self {
         Bags {
             mode: "views".into(),
+            bank_mode: "views".into(),
             inventory: [vec![10; 10], vec![0; 2]].concat(),
             bank: vec![10; crate::features::bags::BANK_SLOTS],
             colors: vec![],
@@ -501,6 +523,8 @@ pub struct PlayerWindow {
     pub target_buffs: String,
     /// Target window border in the target's con color.
     pub target_con_border: bool,
+    /// Target buff icon size in px; 0 = the game's (23). The buff area grows to fit.
+    pub target_buff_size: u32,
     /// Con border like the game's "Large Target Con Indicator" layouts (3 px) instead of the
     /// regular 1 px line.
     pub large_con_border: bool,
@@ -599,6 +623,7 @@ impl Default for PlayerWindow {
             buffs: "top".into(),
             target_buffs: "top".into(),
             target_con_border: true,
+            target_buff_size: 0,
             large_con_border: false,
             large_attack_border: false,
             con_border_size: 3,
@@ -797,6 +822,10 @@ impl Recipe {
             r.version = RECIPE_VERSION;
         }
         r.style = None;
+        // older recipes had one choice for the inventory and the bank
+        if r.bags.bank_mode.is_empty() {
+            r.bags.bank_mode = if r.bags.bank_views() { "views" } else { "classic" }.into();
+        }
         // Legends has 16 bank slots (older recipes had 24)
         r.bags.bank.truncate(crate::features::bags::BANK_SLOTS);
         r.bags.bank_colors.truncate(crate::features::bags::BANK_SLOTS);
@@ -1042,6 +1071,16 @@ mod tests {
         assert!(p.starts_with(lib.to_string_lossy().as_ref()), "{p}");
         assert!(back.missing_images().is_empty());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn bank_follows_old_bag_mode() {
+        let r = Recipe::from_json(r#"{"version":2,"name":"T","bags":{"mode":"views"}}"#).unwrap();
+        assert_eq!(r.bags.bank_mode, "views");
+        let r = Recipe::from_json(r#"{"version":2,"name":"T","bags":{"mode":"classic"}}"#).unwrap();
+        assert_eq!(r.bags.bank_mode, "classic");
+        let r = Recipe::from_json(r#"{"version":2,"name":"T","bags":{"mode":"legacy","bankMode":"classic"}}"#).unwrap();
+        assert!(r.bags.inventory_tabs() && !r.bags.bank_views());
     }
 
     #[test]

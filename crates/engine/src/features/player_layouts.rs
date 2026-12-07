@@ -475,6 +475,55 @@ fn con_border(x: &mut XFile, top: &str, large: bool) {
     drop_piece(x, top, "A_TargetBoxStaticAnimFill");
 }
 
+/// The game's target buff icon size.
+const STOCK_BUFF: i64 = 23;
+/// Most rows a bigger-icon buff area gets.
+const MAX_BUFF_ROWS: i64 = 5;
+
+/// Bigger target buff icons: the icon template grows to `s` px and the buff area gets enough
+/// rows to show about as many buffs as the game's does, growing the window on the buffs' side.
+fn target_buffs(x: &mut XFile, top: &str, s: i64) {
+    let area = "Target_BuffWindow";
+    if s <= STOCK_BUFF || !x.has(area) || !x.has("Target_Buff_Template") {
+        return;
+    }
+    x.set_size("Target_Buff_Template", s, s);
+    x.set_field("Target_Buff_Template", "DecalSize/CX", s - 2);
+    x.set_field("Target_Buff_Template", "DecalSize/CY", s - 2);
+    let (tt, bt) = (flag(x, area, "TopAnchorToTop"), flag(x, area, "BottomAnchorToTop"));
+    let (to, bo) = (int(x, area, "TopAnchorOffset", 0), int(x, area, "BottomAnchorOffset", 0));
+    if tt != bt {
+        return; // a buff area that stretches with the window: nothing to size
+    }
+    let (w, h) = size(x, top);
+    let avail = w - int(x, area, "LeftAnchorOffset", 0) - int(x, area, "RightAnchorOffset", 0);
+    let h0 = (bo - to).abs();
+    if h0 < STOCK_BUFF {
+        return; // the "No buffs" layouts
+    }
+    let stock_count = (avail / STOCK_BUFF) * (h0 / STOCK_BUFF);
+    let per_row = (avail / s).max(1);
+    let rows = ((stock_count + per_row - 1) / per_row).clamp(1, MAX_BUFF_ROWS);
+    let dh = rows * s - h0;
+    if dh <= 0 {
+        return;
+    }
+    // the buffs sit at the top (offsets from the top) or the bottom (from the bottom)
+    let side = if tt { Side::Top } else { Side::Bottom };
+    for k in pieces(x, top) {
+        if k != area {
+            grow(x, &k, side, dh);
+        }
+    }
+    bump(x, area, if tt { "BottomAnchorOffset" } else { "TopAnchorOffset" }, dh);
+    x.set_size(top, w, h + dh);
+    for tag in ["MinVSize", "MaxVSize"] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
+            x.set(top, tag, v + dh);
+        }
+    }
+}
+
 /// Remove `<Pieces>item</Pieces>` from a screen's list; true when it was there.
 fn drop_piece(x: &mut XFile, _top: &str, item: &str) -> bool {
     let piece = crate::xml::rx(&format!(r"[ \t]*<Pieces>\s*{}\s*</Pieces>[ \t]*\r?\n?", crate::xml::esc(item)));
@@ -593,6 +642,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             if border {
                 con_border(&mut x, "TargetWindow", large);
             }
+            target_buffs(&mut x, "TargetWindow", pw.target_buff_size as i64);
             x.t
         };
         let border_name = |border: bool| match (border, large) {
@@ -604,7 +654,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let name = format!("EQL Forge - {}{}", cap_first(buffs_text(b_)), border_name(*border));
             write_slot(b, "TargetWindow", i, with(&stock[idx(b_, *border)], *border, name))?;
         }
-        let name = format!("EQL Forge - Buffs on top (fixed size){}", if pw.target_con_border { ", con border" } else { "" });
+        let name = format!("EQL Forge - Buffs on top (fixed size){}", border_name(pw.target_con_border));
         write_slot(b, "TargetWindow", 6, with(&stock[0], pw.target_con_border, name))?;
     }
     // pet: buffs on top (0), below (1) or none (2), yours first
@@ -624,7 +674,11 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             write_slot(b, "PetInfoWindow", i, x.t)?;
         }
     }
-    b.say(format!("target window: buffs {tb}{}; pet window: buffs {pb}", if pw.target_con_border { ", con border" } else { "" }));
+    b.say(format!(
+        "target window: buffs {tb}{}{}; pet window: buffs {pb}",
+        if pw.target_con_border { ", con border" } else { "" },
+        if pw.target_buff_size > STOCK_BUFF as u32 { format!(", {} px buff icons", pw.target_buff_size) } else { String::new() }
+    ));
     Ok(())
 }
 

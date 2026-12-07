@@ -32,6 +32,11 @@ const BANK_COLS_Y: i64 = 24;
 const BANK_W: i64 = BANK_X0 * 2 + 23 * BANK_PITCH + BANK_S + 4 + 12;
 const BANK_H: i64 = BANK_COLS_Y + (BANK_S + 1 + 11 + 3) + 10 * (BANK_S + 1) + 4 + 6 + 28 + 22 + 6 + 23;
 const MENU_ONEBAG: &str = "Default - One Bag View";
+const MENU_LEGACY: &str = "Legacy - Bags and Bank tabs";
+/// The game's Legacy inventory layout (smaller, its own tabs fill the window).
+const LEGACY_FILE: &str = "EQUI_InventoryWindow2.xml";
+const LEGACY_W: i64 = 434;
+const LEGACY_H: i64 = 522;
 const MENU_EQL: &str = "Default - EQL";
 
 fn colors(b: &Builder) -> Vec<Rgb> {
@@ -243,12 +248,19 @@ pub fn assets(b: &mut Builder) -> Result<()> {
 
 // --------------------------------------------------------------- windows
 
-/// Right-click layouts: ours "Default - One Bag View"; the stock inventory
-/// stays available as "Default - EQL". Must run before any inventory edit.
+/// Right-click layouts: ours first ("Default - One Bag View", or the game's Legacy layout with
+/// our tabs); the stock default stays available as "Default - EQL". Must run before any
+/// inventory edit.
 pub fn layout_names(b: &mut Builder) -> Result<()> {
+    let legacy = b.recipe.bags.mode == "legacy";
+    let stock = b.fs.xml("EQUI_InventoryWindow.xml")?.t.clone();
+    if legacy {
+        let text = b.fs.read_raw(LEGACY_FILE).context("the game's Legacy inventory layout is missing")?;
+        let main = b.fs.real_name("EQUI_InventoryWindow.xml").unwrap_or_else(|| "EQUI_InventoryWindow.xml".into());
+        b.fs.add_xml(&main, text);
+    }
     let x = b.fs.xml("EQUI_InventoryWindow.xml")?;
-    let stock = x.t.clone();
-    x.set_field("InventoryWindow", "MenuName", MENU_ONEBAG);
+    x.set_field("InventoryWindow", "MenuName", if legacy { MENU_LEGACY } else { MENU_ONEBAG });
     let name = b.fs.real_name("EQUI_InventoryWindow1.xml").unwrap_or_else(|| "EQUI_InventoryWindow1.xml".into());
     let eql = b.fs.add_xml(&name, stock);
     eql.set_field("InventoryWindow", "MenuName", MENU_EQL);
@@ -279,10 +291,68 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
     let bank_sizes = b.recipe.bags.bank.clone();
     let preview = b.recipe.bags.bank_preview;
     let bank_cols = bank_colors(b);
+    let legacy = b.recipe.bags.mode == "legacy";
     let x = b.fs.xml("EQUI_InventoryWindow.xml")?;
     let nl = x.nl;
-    // coins move to the right column; the stock bag tile collapses to 0x0
-    // (the client still needs the InvSlot23-34 controls)
+    // Tab sizes: (bag bar and grid width, bag bar slot size, height used on a tab page). The
+    // Legacy layout keeps its own size and tabs; the tab pages fill the window.
+    let (bar_w, bar_s, used_h) = if legacy {
+        let w = LEGACY_W - 34;
+        (w, ((w - 4 - 11 * 5) / 12).min(S), LEGACY_H - 70)
+    } else {
+        (INV_BAR_W, S, 370 + col_height(S, 0) + 10)
+    };
+    if !legacy {
+        default_layout(x);
+    }
+    // Bags tab: bag bar + one flow of every bag's slots
+    let bar: Vec<(String, usize)> = (0..12).map(|i| (format!("inventory/Equip {}", 23 + i), i + 1)).collect();
+    let (bar_defs, bar_cols) = bag_columns("EF_WIB", &bar, nl, &cols, 0, bar_s + 5, 4, 4, bar_s);
+    let top = 4 + col_height(bar_s, 0) + 6;
+    let bags: Vec<FlowBag> = (0..12).map(|i| (i + 1, Box::new(move |k| inv_bag_eq(23 + i, k)) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
+    let gs = grid_slot_for(bar_w, 1);
+    let (grid, gpieces, nslots) = framed_flow("EF_WIGrid", &bags, nl, gs, (4, top), (bar_w, used_h - top), "EF_WIG", (0, 12));
+    let mut pieces: Vec<String> = bar_cols.iter().map(|c| format!("Screen:{c}")).collect();
+    pieces.extend(gpieces);
+    let mut defs = bar_defs + &grid + &page("EF_InvBagsPage", "Bags", &pieces, nl);
+    let mut pages = format!("<Pages>Page:IW_InvPage</Pages>{nl}\t\t<Pages>Page:EF_InvBagsPage</Pages>");
+    // view-only Bank tab: the bank bags' contents, readable anywhere
+    if preview {
+        let bbags: Vec<FlowBag> = bank_sizes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| **n > 0)
+            .map(|(i, n)| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, *n as usize))
+            .collect();
+        // bank bag bar: all 16 bank bags in one row (smaller than the Bags tab's 12)
+        let bs = ((bar_w - 4 - 15 * 5) / BANK_SLOTS as i64).min(bar_s);
+        let bbar: Vec<(String, usize)> = (0..BANK_SLOTS).map(|i| (format!("inventory/Bank {i}"), i + 1)).collect();
+        let (bb_defs, bb_cols) = bag_columns("EF_WIBB", &bbar, nl, &bank_cols, BANK_BASE, bs + 5, 4, 4, bs);
+        let gtop = 4 + col_height(bs, 0) + 6;
+        let h = used_h - gtop;
+        let (g, gp, _) = framed_flow("EF_WIBankGrid", &bbags, nl, gs, (4, gtop), (bar_w, h), "EF_WIBK", (BANK_BASE, BANK_SLOTS));
+        let note = label("EF_WIBankNote", "View only - visit a banker to move items", 4, gtop + h + 2, bar_w, 12, (176, 160, 210), nl);
+        defs += &bb_defs;
+        defs += &g;
+        defs += &note;
+        let mut pp: Vec<String> = bb_cols.iter().map(|c| format!("Screen:{c}")).collect();
+        pp.extend(gp);
+        pp.push("EF_WIBankNote".into());
+        defs += &page("EF_InvBankPage", "Bank", &pp, nl);
+        pages += &format!("{nl}\t\t<Pages>Page:EF_InvBankPage</Pages>");
+    }
+    x.insert_before_item("IW_Subwindows", &defs);
+    if let Some(body) = x.body("IW_Subwindows") {
+        let nb = body.replacen("<Pages>Page:IW_InvPage</Pages>", &pages, 1);
+        x.put_body("IW_Subwindows", &nb);
+    }
+    b.say(format!("inventory: {} with a Bags tab ({nslots} slots){}", if legacy { "Legacy layout" } else { "default layout" }, if preview { " and a Bank preview tab" } else { "" }));
+    Ok(())
+}
+
+/// The default layout made wider: coins move to the right column, the stock bag tile collapses
+/// to 0x0 (the client still needs the InvSlot23-34 controls) and the stock tabs re-center.
+fn default_layout(x: &mut XFile) {
     x.set_size("InventoryWindow", INV_W, 495);
     x.set("IW_Subwindows", "BottomAnchorOffset", 4);
     x.set_size("InvSlot23", 0, 0);
@@ -306,50 +376,6 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
             shift_piece(x, &it, dx);
         }
     }
-    // Bags tab: bag bar + one flow of every bag's slots
-    let bar: Vec<(String, usize)> = (0..12).map(|i| (format!("inventory/Equip {}", 23 + i), i + 1)).collect();
-    let (bar_defs, bar_cols) = bag_columns("EF_WIB", &bar, nl, &cols, 0, S + 5, 4, 4, S);
-    let top = 4 + col_height(S, 0) + 6;
-    let bags: Vec<FlowBag> = (0..12).map(|i| (i + 1, Box::new(move |k| inv_bag_eq(23 + i, k)) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
-    let bar_w = INV_BAR_W;
-    let gs = grid_slot_for(bar_w, 1);
-    let (grid, gpieces, nslots) = framed_flow("EF_WIGrid", &bags, nl, gs, (4, top), (bar_w, 370), "EF_WIG", (0, 12));
-    let mut pieces: Vec<String> = bar_cols.iter().map(|c| format!("Screen:{c}")).collect();
-    pieces.extend(gpieces);
-    let mut defs = bar_defs + &grid + &page("EF_InvBagsPage", "Bags", &pieces, nl);
-    let mut pages = format!("<Pages>Page:IW_InvPage</Pages>{nl}\t\t<Pages>Page:EF_InvBagsPage</Pages>");
-    // view-only Bank tab: the bank bags' contents, readable anywhere
-    if preview {
-        let bbags: Vec<FlowBag> = bank_sizes
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| **n > 0)
-            .map(|(i, n)| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, *n as usize))
-            .collect();
-        // bank bag bar: all 16 bank bags in one row (smaller than the Bags tab's 12)
-        let bs = ((bar_w - 4 - 15 * 5) / BANK_SLOTS as i64).min(S);
-        let bbar: Vec<(String, usize)> = (0..BANK_SLOTS).map(|i| (format!("inventory/Bank {i}"), i + 1)).collect();
-        let (bb_defs, bb_cols) = bag_columns("EF_WIBB", &bbar, nl, &bank_cols, BANK_BASE, bs + 5, 4, 4, bs);
-        let gtop = 4 + col_height(bs, 0) + 6;
-        let h = 370 + col_height(S, 0) + 6 - (gtop - 4);
-        let (g, gp, _) = framed_flow("EF_WIBankGrid", &bbags, nl, gs, (4, gtop), (bar_w, h), "EF_WIBK", (BANK_BASE, BANK_SLOTS));
-        let note = label("EF_WIBankNote", "View only - visit a banker to move items", 4, gtop + h + 2, bar_w, 12, (176, 160, 210), nl);
-        defs += &bb_defs;
-        defs += &g;
-        defs += &note;
-        let mut pp: Vec<String> = bb_cols.iter().map(|c| format!("Screen:{c}")).collect();
-        pp.extend(gp);
-        pp.push("EF_WIBankNote".into());
-        defs += &page("EF_InvBankPage", "Bank", &pp, nl);
-        pages += &format!("{nl}\t\t<Pages>Page:EF_InvBankPage</Pages>");
-    }
-    x.insert_before_item("IW_Subwindows", &defs);
-    if let Some(body) = x.body("IW_Subwindows") {
-        let nb = body.replacen("<Pages>Page:IW_InvPage</Pages>", &pages, 1);
-        x.put_body("IW_Subwindows", &nb);
-    }
-    b.say(format!("inventory: Bags tab with {nslots} slots{}", if preview { " + Bank preview tab" } else { "" }));
-    Ok(())
 }
 
 /// Bank control strip, two rows (coins + Change / Auto-Bank, then the
