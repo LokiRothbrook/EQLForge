@@ -13,7 +13,8 @@ export interface Look {
 }
 
 export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
-export interface Background { material: string; preset: string; image: string | null; brightness: number; seed: number }
+export interface TextureColors { base: string; dark: string; detail: string; detail2: string }
+export interface Background { material: string; preset: string; texture: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
 export interface Frames { borderColor: string | null; pulse: boolean }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
 export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null }
@@ -63,6 +64,7 @@ export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
+export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; thumb: string }
 export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
 export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
 export interface ZipReport { kept: number; skipped: number }
@@ -76,7 +78,9 @@ export const api = {
   inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
   palettePresets: () => invoke<PalettePreset[]>("palette_presets"),
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
-  startingLook: (recipe: Recipe, kind: string, preset: string | null) => invoke<Recipe>("starting_look", { recipe, kind, preset }),
+  startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) => invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
+  fantasyTiles: (recipe: Recipe) => invoke<TextureTile[]>("fantasy_tiles", { recipe }),
+  textureColors: (recipe: Recipe) => invoke<TextureColors & { detailAmount: number }>("texture_colors", { recipe }),
   backgroundTiles: (recipe: Recipe) => invoke<BackgroundTile[]>("background_tiles", { recipe }),
   validateRecipe: (recipe: Recipe) => invoke<string[]>("validate_recipe", { recipe }),
   loadForgedRecipe: (game: string, skin: string) => invoke<Recipe>("load_forged_recipe", { game, skin }),

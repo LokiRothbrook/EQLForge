@@ -117,6 +117,21 @@ fn main() -> Result<()> {
             }
             println!("wrote {} ({} KB)", out.display(), std::fs::metadata(&out)?.len() / 1024);
         }
+        "fantasy" => {
+            use eqlforge_engine::paint::fantasy as Fz;
+            let out = args.get(1).context("give an output .png")?;
+            let n: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(512);
+            let mut sheet = image::RgbaImage::new(260 * 5, 260 * 2);
+            for (i, t) in Fz::TEXTURES.iter().enumerate() {
+                let tt = std::time::Instant::now();
+                let rgb = Fz::paint(t.id, &t.original, n, 7);
+                let img = Fz::background(&rgb, n, 0, 1.0);
+                eprintln!("{} {} ms", t.id, tt.elapsed().as_millis());
+                let crop = image::imageops::crop_imm(&img, 0, 0, 256.min(n as u32), 256.min(n as u32)).to_image();
+                image::imageops::overlay(&mut sheet, &crop, 260 * (i as i64 % 5), 260 * (i as i64 / 5));
+            }
+            sheet.save(out)?;
+        }
         "bgtiles" => {
             use eqlforge_engine::paint::neon as N;
             let out = args.get(1).context("give an output .png")?;

@@ -107,6 +107,13 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
     let material = b.recipe.background.material.clone();
     let look = N::nebula_style(&b.recipe.background.preset);
     let custom = crate::features::materials::load_custom_background(b)?;
+    let fantasy = if material == "fantasy" {
+        let colors = b.recipe.texture_colors();
+        let tex = b.recipe.background.texture.clone();
+        Some(crate::paint::fantasy::paint(&tex, &colors, 1024, seed))
+    } else {
+        None
+    };
     let mut cache: std::collections::HashMap<u8, RgbaImage> = Default::default();
     for (f, var) in files {
         if !b.fs.exists(f) {
@@ -116,6 +123,7 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
             .entry(var)
             .or_insert_with(|| match (&custom, material.as_str()) {
                 (Some(img), _) => crate::features::materials::background_variant(img, var),
+                (None, "fantasy") => crate::paint::fantasy::background(fantasy.as_ref().unwrap(), 1024, var, bright),
                 (None, "plain") => N::paint_plain(var, bright),
                 _ => N::paint_background(1024, var, seed, bright, &look),
             })
@@ -124,14 +132,17 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
         b.in_part("background", |b| b.tag_texture(f));
         let Some(t) = b.fs.texture(f) else { continue };
         let mut bg = bg;
-        remap.grey_background(&mut bg);
+        if fantasy.is_none() && custom.is_none() {
+            remap.grey_background(&mut bg);
+        }
         let mean_a = (t.orig.pixels().map(|p| p[3] as f64).sum::<f64>() / (t.orig.width() * t.orig.height()).max(1) as f64).round() as u8;
         for p in bg.pixels_mut() {
             p[3] = mean_a;
         }
         t.img = bg;
         t.dirty = true;
-        t.no_remap = custom.is_some();
+        // your own image and fantasy textures keep their exact colors
+        t.no_remap = custom.is_some() || fantasy.is_some();
     }
     Ok(())
 }

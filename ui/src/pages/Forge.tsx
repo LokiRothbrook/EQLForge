@@ -283,7 +283,7 @@ function LookStep(p: Props & { next: () => void }) {
   }, [p.presets]);
 
   const isDefault = Object.entries(r.look).every(([k, v]) => k === "tintStrength" || v === "stock");
-  const start = async (kind: string, preset: string | null) => p.setRecipe(await api.startingLook(r, kind, preset));
+  const start = async (kind: string, preset: string | null, texture?: string) => p.setRecipe(await api.startingLook(r, kind, preset, texture));
   const choose = (pr: PalettePreset) =>
     p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
 
@@ -383,6 +383,8 @@ function LookStep(p: Props & { next: () => void }) {
           ))}
         </div>
       </div>
+
+      <FantasyCard {...p} start={start} groups={groups} isDefault={isDefault} />
 
       <div className="card">
         <h3>Neon</h3>
@@ -799,6 +801,65 @@ function SavePreset(p: Props) {
   );
 }
 
+function FantasyTextures(p: Props) {
+  const r = p.recipe;
+  const bg = r.background;
+  const set = (patch: Partial<Recipe["background"]>) => p.setRecipe({ ...r, background: { ...bg, ...patch } });
+  const [tiles, setTiles] = useState<import("../api").TextureTile[]>([]);
+  const [resolved, setResolved] = useState<(import("../api").TextureColors & { detailAmount: number }) | null>(null);
+  const key = JSON.stringify([r.palette, bg.colors, bg.brightness, bg.texture, bg.detailAmount]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api.fantasyTiles(r).then(setTiles).catch(() => {});
+      api.textureColors(r).then(setResolved).catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = tiles.find((t) => t.id === bg.texture);
+  const colors = bg.colors ?? resolved;
+  const setColor = (k: keyof import("../api").TextureColors, v: string) => {
+    const base = bg.colors ?? (resolved ? { base: resolved.base, dark: resolved.dark, detail: resolved.detail, detail2: resolved.detail2 } : null);
+    if (base) set({ colors: { ...base, [k]: v } });
+  };
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="bgtiles">
+        {tiles.map((t) => (
+          <button key={t.id} title={t.desc} className={`bgtile ${bg.texture === t.id ? "active" : ""}`} onClick={() => set({ texture: t.id, colors: null, detailAmount: null })}>
+            <img src={t.thumb} alt="" />
+            <div className="nm">{t.label}</div>
+          </button>
+        ))}
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
+        <h3>Texture colors</h3>
+        <Check label="Follow my colors (from Colors)" checked={!bg.colors} onChange={(v) => (v ? set({ colors: null }) : resolved && set({ colors: { base: resolved.base, dark: resolved.dark, detail: resolved.detail, detail2: resolved.detail2 } }))} />
+        {colors && (
+          <div className="row" style={{ marginTop: 8, opacity: bg.colors ? 1 : 0.6 }}>
+            <ColorInput label="Surface" value={colors.base} onChange={(v) => setColor("base", v)} />
+            <ColorInput label="Shadow" value={colors.dark} onChange={(v) => setColor("dark", v)} />
+            <ColorInput label={cur?.detailName ?? "Detail"} value={colors.detail} onChange={(v) => setColor("detail", v)} />
+            {cur?.hasDetail2 && <ColorInput label="Second paint" value={colors.detail2} onChange={(v) => setColor("detail2", v)} />}
+          </div>
+        )}
+        {!bg.colors && <p className="hint">Changing a color here switches to your own texture colors.</p>}
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="lbl2">{cur?.detailName ?? "Detail"} strength</span>
+          <input type="range" min={0} max={2} step={0.05} value={bg.detailAmount ?? resolved?.detailAmount ?? 1} onChange={(e) => set({ detailAmount: parseFloat(e.target.value) })} />
+          <span className="small muted">{Math.round((bg.detailAmount ?? resolved?.detailAmount ?? 1) * 100)}%</span>
+          {bg.detailAmount !== null && <button className="btn link small" onClick={() => set({ detailAmount: null })}>Reset</button>}
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="lbl2">Pattern number</span>
+          <input type="number" min={0} max={999999999} value={bg.seed} style={{ width: 130 }} onChange={(e) => set({ seed: Math.max(0, Math.min(999999999, parseInt(e.target.value || "0"))) })} />
+          <button className="btn small" onClick={() => set({ seed: Math.floor(Math.random() * 999999) + 1 })}>Random</button>
+          {bg.seed !== 7 && <button className="btn link small" onClick={() => set({ seed: 7 })}>Original pattern</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BackgroundTiles(p: Props) {
   const r = p.recipe;
   const bg = r.background;
@@ -860,17 +921,18 @@ function BackgroundSection(p: Props) {
       <div className="card">
         <h3>Window background</h3>
         <div className="choices">
-          {[["stock", "Game's own", "The game's gray rock."], ["painted", "Plain or nebula", "Pick one of the tiles below."], ["custom", "My own image", "Any picture, made into a seamless tile."]].map(([v, l, d]) => {
+          {[["stock", "Game's own", "The game's gray rock."], ["painted", "Plain or nebula", "Pick one of the tiles below."], ["fantasy", "Fantasy texture", "Leather, marble, stone, star chart and more, in your colors."], ["custom", "My own image", "Any picture, made into a seamless tile."]].map(([v, l, d]) => {
             const on = v === "painted" ? r.background.material === "plain" || r.background.material === "nebula" : r.background.material === v;
             return (
               <label key={v} className={`choice ${on ? "on" : ""}`}>
-                <input type="radio" checked={on} onChange={() => (v === "custom" ? (r.background.image ? set({ material: "custom" }) : pickImage()) : v === "painted" ? set({ material: r.background.material === "nebula" ? "nebula" : "plain" }) : set({ material: v }))} />
+                <input type="radio" checked={on} onChange={() => (v === "custom" ? (r.background.image ? set({ material: "custom" }) : pickImage()) : v === "painted" ? set({ material: r.background.material === "nebula" ? "nebula" : "plain" }) : v === "fantasy" ? set({ material: "fantasy", seed: 7 }) : set({ material: v }))} />
                 <span><b>{l}</b><span className="small muted"> · {d}</span></span>
               </label>
             );
           })}
         </div>
         {(r.background.material === "plain" || r.background.material === "nebula") && <BackgroundTiles {...p} />}
+        {r.background.material === "fantasy" && <FantasyTextures {...p} />}
         {r.background.material !== "stock" && (
           <div className="row" style={{ marginTop: 12 }}>
             <span className="lbl2">Brightness</span>
@@ -973,6 +1035,49 @@ function BagsSection(p: Props) {
         </>
       )}
     </>
+  );
+}
+
+function FantasyCard(p: Props & { start: (kind: string, preset: string | null, texture?: string) => Promise<void>; groups: Record<string, PalettePreset[]>; isDefault: boolean }) {
+  const r = p.recipe;
+  const isFantasy = r.background.material === "fantasy";
+  const [texture, setTexture] = useState(isFantasy ? r.background.texture : "leather");
+  const [tiles, setTiles] = useState<import("../api").TextureTile[]>([]);
+  const key = JSON.stringify([r.palette, r.background.colors, r.background.brightness]);
+  useEffect(() => {
+    const t = setTimeout(() => api.fantasyTiles(r).then(setTiles).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (t: string) => {
+    setTexture(t);
+    if (isFantasy) p.setRecipe({ ...r, background: { ...r.background, texture: t, colors: null, detailAmount: null } });
+  };
+  const thumb = tiles.find((t) => t.id === texture)?.thumb;
+  return (
+    <div className="card">
+      <h3>Fantasy</h3>
+      <p className="small muted">Textured window backgrounds from the Heraldry, Reliquary and Mythos themes, with simple borders. Pick a texture, then a color set.</p>
+      <div className="row" style={{ marginTop: 10, alignItems: "flex-start" }}>
+        <div className="field" style={{ margin: 0 }}>
+          <label>Background texture</label>
+          <select value={texture} onChange={(e) => pick(e.target.value)} style={{ minWidth: 220 }}>
+            {(tiles.length ? tiles : [{ id: "leather", label: "Worn leather" } as import("../api").TextureTile]).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          <span className="small faint">{tiles.find((t) => t.id === texture)?.desc}</span>
+        </div>
+        <div className="grow" />
+        {thumb ? <img src={thumb} alt="" style={{ width: 96, height: 96, borderRadius: 6, border: "1px solid var(--line)" }} /> : <div style={{ width: 96, height: 96 }} />}
+      </div>
+      <div className="presets" style={{ marginTop: 12 }}>
+        {(p.groups["Fantasy"] ?? []).map((pr) => (
+          <button key={pr.id} className={`preset ${isFantasy && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => p.start("fantasy", pr.id, texture)}>
+            <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+            <div className="nm">{pr.name}</div>
+          </button>
+        ))}
+      </div>
+      <div className="notice small">The texture's colors follow the color set you pick. In Customize → Backgrounds you can switch textures and change each color (surface, shadow, veins or lines) and how bright the details are.</div>
+    </div>
   );
 }
 

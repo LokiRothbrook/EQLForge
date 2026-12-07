@@ -5,13 +5,14 @@ const presets = [
   ["neon-purple", "Neon Purple", "Neon", "#a855ff", "#ff46d6"], ["neon-cyan", "Neon Cyan", "Neon", "#55f0ff", "#468cff"],
   ["neon-toxic", "Neon Toxic", "Neon", "#6eff55", "#e2ff46"], ["neon-crimson", "Neon Crimson", "Neon", "#f24956", "#ffa046"],
   ["classic-leather", "Leather", "Classic", "#9e7a5d", "#e6c97e"], ["classic-stone", "Stone", "Classic", "#91979e", "#d9c997"],
+  ["fantasy-warrior", "Warrior", "Fantasy", "#905038", "#dc2424"], ["fantasy-wizard", "Wizard", "Fantasy", "#4060c8", "#96beff"],
 ].map(([id, name, group, main, accent]) => ({ id, name, group, main, accent, lightBackground: false }));
 
 const recipe = {
   version: 2, name: "MyForgedUI", base: "default_modern",
   look: { frames: "stock", titles: "stock", buttons: "stock", scrollbars: "stock", icons: "stock", slots: "stock", gauges: "stock", chrome: "stock", text: "stock", tintStrength: 0.5 },
   palette: { preset: "neon-purple", main: "#a855ff", accent: "#ff46d6", lightBackground: false },
-  background: { material: "stock", preset: "original", image: null, brightness: 1, seed: 1234 },
+  background: { material: "stock", preset: "original", texture: "leather", colors: null, detailAmount: null, image: null, brightness: 1, seed: 1234 },
   frames: { borderColor: null, pulse: false },
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   cursors: { set: "neon", fill: null, border: null, glow: null },
@@ -43,9 +44,12 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       const pr = presets.find((x) => x.id === _args.preset);
       if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
       r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
-      r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : "nebula";
+      r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : _args.kind === "fantasy" ? "fantasy" : "nebula";
+      if (_args.texture) r.background.texture = _args.texture;
       return r;
     }
+    case "fantasy_tiles": return ["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((id) => ({ id, label: id, desc: "", detailName: "Detail", hasDetail2: id === "hide", thumb: previewSvg }));
+    case "texture_colors": return { base: "#482a1c", dark: "#160c08", detail: "#dc2424", detail2: "#96361e", detailAmount: 1 };
     case "background_tiles": return ["plain", "original", "void", "dense", "starfield", "lanes", "haze"].map((id, i) => ({ id, label: id, desc: "", seed: 1000 + i, thumb: previewSvg }));
     case "startup_file": return null;
     case "read_share": return { recipe: { ...structuredClone(recipe), name: "FriendsUI", palette: { preset: "custom", main: "#e05050", accent: "#ffd060", lightBackground: false } }, preview: previewSvg, kind: "share", path: _args.path };

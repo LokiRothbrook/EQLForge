@@ -192,6 +192,14 @@ pub struct Background {
     pub material: String,
     /// Nebula look: original, void, dense, starfield, lanes, haze.
     pub preset: String,
+    /// Fantasy texture (material "fantasy"): leather, marble, plate, stone,
+    /// bark, wood, damask, hide, starchart, fur.
+    pub texture: String,
+    /// Fantasy texture colors; None = follow the palette.
+    pub colors: Option<TextureColors>,
+    /// How strongly the texture's detail shows (veins, lines, moss...);
+    /// None = the texture's default.
+    pub detail_amount: Option<f32>,
     /// Custom image path (imported into the app's library).
     pub image: Option<String>,
     /// 0.5 .. 1.5 brightness multiplier.
@@ -201,7 +209,43 @@ pub struct Background {
 
 impl Default for Background {
     fn default() -> Self {
-        Background { material: "nebula".into(), preset: "original".into(), image: None, brightness: 1.0, seed: 1234 }
+        Background { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), colors: None, detail_amount: None, image: None, brightness: 1.0, seed: 1234 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextureColors {
+    pub base: String,
+    pub dark: String,
+    pub detail: String,
+    pub detail2: String,
+}
+
+impl Default for TextureColors {
+    fn default() -> Self {
+        TextureColors { base: "#48281c".into(), dark: "#1a0d09".into(), detail: "#6e422c".into(), detail2: "#96361e".into() }
+    }
+}
+
+impl Recipe {
+    /// The colors the fantasy texture is painted with.
+    pub fn texture_colors(&self) -> crate::paint::fantasy::TexColors {
+        use crate::paint::fantasy as Fz;
+        let tex = Fz::texture(&self.background.texture).unwrap_or(&Fz::TEXTURES[0]);
+        let main = parse_hex(&self.palette.main).unwrap_or(DESIGN_MAIN);
+        let accent = parse_hex(&self.palette.accent).unwrap_or(DESIGN_ACCENT);
+        let mut c = Fz::colors_from_palette(tex, main, accent);
+        if let Some(o) = &self.background.colors {
+            c.base = parse_hex(&o.base).unwrap_or(c.base);
+            c.dark = parse_hex(&o.dark).unwrap_or(c.dark);
+            c.detail = parse_hex(&o.detail).unwrap_or(c.detail);
+            c.detail2 = parse_hex(&o.detail2).unwrap_or(c.detail2);
+        }
+        if let Some(a) = self.background.detail_amount {
+            c.detail_amount = a.clamp(0.0, 2.0);
+        }
+        c
     }
 }
 
@@ -414,7 +458,51 @@ pub fn palette_presets() -> Vec<PalettePreset> {
         preset("classic-velvet", "Royal Velvet", "Classic", (284.0, 0.82, 0.6), (45.0, 0.72, 0.95), false),
         preset("classic-bone", "Bone", "Classic", (40.0, 0.2, 0.86), (28.0, 0.32, 0.95), false),
     ]
+    .into_iter()
+    .chain(fantasy_presets())
+    .collect()
 }
+
+/// One color set per Heraldry / Mythos class: the main color is the class
+/// material lifted, the accent its gem or vein color.
+pub fn fantasy_presets() -> Vec<PalettePreset> {
+    let list: [(&str, &str, Rgb8, Rgb8, &str); 16] = [
+        ("warrior", "Warrior", (144, 80, 56), (220, 36, 36), "leather"),
+        ("cleric", "Cleric", (120, 130, 166), (214, 176, 92), "marble"),
+        ("paladin", "Paladin", (150, 164, 192), (70, 150, 255), "plate"),
+        ("ranger", "Ranger", (120, 130, 77), (110, 210, 70), "leather"),
+        ("shadowknight", "Shadow Knight", (90, 78, 90), (220, 24, 30), "stone"),
+        ("druid", "Druid", (140, 106, 72), (90, 150, 60), "bark"),
+        ("monk", "Monk", (170, 52, 40), (255, 184, 40), "wood"),
+        ("bard", "Bard", (160, 40, 74), (255, 90, 150), "damask"),
+        ("rogue", "Rogue", (96, 96, 108), (150, 170, 200), "leather"),
+        ("shaman", "Shaman", (172, 124, 80), (40, 150, 150), "hide"),
+        ("necromancer", "Necromancer", (92, 98, 92), (120, 255, 70), "stone"),
+        ("wizard", "Wizard", (64, 96, 200), (150, 190, 255), "starchart"),
+        ("magician", "Magician", (130, 98, 84), (255, 120, 30), "stone"),
+        ("enchanter", "Enchanter", (120, 58, 180), (220, 90, 255), "damask"),
+        ("beastlord", "Beastlord", (160, 110, 64), (255, 170, 40), "fur"),
+        ("berserker", "Berserker", (150, 118, 104), (255, 70, 20), "plate"),
+    ];
+    list.iter()
+        .map(|(id, name, m, a, _)| {
+            let mut p = PalettePreset::custom(&format!("fantasy-{id}"), name, &to_hex(*m), &to_hex(*a), false);
+            p.group = "Fantasy".into();
+            p.main_anchor = Anchor::from_pick(*m, DESIGN_MAIN, VIOLET);
+            p.accent_anchor = Anchor::from_pick(*a, DESIGN_ACCENT, MAGENTA);
+            p
+        })
+        .collect()
+}
+
+/// The texture each class used in Heraldry / Mythos.
+pub fn class_texture(preset_id: &str) -> Option<&'static str> {
+    let m = [("warrior", "leather"), ("cleric", "marble"), ("paladin", "plate"), ("ranger", "leather"), ("shadowknight", "stone"), ("druid", "bark"), ("monk", "wood"), ("bard", "damask"), ("rogue", "leather"), ("shaman", "hide"), ("necromancer", "stone"), ("wizard", "starchart"), ("magician", "stone"), ("enchanter", "damask"), ("beastlord", "fur"), ("berserker", "plate")];
+    let id = preset_id.strip_prefix("fantasy-")?;
+    m.iter().find(|(k, _)| *k == id).map(|(_, t)| *t)
+}
+
+type Rgb8 = (u8, u8, u8);
 
 impl Recipe {
     pub fn from_json(s: &str) -> anyhow::Result<Recipe> {
@@ -447,6 +535,20 @@ impl Recipe {
             "default" => {
                 self.look = Look::stock();
                 self.background.material = "stock".into();
+                self.gauges.liquid = false;
+                self.cursors.set = "stock".into();
+                self.target_ring.style = "stock".into();
+                self.spellbook.style = "stock".into();
+                self.frames.pulse = false;
+            }
+            "fantasy" => {
+                self.look = Look::stock();
+                self.look.frames = "line".into();
+                self.look.chrome = "tinted".into();
+                self.background.material = "fantasy".into();
+                self.background.seed = 7;
+                self.background.colors = None;
+                self.background.detail_amount = None;
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();
                 self.target_ring.style = "stock".into();

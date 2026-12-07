@@ -81,10 +81,70 @@ fn default_recipe() -> Recipe {
 
 /// Apply a starting look from step 2 ("default", "classic", "neon").
 #[tauri::command]
-fn starting_look(mut recipe: Recipe, kind: String, preset: Option<String>) -> Recipe {
+fn starting_look(mut recipe: Recipe, kind: String, preset: Option<String>, texture: Option<String>) -> Recipe {
     let p = preset.and_then(|id| recipe::palette_presets().into_iter().find(|p| p.id == id));
     recipe.starting_look(&kind, p.as_ref());
+    if let Some(t) = texture {
+        recipe.background.texture = t;
+    }
     recipe
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TextureTile {
+    id: String,
+    label: String,
+    desc: String,
+    detail_name: String,
+    has_detail2: bool,
+    thumb: String,
+}
+
+/// Picture tiles for the fantasy textures, in the recipe's colors.
+#[tauri::command]
+async fn fantasy_tiles(recipe: Recipe) -> Vec<TextureTile> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use eqlforge_engine::paint::fantasy as Fz;
+        use rayon::prelude::*;
+        Fz::TEXTURES
+            .par_iter()
+            .map(|t| {
+                let mut r = recipe.clone();
+                r.background.texture = t.id.into();
+                if recipe.background.texture != t.id {
+                    r.background.colors = None;
+                    r.background.detail_amount = None;
+                }
+                let rgb = Fz::paint(t.id, &r.texture_colors(), 256, 7);
+                let img = Fz::background(&rgb, 256, 0, recipe.background.brightness.clamp(0.3, 2.0));
+                let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
+                let mut out = std::io::Cursor::new(Vec::new());
+                let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
+                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, thumb: png_data_url(&out.into_inner()) }
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TextureColorsOut {
+    base: String,
+    dark: String,
+    detail: String,
+    detail2: String,
+    detail_amount: f32,
+}
+
+/// The colors the current fantasy texture is painted with (for the pickers).
+#[tauri::command]
+fn texture_colors(recipe: Recipe) -> TextureColorsOut {
+    use eqlforge_engine::color::to_hex;
+    let c = recipe.texture_colors();
+    TextureColorsOut { base: to_hex(c.base), dark: to_hex(c.dark), detail: to_hex(c.detail), detail2: to_hex(c.detail2), detail_amount: c.detail_amount }
 }
 
 #[tauri::command]
@@ -494,6 +554,8 @@ pub fn run() {
             default_recipe,
             validate_recipe,
             starting_look,
+            fantasy_tiles,
+            texture_colors,
             load_forged_recipe,
             open_skin_folder,
             import_image,
