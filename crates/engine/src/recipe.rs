@@ -392,7 +392,8 @@ impl Default for Gauges {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SpellBar {
-    /// "stock" (the game's layouts), "arch", "vine" or "cluster".
+    /// "stock" (the game's layouts), "arch", "vine", "cluster", "gems"
+    /// (spaced gems) or "names" (gems with name plates).
     pub shape: String,
     /// "large" (40 px gems) or "small" (30 px).
     pub size: String,
@@ -402,13 +403,15 @@ pub struct SpellBar {
     pub colors: String,
     /// Arch: the spellbook beside the lower "left" or "right" gem.
     pub book: String,
-    /// Vine: "vertical" (a column) or "horizontal" (a row).
+    /// Vine and spaced gems: "vertical" (a column) or "horizontal" (a row).
     pub orientation: String,
+    /// Gems with names: 1 or 2 columns.
+    pub columns: u32,
 }
 
 impl Default for SpellBar {
     fn default() -> Self {
-        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into(), book: "left".into(), orientation: "vertical".into() }
+        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into(), book: "left".into(), orientation: "vertical".into(), columns: 1 }
     }
 }
 

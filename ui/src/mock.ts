@@ -51,7 +51,7 @@ const recipe = {
   bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
-  spellbook: { style: "galaxy", sigil: "" }, spellBar: { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical" }, group: { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" }, hudLayouts: true, windows: {}, parts: {},
+  spellbook: { style: "galaxy", sigil: "" }, spellBar: { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1 }, group: { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" }, hudLayouts: true, windows: {}, parts: {},
 };
 const myPresets: any[] = [];
 const rebuiltAfterPatch = new Set<string>();

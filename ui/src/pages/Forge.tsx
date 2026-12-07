@@ -905,7 +905,7 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
   magician: ["runes", "boss"], enchanter: ["gems", "star"], beastlord: ["beads", "knot"], berserker: ["chain", "boss"],
 };
 
-const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical" };
+const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1 };
 
 const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" };
 
@@ -941,7 +941,8 @@ function GroupCard(p: Props) {
 function SpellBarChoices(p: Props) {
   const r = p.recipe;
   const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
-  const set = (k: keyof typeof SB_DEFAULT, v: string) => p.setRecipe({ ...r, spellBar: { ...sb, [k]: v } });
+  const set = (k: keyof typeof SB_DEFAULT, v: string | number) => p.setRecipe({ ...r, spellBar: { ...sb, [k]: v } });
+  const native = sb.shape === "gems" || sb.shape === "names";
   return (
     <>
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
@@ -949,6 +950,8 @@ function SpellBarChoices(p: Props) {
         ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion beside the bottom gem."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
         ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
+        ["gems", "Spaced gems", "Gems with a little room between them, in a column or a row (the Mythos bar)."],
+        ["names", "Gems with names", "Each gem with its spell's name on a plate beside it, in one or two columns."],
       ]} />
       <div className="card">
         <h3>Spell gems</h3>
@@ -979,7 +982,16 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {sb.shape === "vine" && (
+          {sb.shape === "names" && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Columns</label>
+              <select value={sb.columns} onChange={(e) => set("columns", Number(e.target.value))} style={{ minWidth: 140 }}>
+                <option value={1}>One column</option>
+                <option value={2}>Two columns</option>
+              </select>
+            </div>
+          )}
+          {(sb.shape === "vine" || sb.shape === "gems") && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>
@@ -988,7 +1000,7 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {sb.shape !== "stock" && (
+          {sb.shape !== "stock" && sb.shape !== "names" && (
             <div className="field" style={{ margin: 0 }}>
               <label>Size</label>
               <select value={sb.size} onChange={(e) => set("size", e.target.value)} style={{ minWidth: 140 }}>
@@ -999,7 +1011,9 @@ function SpellBarChoices(p: Props) {
           )}
         </div>
         <p className="hint" style={{ marginTop: 8 }}>
-          {sb.shape === "stock"
+          {native
+            ? "Built on the game's own gem layout, in every spell bar layout: slots you haven't unlocked yet fold away, and you can still drag it bigger in game." + (sb.shape === "names" ? " Plain gems get jewels here, since each one needs its plate." : "")
+            : sb.shape === "stock"
             ? "The game's spell bar layouts. Jewels and sockets go into its square gem layouts; the wide layouts with spell names keep the game's gems."
             : "A shaped spell bar is one fixed piece: it can't be resized or switched to another layout in game. Change it here and rebuild instead. Gems for spell slots you haven't unlocked yet stay hidden, so the shape shows a gap at the end until you earn them. The window's right-click menu shows its name so you can tell it's ours."}
         </p>

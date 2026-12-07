@@ -257,8 +257,130 @@ fn icon_for(style: &str, g: i64) -> i64 {
     }
 }
 
+/// Gap between gems in the Mythos-style bars.
+const SPACE: i64 = 5;
+/// A gem with its name plate (the game's spell-name slot size).
+const PLAQUE: (i64, i64) = (155, 30);
+
+/// The Mythos-style bars: the game's own gem layout box (so slots that are
+/// still locked fold away), with spaced gems in a column or a row ("gems"),
+/// or gems with a name plate in one or two columns ("names").
+fn native_bar(b: &mut Builder, sb: &crate::recipe::SpellBar, colors: &[C3], tr: &H::Trim) -> Result<()> {
+    use super::player_layouts::{read_slots, write_slot};
+    let names = sb.shape == "names";
+    let style = if sb.gems == "socket" { "socket" } else if sb.gems == "jewel" || names { "jewel" } else { "" };
+    let g: i64 = if names || sb.size == "small" { 30 } else { 40 };
+    let Some(stock) = read_slots(b, "CastSpellWnd", 4) else { return Ok(()) };
+    // gem (and plate) art
+    if !style.is_empty() {
+        let (holder, bgs) = gem_art(style, g as u32, colors, tr);
+        let (holder, bgs) = if names { (plaque(&holder, tr), bgs.iter().map(|i| plaque(i, tr)).collect()) } else { (holder, bgs) };
+        let (w, h) = holder.dimensions();
+        let per = 1024 / (w + 1);
+        let rows = (SLOTS as u32 + 1).div_ceil(per);
+        let mut tex = RgbaImage::new(1024, (rows * (h + 1)).next_power_of_two().max(64));
+        let tag = if names { "Plaque" } else { "Gem" };
+        let mut anims = vec![];
+        for (k, img) in std::iter::once(&holder).chain(bgs.iter()).enumerate() {
+            let (x, y) = ((k as u32 % per) * (w + 1), (k as u32 / per) * (h + 1));
+            crate::img::ops::blit(&mut tex, img, x as i64, y as i64);
+            let n = if k == 0 { format!("A_EFN{tag}Empty{g}") } else { format!("A_EFN{tag}{g}_{}", k - 1) };
+            anims.push((n, x, y, w, h));
+        }
+        b.in_part("exact", |b| b.register_texture("eqlf_spellnative.tga", tex, false))?;
+        for (n, x, y, w, h) in anims {
+            b.add_anim(&n, &[("eqlf_spellnative.tga".into(), x, y, w, h, 1000)])?;
+        }
+    }
+    // the game's layout to start from: large / small gems, or the spell-name one
+    let src = if names { 2 } else if g == 40 { 0 } else { 1 };
+    let (cw, ch) = if names { PLAQUE } else { (g, g) };
+    let tag = if names { "Plaque" } else { "Gem" };
+    let icon = if style.is_empty() { g - 4 } else { icon_for(style, g) };
+    let off = (g - icon) / 2;
+    let side = !names && sb.orientation == "horizontal";
+    let cols = if names { sb.columns.clamp(1, 2) as i64 } else if side { SLOTS as i64 } else { 1 };
+    let rows = (SLOTS as i64 + cols - 1) / cols;
+    // the window: the gems plus the book and the frame (the game resizes it
+    // to the gems it shows, this is where it starts)
+    let (w, h) = if side { (cols * (cw + SPACE) + 34, ch + 14) } else { (cols * (cw + SPACE) + 14, rows * (ch + SPACE) + 34) };
+    let menu = if names {
+        format!("EQL Forge - Spell names, {}", if cols == 2 { "two columns" } else { "one column" })
+    } else {
+        format!("EQL Forge - Spaced gems, {} ({})", if side { "row" } else { "column" }, if g == 40 { "large" } else { "small" })
+    };
+    for slot in 0..4 {
+        let mut x = XFile::new("c", stock[src].clone());
+        if !x.has("CastSpellWnd") {
+            continue;
+        }
+        for i in 0..SLOTS {
+            let it = format!("CSPW_Spell{i}");
+            if !x.has(&it) {
+                continue;
+            }
+            x.set_size(&it, cw, ch);
+            if !style.is_empty() {
+                x.set_field(&it, "SpellGemDrawTemplate/Holder", format!("A_EFN{tag}Empty{g}"));
+                x.set_field(&it, "SpellGemDrawTemplate/Background", format!("A_EFN{tag}{g}_{i}"));
+                for (t, v) in [("SpellIconOffsetX", off), ("SpellIconOffsetY", off), ("SpellIconSizeX", icon), ("SpellIconSizeY", icon)] {
+                    x.set(&it, t, v);
+                }
+            }
+            // the name starts past the gem
+            let lab = format!("CSPW_Spell_{i}_Label");
+            if names && x.has(&lab) {
+                x.set_loc(&lab, g + 4, 0);
+                x.set_size(&lab, PLAQUE.0 - g - 10, PLAQUE.1);
+            }
+        }
+        x.set("CSPW_SpellGemLayout", "Spacing", SPACE);
+        x.set("CSPW_SpellGemLayout", "SecondarySpacing", SPACE);
+        x.set("CastSpellWnd", "MenuName", &menu);
+        x.set_size("CastSpellWnd", w, h);
+        write_slot(b, "CastSpellWnd", slot, x.t)?;
+    }
+    b.say(format!("spell bar: {menu}{}", if style.is_empty() { String::new() } else { format!(", {style} gems") }));
+    Ok(())
+}
+
+/// A gem with a name plate hanging out to its right (PLAQUE size): a dark
+/// plate in a metal rim, the gem over its left end.
+fn plaque(gem: &RgbaImage, tr: &H::Trim) -> RgbaImage {
+    let (w, h) = (PLAQUE.0 as u32, PLAQUE.1 as u32);
+    let k = 4u32;
+    let kf = k as f32;
+    let g = gem.height() as f32;
+    let (x0, y0, x1, y1) = (g * 0.6, 3.0, w as f32 - 1.0, h as f32 - 3.0);
+    let rim = H::mask_of(w * k, h * k, |c: &mut Canvas| c.rrect([x0 * kf, y0 * kf, x1 * kf, y1 * kf], 5.0 * kf, None, Some([255, 255, 255, 255]), 2.0 * kf));
+    let fill = H::mask_of(w * k, h * k, |c: &mut Canvas| c.rrect([x0 * kf, y0 * kf, x1 * kf, y1 * kf], 5.0 * kf, Some([255, 255, 255, 255]), None, 1.0));
+    let mut img = RgbaImage::new(w, h);
+    for (i, p) in img.pixels_mut().enumerate() {
+        let (px, py) = (i as u32 % w, i as u32 / w);
+        let mut a = 0.0;
+        for dy in 0..k {
+            for dx in 0..k {
+                a += fill[((py * k + dy) * w * k + px * k + dx) as usize];
+            }
+        }
+        let a = a / (k * k) as f32;
+        let shade = 1.0 - 0.35 * py as f32 / h as f32;
+        *p = image::Rgba([(26.0 * shade) as u8, (22.0 * shade) as u8, (30.0 * shade) as u8, (a * 235.0) as u8]);
+    }
+    let r = H::metal_shape(&rim, w, h, k as usize, &tr.metal);
+    crate::img::ops::over(&mut img, &r);
+    crate::img::ops::over_at(&mut img, gem, 0, (h as i64 - gem.height() as i64) / 2);
+    img
+}
+
 pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let sb = b.recipe.spell_bar.clone();
+    if sb.shape == "gems" || sb.shape == "names" {
+        let tr = trim(b);
+        let accent = parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40));
+        let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
+        return native_bar(b, &sb, &colors, &tr);
+    }
     let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
     let style = if ["jewel", "socket"].contains(&sb.gems.as_str()) { sb.gems.as_str() } else { "" };
     if shape.is_empty() && style.is_empty() {
@@ -453,6 +575,15 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     let (sw, sh) = (560u32, 300u32);
     let mut im = crate::img::ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let sb = b.recipe.spell_bar.clone();
+    if sb.shape == "gems" || sb.shape == "names" {
+        let panel = native_scene(b, &sb);
+        let (pw, ph) = panel.dimensions();
+        let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
+        let panel = if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
+        let (pw, ph) = panel.dimensions();
+        crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
+        return im;
+    }
     let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
     let style = ["jewel", "socket"].contains(&sb.gems.as_str());
     let g: i64 = if shape.is_empty() || sb.size != "small" { 40 } else { 30 };
@@ -518,4 +649,61 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     let (pw, ph) = panel.dimensions();
     crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
     im
+}
+
+/// The close-up of a Mythos-style bar: ten slots with a spell, four empty,
+/// the spellbook after them. A column of gems is shown as two halves.
+fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
+    use crate::preview::piece;
+    let names = sb.shape == "names";
+    let style = if sb.gems == "socket" { "socket" } else if sb.gems == "jewel" || names { "jewel" } else { "" };
+    let g: i64 = if names || sb.size == "small" { 30 } else { 40 };
+    let (cw, ch) = if names { PLAQUE } else { (g, g) };
+    let side = !names && sb.orientation == "horizontal";
+    // a long column is drawn as two columns side by side so it fits
+    let cols = if names { sb.columns.clamp(1, 2) as i64 } else if side { SLOTS as i64 } else { 2 };
+    let rows = (SLOTS as i64 + cols - 1) / cols;
+    let (w, h) = (cols * (cw + SPACE) + 6 + if side { BOOK.0 + 4 } else { 0 }, rows * (ch + SPACE) + 6 + if side { 0 } else { BOOK.1 + 4 });
+    let mut panel = RgbaImage::from_pixel(w as u32, h as u32, image::Rgba([30, 26, 34, 210]));
+    let tag = if names { "Plaque" } else { "Gem" };
+    let icon = if style.is_empty() { g - 4 } else { icon_for(style, g) };
+    let tints = [(150, 70, 200), (60, 120, 220), (210, 120, 50), (70, 170, 90), (200, 60, 60)];
+    for i in 0..SLOTS {
+        // the game fills rows first, except our split column (top to bottom)
+        let (c, r) = if !names && !side { (i as i64 / rows, i as i64 % rows) } else { (i as i64 % cols, i as i64 / cols) };
+        let (x, y) = (3 + c * (cw + SPACE), 3 + r * (ch + SPACE));
+        let filled = i < 10;
+        let n = if style.is_empty() {
+            if g <= 30 { if filled { "A_SpellGemBackground_small" } else { "A_SpellGemHolder_small" } } else if filled { "A_SpellGemBackground" } else { "A_SpellGemHolder" }.to_string()
+        } else if filled {
+            format!("A_EFN{tag}{g}_{i}")
+        } else {
+            format!("A_EFN{tag}Empty{g}")
+        };
+        if let Some(p) = piece(b, &n, 0) {
+            let p = if p.width() as i64 != cw || p.height() as i64 != ch { image::imageops::resize(&p, cw as u32, ch as u32, image::imageops::FilterType::Triangle) } else { p };
+            crate::img::ops::over_at(&mut panel, &p, x, y);
+        }
+        if filled {
+            let col = tints[i % tints.len()];
+            let s = icon as u32;
+            let ic = RgbaImage::from_fn(s, s, |px, py| {
+                let f = 1.15 - 0.6 * (px + py) as f32 / (2 * s) as f32;
+                image::Rgba([(col.0 as f32 * f).min(255.0) as u8, (col.1 as f32 * f).min(255.0) as u8, (col.2 as f32 * f).min(255.0) as u8, 255])
+            });
+            let off = (g - icon) / 2;
+            crate::img::ops::over_at(&mut panel, &ic, x + off, y + off);
+            if names {
+                // a stand-in for the spell's name
+                let bar = RgbaImage::from_pixel((40 + (i as u32 * 23) % 50) as u32, 4, image::Rgba([210, 200, 180, 200]));
+                crate::img::ops::over_at(&mut panel, &bar, x + g + 6, y + ch / 2 - 2);
+            }
+        }
+    }
+    if let Some(p) = piece(b, "A_BookBtnNormal", 0) {
+        let p = image::imageops::resize(&p, 20, 22, image::imageops::FilterType::Triangle);
+        let (bx, by) = if side { (w - BOOK.0 - 3, (h - 22) / 2) } else { ((w - 20) / 2, h - BOOK.1 - 2) };
+        crate::img::ops::over_at(&mut panel, &p, bx, by);
+    }
+    panel
 }
