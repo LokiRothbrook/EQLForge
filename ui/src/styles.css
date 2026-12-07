@@ -282,4 +282,6 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { max-width: 520px; width: calc(100% - 40px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
 .welcome .card + .card { margin-top: 14px; }
-.main > .welcome { max-height: 100%; overflow-y: auto; margin: 0 auto; padding: 32px 6px; box-sizing: border-box; }
+/* full-width scroller (scrollbar at the window edge), content centered */
+.main > .welcome { max-width: none; height: 100%; overflow-y: auto; margin: 0; padding: 32px 24px; box-sizing: border-box; }
+.main > .welcome > * { max-width: 680px; margin-left: auto; margin-right: auto; }
