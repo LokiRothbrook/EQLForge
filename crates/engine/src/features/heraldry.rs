@@ -29,6 +29,99 @@ pub fn trim(b: &mut Builder) -> std::sync::Arc<H::Trim> {
     t
 }
 
+const FRAME_SIDES: [&str; 12] = ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "LeftTop", "LeftBottom", "RightTop", "RightBottom", "Top", "Bottom", "Left", "Right"];
+
+/// Metal trim on every window border (the Heraldry frames): each rounded and
+/// square frame piece repainted as a shaded metal rim inside the game's own
+/// piece size, so no window changes size. Corners get a rivet.
+pub fn metal_frames(b: &mut Builder) -> Result<()> {
+    use rayon::prelude::*;
+    let tr = trim(b);
+    let mut names: Vec<String> = b
+        .anims
+        .keys()
+        .filter(|n| n.starts_with("A_RoundedFrame") || n.starts_with("A_BorderFrame"))
+        .cloned()
+        .collect();
+    names.sort();
+    struct Job {
+        name: String,
+        side: &'static str,
+        w: u32,
+        h: u32,
+        solid: Vec<bool>,
+        rivet: bool,
+    }
+    let mut jobs = vec![];
+    let mut shadows = vec![];
+    for name in &names {
+        if name.replace("WithTitle", "").contains("Title") {
+            continue;
+        }
+        // the "Trans" copies (drawn while a window is faded) get the same art
+        let core = name.replace("A_RoundedFrame", "").replace("A_BorderFrame", "").replace("WithTitle", "").replace("Tooltip", "").replace("Trans", "");
+        let Some(side) = FRAME_SIDES.iter().find(|s| **s == core).copied() else { continue };
+        let Some(fr) = b.rect(name) else { continue };
+        if fr.w == 0 || fr.h == 0 {
+            continue;
+        }
+        // the 1 px strip above a titled window: a soft shadow
+        if name.starts_with("A_RoundedFrameWithTitleTop") {
+            shadows.push((name.clone(), fr.w, fr.h));
+            continue;
+        }
+        let Some(t) = b.fs.texture(&fr.tex) else { continue };
+        let (tw, th) = t.orig.dimensions();
+        if fr.x + fr.w > tw || fr.y + fr.h > th {
+            continue;
+        }
+        // rounded window frames: the whole piece (the game draws a thin line
+        // inside it), outer corners rounded; inner square frames and tooltips
+        // keep the game's own shape
+        let full = name.starts_with("A_RoundedFrame") && !name.contains("Tooltip");
+        let thick = if side.len() > 6 { fr.w.min(fr.h) } else if side == "Top" || side == "Bottom" { fr.h } else { fr.w } as f32;
+        let solid: Vec<bool> = (0..fr.h)
+            .flat_map(|y| (0..fr.w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                if !full {
+                    return t.orig.get_pixel(fr.x + x, fr.y + y)[3] > 0;
+                }
+                if side.len() <= 6 || side.starts_with("Left") || side.starts_with("Right") {
+                    return true;
+                }
+                // distance from the window's outer corner, in the corner's own frame
+                let cx = if side.ends_with("Left") { x as f32 + 0.5 } else { fr.w as f32 - x as f32 - 0.5 };
+                let cy = if side.starts_with("Top") { y as f32 + 0.5 } else { fr.h as f32 - y as f32 - 0.5 };
+                let r = thick;
+                !(cx < r && cy < r && (r - cx).hypot(r - cy) > r)
+            })
+            .collect();
+        if !solid.iter().any(|s| *s) {
+            continue;
+        }
+        let rivet = side.len() > 6 && !side.starts_with("Left") && !side.starts_with("Right") && !name.contains("Tooltip") && fr.w.min(fr.h) >= 5;
+        jobs.push(Job { name: name.clone(), side, w: fr.w, h: fr.h, solid, rivet });
+    }
+    let imgs: Vec<(String, RgbaImage)> = jobs
+        .par_iter()
+        .map(|j| {
+            let f = |x: u32, y: u32| j.solid[(y.min(j.h - 1) * j.w + x.min(j.w - 1)) as usize];
+            (j.name.clone(), H::frame_piece(j.w, j.h, j.side, &f, j.rivet, &tr))
+        })
+        .collect();
+    let n = imgs.len();
+    b.in_part("exact", |b| {
+        for (nm, img) in &imgs {
+            b.put_anim(nm, img);
+        }
+        for (nm, w, h) in &shadows {
+            b.put_anim(nm, &RgbaImage::from_pixel(*w, *h, image::Rgba([0, 0, 0, 60])));
+        }
+    });
+    b.say(format!("metal trim: {n} frame pieces"));
+    Ok(())
+}
+
 pub fn metal_titles(b: &mut Builder) -> Result<()> {
     const T: &str = "eqlf_metal_titles.tga";
     let metal_id = match b.recipe.trim_metal() {

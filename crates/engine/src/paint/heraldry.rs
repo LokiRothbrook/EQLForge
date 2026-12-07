@@ -927,6 +927,93 @@ pub enum Frame {
     Disabled,
 }
 
+/// Distance (in 1x px) from a frame piece's outer edge. `side`: TopLeft,
+/// Top, LeftTop, Left... (the piece's place on the window).
+fn frame_depth(side: &str, xs: f32, ys: f32, w: f32, h: f32) -> f32 {
+    match side {
+        "Top" => ys,
+        "Bottom" => h - ys,
+        "TopLeft" => xs.min(ys),
+        "TopRight" => (w - xs).min(ys),
+        "BottomLeft" => xs.min(h - ys),
+        "BottomRight" => (w - xs).min(h - ys),
+        s if s.starts_with("Left") => xs,
+        _ => w - xs,
+    }
+}
+
+/// Metal trim for one window frame piece (the Heraldry rim): a rolled outer
+/// edge, a cut groove and a small inner bead, in the trim metal. `solid(x, y)`
+/// says which pixels the game's own piece covers, so the frame keeps the
+/// game's size and rounded corners; outside it a soft shadow. `rivet`: a
+/// domed rivet in a corner piece.
+pub fn frame_piece(w: u32, h: u32, side: &str, solid: &dyn Fn(u32, u32) -> bool, rivet: bool, t: &Trim) -> RgbaImage {
+    const RIM_R: [f32; 8] = [0.00, 0.10, 0.28, 0.46, 0.58, 0.70, 0.84, 1.00];
+    const RIM_H: [f32; 8] = [0.05, 0.75, 1.00, 0.80, 0.30, 0.40, 0.62, 0.12];
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let mut d = vec![0f32; bw * bh];
+    let mut mask = vec![false; bw * bh];
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for y in 0..bh {
+        for x in 0..bw {
+            let (xs, ys) = ((x as f32 + 0.5) / kf, (y as f32 + 0.5) / kf);
+            let dd = frame_depth(side, xs, ys, w as f32, h as f32);
+            let m = solid(x as u32 / k as u32, y as u32 / k as u32);
+            d[y * bw + x] = dd;
+            mask[y * bw + x] = m;
+            if m {
+                lo = lo.min(dd);
+                hi = hi.max(dd);
+            }
+        }
+    }
+    let (start, thick) = if lo <= hi { (lo.floor(), (hi.ceil() - lo.floor()).max(1.0)) } else { (0.0, w.min(h) as f32) };
+    let mut hgt = vec![0f32; bw * bh];
+    for i in 0..bw * bh {
+        let r = ((d[i] - start) / thick).clamp(0.0, 1.0);
+        hgt[i] = interp(r, &RIM_R, &RIM_H) * thick * kf * 0.55;
+    }
+    if rivet {
+        let (mut cx, mut cy) = (bw as f32 / 2.0, bh as f32 / 2.0);
+        let inset = (start + thick * 0.35) * kf;
+        if side.contains("Left") {
+            cx = inset;
+        }
+        if side.contains("Right") {
+            cx = bw as f32 - inset;
+        }
+        if side.contains("Top") {
+            cy = inset;
+        }
+        if side.contains("Bottom") {
+            cy = bh as f32 - inset;
+        }
+        let rad = thick * kf * 0.42;
+        for y in 0..bh {
+            for x in 0..bw {
+                let rr = ((x as f32 - cx).hypot(y as f32 - cy)) / rad;
+                hgt[y * bw + x] += (1.0 - rr * rr).max(0.0).sqrt() * thick * kf * 0.5;
+            }
+        }
+    }
+    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
+    let shadow = 110.0;
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for i in 0..bw * bh {
+        if mask[i] {
+            let c = metal_rgb(diff[i], spec[i], &t.metal);
+            out[i] = [c[0], c[1], c[2], 255.0];
+        } else if d[i] < start {
+            // soft shadow outside the rim so windows sit off the world
+            let a = shadow * ((d[i] + 0.5 / kf) / start.max(0.5)).powf(1.5);
+            out[i] = [0.0, 0.0, 0.0, a.clamp(0.0, shadow)];
+        }
+    }
+    down(&out, bw, bh, k)
+}
+
 /// A round socket for a hotbutton: a domed metal ring around a dark recessed
 /// well (the icon sits in the well, `icon` px across). Corners are see-through.
 pub fn round_socket(w: u32, h: u32, state: Frame, icon: u32, t: &Trim) -> RgbaImage {

@@ -639,8 +639,10 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["stock", "Game's own", "The game's thin dark borders."],
               ["line", "Simple line border", "A clean border in your color around every window."],
               ["neon", "Neon glow", "Rounded borders with a soft outer glow and accent corners."],
+              ["metal", "Metal trim", "A slim shaded metal rim with rolled edges and small corner rivets, in your trim metal. Windows keep their size."],
             ]} />
-            {L.frames !== "stock" && (
+            {L.frames === "metal" && <MetalPicker {...p} />}
+            {L.frames !== "stock" && L.frames !== "metal" && (
               <div className="card">
                 {L.frames === "neon" && <Check label="Slow pulse on window borders" checked={r.frames.pulse} onChange={(v) => set({ frames: { ...r.frames, pulse: v } })} />}
                 <div className="row" style={{ marginTop: 6 }}>

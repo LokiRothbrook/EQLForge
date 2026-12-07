@@ -89,6 +89,9 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Painting inner frames", neon_base::inner_frames));
             s.push(step("Rounded borders with glow", neon_extras::rounded_frames));
         }
+        "metal" => {
+            s.push(step("Metal trim borders", heraldry::metal_frames));
+        }
         "line" => {
             s.push(step("Painting borders", neon_base::frame_line));
             s.push(step("Painting inner frames", neon_base::inner_frames));
