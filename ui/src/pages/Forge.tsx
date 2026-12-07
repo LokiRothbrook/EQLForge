@@ -1457,6 +1457,7 @@ function PlayerSection(p: Props) {
     slotAlign: r.playerWindow.slotAlign ?? "left",
     // older recipes picked a thickness: anything above 3 px is the large border now
     targetBuffSize: r.playerWindow.targetBuffSize ?? 0,
+    playerBuffSize: r.playerWindow.playerBuffSize ?? 0,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
@@ -1524,6 +1525,12 @@ function PlayerSection(p: Props) {
             {radios(pw.buffs, BUFF_OPTS, (v) => setPw({ buffs: v }), (v) => buffAllowed(pw.statsPanel, v))}
             {!buffAllowed(pw.statsPanel, "bottom") && <p className="hint">A large panel below takes the bottom, so buffs go on top or off.</p>}
             {!buffAllowed(pw.statsPanel, "top") && <p className="hint">A large panel above takes the top, so buffs go on the bottom or off.</p>}
+            {pw.buffs !== "off" && (
+              <>
+                <span className="lbl2">Buff icon size</span>
+                {radios(String(pw.playerBuffSize), BUFF_SIZE_OPTS, (v) => setPw({ playerBuffSize: parseInt(v) }))}
+              </>
+            )}
             {pw.statsPanel !== "none" && (
               <Check label="Item slots in the panel" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
             )}

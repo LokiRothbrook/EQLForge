@@ -525,6 +525,8 @@ pub struct PlayerWindow {
     pub target_con_border: bool,
     /// Target buff icon size in px; 0 = the game's (23). The buff area grows to fit.
     pub target_buff_size: u32,
+    /// Player window buff icon size in px; 0 = the game's (23).
+    pub player_buff_size: u32,
     /// Con border like the game's "Large Target Con Indicator" layouts (3 px) instead of the
     /// regular 1 px line.
     pub large_con_border: bool,
@@ -624,6 +626,7 @@ impl Default for PlayerWindow {
             target_buffs: "top".into(),
             target_con_border: true,
             target_buff_size: 0,
+            player_buff_size: 0,
             large_con_border: false,
             large_attack_border: false,
             con_border_size: 3,

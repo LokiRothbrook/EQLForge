@@ -80,7 +80,7 @@ Every inventory bag in one window, color-coded so you always know which bag an i
 - A stats panel on your player window (small on either side, or large above or below) with the stats you pick, including **unspent AA points**.
 - **Item slots on your player window:** primary, secondary and range by default, or any worn slot or bag slot you choose. Pick their size and line them up left, centered or right.
 - **Auto attack and con borders:** a red border around your bars flashes while auto attack is on, and the target window's border shows the target's con color. Each comes in a regular or large size, like the game's own layouts, and you choose how fast the attack border flashes.
-- **Bigger target buffs:** large or extra large buff icons on the target window, so your DoTs and debuffs are easy to spot.
+- **Bigger buff icons:** large or extra large buff icons on your player window and the target window, so your DoTs and debuffs are easy to spot.
 - Buffs on top, on the bottom or off, % next to your health, mana and endurance, a wider pet window with HP numbers.
 
 ![Player window options](docs/screenshots/forge-player.png)

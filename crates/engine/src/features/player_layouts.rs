@@ -293,7 +293,7 @@ fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64) -> (String, String) 
 }
 
 /// Build one player window layout from the stock one with the same buffs.
-fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: &Slots, large: bool) -> Vec<u8> {
+fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: &Slots, large: bool, buff_size: u32) -> Vec<u8> {
     let mut x = XFile::new("EQUI_PlayerWindow.xml", base.to_vec());
     let nl = x.nl;
     let top = "PlayerWindow";
@@ -385,6 +385,7 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
         x.set(top, tag, v);
     }
     attack_border(&mut x, top, large);
+    bigger_buffs(&mut x, top, "PW_BuffWindow", "PW_Player_Buff_Template", buff_size as i64);
     x.t
 }
 
@@ -480,16 +481,16 @@ const STOCK_BUFF: i64 = 23;
 /// Most rows a bigger-icon buff area gets.
 const MAX_BUFF_ROWS: i64 = 5;
 
-/// Bigger target buff icons: the icon template grows to `s` px and the buff area gets enough
-/// rows to show about as many buffs as the game's does, growing the window on the buffs' side.
-fn target_buffs(x: &mut XFile, top: &str, s: i64) {
-    let area = "Target_BuffWindow";
-    if s <= STOCK_BUFF || !x.has(area) || !x.has("Target_Buff_Template") {
+/// Bigger buff icons in the `area` box of a player or target window: the icon `template` grows
+/// to `s` px and the box gets enough rows to show about as many buffs as the game's does,
+/// growing the window on the buffs' side.
+fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
+    if s <= STOCK_BUFF || !x.has(area) || !x.has(template) {
         return;
     }
-    x.set_size("Target_Buff_Template", s, s);
-    x.set_field("Target_Buff_Template", "DecalSize/CX", s - 2);
-    x.set_field("Target_Buff_Template", "DecalSize/CY", s - 2);
+    x.set_size(template, s, s);
+    x.set_field(template, "DecalSize/CX", s - 2);
+    x.set_field(template, "DecalSize/CY", s - 2);
     let (tt, bt) = (flag(x, area, "TopAnchorToTop"), flag(x, area, "BottomAnchorToTop"));
     let (to, bo) = (int(x, area, "TopAnchorOffset", 0), int(x, area, "BottomAnchorOffset", 0));
     if tt != bt {
@@ -606,7 +607,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
                 "off" => &stock[5 + large],
                 _ => &stock[3 + large],
             };
-            let text = player_layout(base, d, &rows, &slots, pw.large_attack_border);
+            let text = player_layout(base, d, &rows, &slots, pw.large_attack_border, pw.player_buff_size);
             write_slot(b, "PlayerWindow", i, text)?;
         }
         b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), label(&vs[0]), rows.len()));
@@ -642,7 +643,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             if border {
                 con_border(&mut x, "TargetWindow", large);
             }
-            target_buffs(&mut x, "TargetWindow", pw.target_buff_size as i64);
+            bigger_buffs(&mut x, "TargetWindow", "Target_BuffWindow", "Target_Buff_Template", pw.target_buff_size as i64);
             x.t
         };
         let border_name = |border: bool| match (border, large) {
@@ -679,6 +680,9 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
         if pw.target_con_border { ", con border" } else { "" },
         if pw.target_buff_size > STOCK_BUFF as u32 { format!(", {} px buff icons", pw.target_buff_size) } else { String::new() }
     ));
+    if pw.player_buff_size > STOCK_BUFF as u32 {
+        b.say(format!("player window: {} px buff icons", pw.player_buff_size));
+    }
     Ok(())
 }
 
