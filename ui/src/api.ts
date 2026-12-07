@@ -22,7 +22,7 @@ export interface Cursors { set: string; weapon?: string; fill: string | null; bo
 export interface TargetRing { style: string }
 export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; conBorderSize?: number; attackBorderSize?: number; attackFlashMs?: number }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackFlashMs?: number }
 export interface Spellbook { style: string; sigil: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }

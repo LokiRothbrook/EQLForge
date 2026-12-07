@@ -1424,6 +1424,8 @@ const PANEL_OPTS: [string, string, string][] = [
   ["none", "No stats panel", "Just the bars"],
 ];
 const BUFF_OPTS: [string, string][] = [["top", "On top"], ["bottom", "On the bottom"], ["off", "Off"]];
+/** Like the game's own layouts and their "Large ... Indicator" versions. */
+const BORDER_OPTS: [string, string][] = [["regular", "Regular"], ["large", "Large"]];
 
 /** Buff placements that work with a stats panel: below needs them on top, above needs them below. */
 function buffAllowed(panel: string, buffs: string) {
@@ -1443,8 +1445,9 @@ function PlayerSection(p: Props) {
     slots: r.playerWindow.slots ?? [13, 14, 11],
     slotSize: r.playerWindow.slotSize ?? 28,
     slotAlign: r.playerWindow.slotAlign ?? "left",
-    conBorderSize: Math.min(r.playerWindow.conBorderSize ?? 3, 8),
-    attackBorderSize: Math.min(r.playerWindow.attackBorderSize ?? 3, 8),
+    // older recipes picked a thickness: anything above 3 px is the large border now
+    largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
+    largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
   };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
@@ -1484,11 +1487,8 @@ function PlayerSection(p: Props) {
         {pw.statsLayout && (
           <>
             <p className="hint">While auto attack is on, the border around the health, mana and endurance bars flashes red.</p>
-            <div className="row" style={{ marginTop: 6 }}>
-              <span className="lbl2">Attack border</span>
-              <input type="range" min={1} max={8} step={1} value={pw.attackBorderSize} onChange={(e) => setPw({ attackBorderSize: parseInt(e.target.value) })} />
-              <span className="small muted">{pw.attackBorderSize} px</span>
-            </div>
+            <span className="lbl2">Attack border</span>
+            {radios(pw.largeAttackBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeAttackBorder: v === "large" }))}
             <div className="row" style={{ marginTop: 6 }}>
               <span className="lbl2">Flash speed</span>
               {/* the slider runs slow to fast; the recipe keeps the time for one flash */}
@@ -1569,11 +1569,10 @@ function PlayerSection(p: Props) {
             {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
             <Check label="Border in the target's con color" checked={pw.targetConBorder} onChange={(v) => setPw({ targetConBorder: v })} />
             {pw.targetConBorder && (
-              <div className="row" style={{ marginTop: 6 }}>
+              <>
                 <span className="lbl2">Border size</span>
-                <input type="range" min={1} max={8} step={1} value={pw.conBorderSize} onChange={(e) => setPw({ conBorderSize: parseInt(e.target.value) })} />
-                <span className="small muted">{pw.conBorderSize} px</span>
-              </div>
+                {radios(pw.largeConBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeConBorder: v === "large" }))}
+              </>
             )}
             <p className="hint">The edge around the target's health bar turns the con color of whatever you target (green, blue, white, yellow, red...).</p>
           </div>

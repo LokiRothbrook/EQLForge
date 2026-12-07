@@ -501,9 +501,15 @@ pub struct PlayerWindow {
     pub target_buffs: String,
     /// Target window border in the target's con color.
     pub target_con_border: bool,
-    /// Thickness of the con border, 1..16 px.
+    /// Con border like the game's "Large Target Con Indicator" layouts (3 px) instead of the
+    /// regular 1 px line.
+    pub large_con_border: bool,
+    /// Auto-attack border like the game's "Large Attack Indicator" layouts.
+    pub large_attack_border: bool,
+    /// Old recipes picked a thickness in px; anything above 3 now means large.
+    #[serde(skip_serializing)]
     pub con_border_size: u32,
-    /// Thickness of the flashing auto-attack border, 1..16 px.
+    #[serde(skip_serializing)]
     pub attack_border_size: u32,
     /// One on + off flash of the auto-attack border, 300..2000 ms.
     pub attack_flash_ms: u32,
@@ -593,6 +599,8 @@ impl Default for PlayerWindow {
             buffs: "top".into(),
             target_buffs: "top".into(),
             target_con_border: true,
+            large_con_border: false,
+            large_attack_border: false,
             con_border_size: 3,
             attack_border_size: 3,
             attack_flash_ms: 750,

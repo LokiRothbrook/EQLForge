@@ -293,7 +293,7 @@ fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64) -> (String, String) 
 }
 
 /// Build one player window layout from the stock one with the same buffs.
-fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: &Slots, attack_t: i64) -> Vec<u8> {
+fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: &Slots, large: bool) -> Vec<u8> {
     let mut x = XFile::new("EQUI_PlayerWindow.xml", base.to_vec());
     let nl = x.nl;
     let top = "PlayerWindow";
@@ -384,49 +384,22 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     for (tag, v) in [("MinHSize", minh), ("MaxHSize", maxh), ("MinVSize", minv), ("MaxVSize", maxv)] {
         x.set(top, tag, v);
     }
-    inset_for_border(&mut x, top, sub, &["EF_PWStats"], attack_t);
-    attack_border(&mut x, top, attack_t);
+    attack_border(&mut x, top, large);
     x.t
-}
-
-/// Borders up to this thick fit the stock spacing; thicker ones get room of their own.
-const ROOMY_BORDER: i64 = 3;
-
-/// A border band thicker than ROOMY_BORDER would cover the bars and labels, so everything inside
-/// the `sub` box (plus `extra` items laid over it) moves inward by the difference, and the window
-/// grows by the same on every side. The box itself stretches with the window, so the bars keep
-/// their size and the band sits in the new margin.
-fn inset_for_border(x: &mut XFile, top: &str, sub: &str, extra: &[&str], t: i64) {
-    let e = t - ROOMY_BORDER;
-    if e <= 0 || !x.has(sub) {
-        return;
-    }
-    let mut items = pieces(x, sub);
-    items.extend(extra.iter().filter(|i| x.has(i)).map(|i| i.to_string()));
-    for k in &items {
-        for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
-            grow(x, k, side, e);
-        }
-    }
-    let (w, h) = size(x, top);
-    x.set_size(top, w + 2 * e, h + 2 * e);
-    for tag in ["MinHSize", "MaxHSize", "MinVSize", "MaxVSize"] {
-        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
-            x.set(top, tag, v + 2 * e);
-        }
-    }
 }
 
 /// The flashing auto-attack band (see `own_layouts`).
 pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
 
-/// Thickest auto attack / con border the player can pick, in px. In game the bands stopped
-/// getting thicker past about 8 px (bigger images didn't help) while the room made for them kept
-/// growing, which left an empty margin inside the window; older recipes above this are capped.
-pub const MAX_BORDER: u32 = 8;
+/// The border bands copy the game's own target and player windows: its regular layouts draw a
+/// 1 px line 2 px inside the bars box, its "Large" ones (a box moved in by 2 px, in a window 4 px
+/// bigger) a 3 px band along the box edge. Returns (inset from the box edge, thickness).
+fn band(large: bool) -> (i64, i64) {
+    if large { (0, 3) } else { (2, 1) }
+}
 
-/// Size of the border images' frames: as big as the thickest band.
-const EDGE_PX: u32 = MAX_BORDER;
+/// Size of the border images' frames (the game stretches them to the band).
+const EDGE_PX: u32 = 8;
 
 /// How long the auto-attack band keeps flashing after auto attack turns on, in ms.
 const FLASH_FOR_MS: u32 = 120_000;
@@ -457,23 +430,27 @@ fn attack_frames(flash_ms: u32) -> Vec<(String, u32, u32, u32, u32, u32)> {
 /// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on. They become
 /// a flashing band along the edge of the bars box (not the buffs), drawn over everything else, so the
 /// window's border seems to flash.
-fn attack_border(x: &mut XFile, top: &str, t: i64) {
-    edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", ATTACK_ANIM, t);
+fn attack_border(x: &mut XFile, top: &str, large: bool) {
+    edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", ATTACK_ANIM, large);
 }
 
-/// Four `prefix{Top,Bottom,Left,Right}` bands, `t` px thick, along the edge of the `sub` box
+/// Four `prefix{Top,Bottom,Left,Right}` bands (see `band`) along the inside of the `sub` box
 /// (the bars box, so the buffs stay outside), in `top`'s coordinates.
-fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: &str, t: i64) {
+fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: &str, large: bool) {
+    let (inset, t) = band(large);
     let (tt, to, bt, bo, ll, lo, rl, ro) = if x.has(sub) {
         let (ll, rl) = (flag(x, sub, "LeftAnchorToLeft"), flag(x, sub, "RightAnchorToLeft"));
         let (lo, ro) = (int(x, sub, "LeftAnchorOffset", 0), int(x, sub, "RightAnchorOffset", 0));
-        // stock boxes hang 1px past the window edge: keep the band inside
-        let lo = if ll { lo.max(0) } else { lo };
-        let ro = if rl { ro } else { ro.max(0) };
         (flag(x, sub, "TopAnchorToTop"), int(x, sub, "TopAnchorOffset", 0), flag(x, sub, "BottomAnchorToTop"), int(x, sub, "BottomAnchorOffset", 0), ll, lo, rl, ro)
     } else {
         (true, 0, false, 0, true, 0, false, 0)
     };
+    // move each edge `inset` px into the box
+    let inward_by = |start_side: bool, o: i64, d: i64| if start_side { o + d } else { o - d };
+    let (to, bo, lo, ro) = (inward_by(tt, to, inset), inward_by(!bt, bo, inset), inward_by(ll, lo, inset), inward_by(!rl, ro, inset));
+    // stock boxes hang 1px past the window edge: keep the band inside
+    let lo = if ll { lo.max(0) } else { lo };
+    let ro = if rl { ro } else { ro.max(0) };
     // the far side of a band `t` in from an edge at offset `o` (tied to the start side or not)
     let inward = |start_side: bool, o: i64| if start_side { o + t } else { o - t };
     let outward = |start_side: bool, o: i64| if start_side { o - t } else { o + t };
@@ -493,9 +470,8 @@ pub const CON_ANIM: &str = "A_EFConEdge";
 
 /// The game tints the four A_TargetBoxStaticAnim edges to the target's con color. They become a
 /// band along the edge of the bars box (not the buffs), drawn on top; the con square's fill is dropped.
-fn con_border(x: &mut XFile, top: &str, t: i64) {
-    inset_for_border(x, top, "TargetSubWindow", &[], t);
-    edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", CON_ANIM, t);
+fn con_border(x: &mut XFile, top: &str, large: bool) {
+    edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", CON_ANIM, large);
     drop_piece(x, top, "A_TargetBoxStaticAnimFill");
 }
 
@@ -561,22 +537,27 @@ fn write_slot(b: &mut Builder, base: &str, i: usize, text: Vec<u8>) -> Result<()
 }
 
 pub fn own_layouts(b: &mut Builder) -> Result<()> {
-    let pw = b.recipe.player_window.clone();
+    let mut pw = b.recipe.player_window.clone();
+    // older recipes picked a thickness instead
+    pw.large_attack_border |= pw.attack_border_size > 3;
+    pw.large_con_border |= pw.con_border_size > 3;
     let (panel, buffs) = pw.design();
     let rows: Vec<(&str, &str, &[u32])> = pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect();
-    // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none)
+    // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none; the
+    // "Large Attack Indicator" ones are 2, 4 and 6)
     if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
         attack_flash(b)?;
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
         let slots = Slots::from(&pw);
         let vs = variations(design);
         for (i, d) in vs.iter().enumerate() {
+            let large = pw.large_attack_border as usize;
             let base = match d.buffs {
-                "bottom" => &stock[1],
-                "off" => &stock[5],
-                _ => &stock[3],
+                "bottom" => &stock[1 + large],
+                "off" => &stock[5 + large],
+                _ => &stock[3 + large],
             };
-            let text = player_layout(base, d, &rows, &slots, pw.attack_border_size.clamp(1, MAX_BORDER) as i64);
+            let text = player_layout(base, d, &rows, &slots, pw.large_attack_border);
             write_slot(b, "PlayerWindow", i, text)?;
         }
         b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), label(&vs[0]), rows.len()));
@@ -588,10 +569,15 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     let tb = st(&pw.target_buffs, &BUFFS);
     if let Some(stock) = read_slots(b, "TargetWindow", 7) {
         con_edge(b)?;
-        let idx = |b: &str| match b {
-            "bottom" => 1,
-            "top" => 3,
-            _ => 5,
+        // the "Large Target Con Indicator" layouts follow each regular one
+        let large = pw.target_con_border && pw.large_con_border;
+        let idx = |b: &str, border: bool| {
+            let i = match b {
+                "bottom" => 1,
+                "top" => 3,
+                _ => 5,
+            };
+            i + (border && large) as usize
         };
         let mut order: Vec<(&str, bool)> = vec![(tb, pw.target_con_border)];
         for border in [pw.target_con_border, !pw.target_con_border] {
@@ -605,13 +591,18 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let mut x = XFile::new("t", text.to_vec());
             x.set_field("TargetWindow", "MenuName", name);
             if border {
-                con_border(&mut x, "TargetWindow", pw.con_border_size.clamp(1, MAX_BORDER) as i64);
+                con_border(&mut x, "TargetWindow", large);
             }
             x.t
         };
+        let border_name = |border: bool| match (border, large) {
+            (false, _) => "",
+            (true, false) => ", con border",
+            (true, true) => ", large con border",
+        };
         for (i, (b_, border)) in order.iter().enumerate() {
-            let name = format!("EQL Forge - {}{}", cap_first(buffs_text(b_)), if *border { ", con border" } else { "" });
-            write_slot(b, "TargetWindow", i, with(&stock[idx(b_)], *border, name))?;
+            let name = format!("EQL Forge - {}{}", cap_first(buffs_text(b_)), border_name(*border));
+            write_slot(b, "TargetWindow", i, with(&stock[idx(b_, *border)], *border, name))?;
         }
         let name = format!("EQL Forge - Buffs on top (fixed size){}", if pw.target_con_border { ", con border" } else { "" });
         write_slot(b, "TargetWindow", 6, with(&stock[0], pw.target_con_border, name))?;
