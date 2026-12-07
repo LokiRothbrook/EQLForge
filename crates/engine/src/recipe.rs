@@ -30,6 +30,7 @@ pub struct Recipe {
     pub palette: Palette,
     pub background: Background,
     pub frames: Frames,
+    pub title_bars: TitleBars,
     pub gauges: Gauges,
     pub cursors: Cursors,
     pub target_ring: TargetRing,
@@ -54,6 +55,7 @@ impl Default for Recipe {
             palette: Palette::default(),
             background: Background { material: "stock".into(), ..Background::default() },
             frames: Frames::default(),
+            title_bars: TitleBars::default(),
             gauges: Gauges { liquid: false, ..Gauges::default() },
             cursors: Cursors { set: "stock".into(), ..Cursors::default() },
             target_ring: TargetRing { style: "stock".into() },
@@ -74,7 +76,7 @@ impl Default for Recipe {
 pub struct Look {
     /// Window borders (frames): stock | line (clean border in your color) | neon (glow)
     pub frames: String,
-    /// Title bars: stock | tinted (the game's own, in your accent color) |
+    /// Title bars: stock | tinted (the game's own, in your title color) |
     /// metal (Heraldry metal rims, scrollwork and a gem) | neon
     pub titles: String,
     /// Buttons, close/minimize, checkboxes, page arrows: stock | neon
@@ -273,6 +275,22 @@ pub struct Frames {
 impl Default for Frames {
     fn default() -> Self {
         Frames { border_color: None, pulse: true, metal: String::new() }
+    }
+}
+
+/// "Game's own, custom color" title bars.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TitleBars {
+    /// The bar color (hex); None = your accent color.
+    pub color: Option<String>,
+    /// How bright the bar is, 0.1..1 (1 = exactly the picked color).
+    pub brightness: f32,
+}
+
+impl Default for TitleBars {
+    fn default() -> Self {
+        TitleBars { color: None, brightness: 0.4 }
     }
 }
 
@@ -572,6 +590,7 @@ impl Recipe {
             "classic" => {
                 self.look = Look::neon();
                 self.look.titles = "tinted".into();
+                self.title_bars.color = None;
                 self.background.material = "plain".into();
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();

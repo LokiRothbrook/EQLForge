@@ -616,11 +616,27 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           <>
             <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
               ["stock", "Game's own", "The game's plain dark title bars."],
-              ["tinted", "Game's own, in your accent", "The game's flat title bars in a deep shade of your accent color (the second color in Colors)."],
+              ["tinted", "Game's own, custom color", "The game's flat title bars in a color you pick. Starts as your accent color (the second color in Colors)."],
               ["metal", "Fantasy metal", "Shaded metal rims, a scrollwork panel and a slowly glowing gem in your accent color, from the Heraldry themes."],
               ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
             ]} />
-            {L.titles === "tinted" && <TintStrength {...{ L, setLook }} note={L.chrome === "tinted" ? "Shared with the tinted window art." : undefined} />}
+            {L.titles === "tinted" && (
+              <div className="card">
+                <h3>Title bar color</h3>
+                <div className="row" style={{ marginTop: 6 }}>
+                  <ColorInput label={r.titleBars.color ? "Your color" : "Your accent color"} value={r.titleBars.color ?? r.palette.accent}
+                    onChange={(v) => set({ titleBars: { ...r.titleBars, color: v } })} />
+                  {r.titleBars.color && <button className="btn small" onClick={() => set({ titleBars: { ...r.titleBars, color: null } })}>Use my accent color</button>}
+                </div>
+                <div className="row" style={{ marginTop: 10 }}>
+                  <span className="lbl2">Brightness</span>
+                  <input type="range" min={0.1} max={1} step={0.05} value={r.titleBars.brightness} onChange={(e) => set({ titleBars: { ...r.titleBars, brightness: parseFloat(e.target.value) } })} />
+                  <span className="small muted">{Math.round(r.titleBars.brightness * 100)}%</span>
+                  {r.titleBars.brightness !== 0.4 && <button className="btn small" onClick={() => set({ titleBars: { ...r.titleBars, brightness: 0.4 } })}>Reset</button>}
+                </div>
+                <p className="hint" style={{ marginTop: 6 }}>Window names are white, so darker bars read best. 100% is exactly the color you picked.</p>
+              </div>
+            )}
             {L.titles === "metal" && <MetalPicker {...p} />}
           </>
         );
@@ -656,7 +672,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["tinted", "Tinted", "The game's own art, gently shifted toward your colors."],
               ["neon", "Recolored", "Dark and deep in your colors, like NeonNorrath."],
             ]} />
-            {L.chrome === "tinted" && <TintStrength {...{ L, setLook }} note={L.titles === "tinted" ? "Shared with the tinted title bars." : undefined} />}
+            {L.chrome === "tinted" && <TintStrength {...{ L, setLook }} />}
             <PartChoice title="Text colors" value={L.text} onChange={(v) => setLook({ text: v })} options={[
               ["stock", "Game's own", "Yellow selected tabs and hover text."],
               ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],

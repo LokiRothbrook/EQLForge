@@ -67,6 +67,15 @@ impl Builder {
                 e.main = Some(bc);
             }
         }
+        // "Game's own, custom color" title bars = the titles part's accent
+        if self.recipe.look.titles == "tinted" {
+            if let Some(tc) = self.recipe.title_bars.color.clone() {
+                let e = parts.entry("titles".into()).or_default();
+                if e.accent.is_none() {
+                    e.accent = Some(tc);
+                }
+            }
+        }
         for (id, ov) in parts {
             if ov.main.is_none() && ov.accent.is_none() {
                 continue;

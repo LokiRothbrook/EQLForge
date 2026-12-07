@@ -15,6 +15,7 @@ export interface Look {
 export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
 export interface TextureColors { base: string; dark: string; detail: string; detail2: string }
 export interface Background { material: string; preset: string; texture: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
+export interface TitleBars { color: string | null; brightness: number }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
 export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null }
@@ -33,6 +34,7 @@ export interface Recipe {
   palette: Palette;
   background: Background;
   frames: Frames;
+  titleBars: TitleBars;
   gauges: Gauges;
   cursors: Cursors;
   targetRing: TargetRing;

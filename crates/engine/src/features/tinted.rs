@@ -4,7 +4,7 @@
 //! Colored details (gold trim, icons) are left alone.
 
 use crate::build::Builder;
-use crate::color::{hsv, rgb_from_hsv, smooth, MAGENTA, VIOLET};
+use crate::color::{hsv, rgb_from_hsv, smooth, VIOLET};
 use anyhow::Result;
 use image::RgbaImage;
 
@@ -91,13 +91,13 @@ pub fn tint_frames(b: &mut Builder) -> Result<()> {
     Ok(())
 }
 
-/// Like `tint_rect_hue`, but black and dark gray pixels are lifted to a deep
-/// shade of the hue first (the game's title bars are pure black, so a plain
-/// tint would not show). Lighter pixels keep their brightness order.
-pub fn fill_rect_hue(img: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, strength: f32, hue: f32) {
+/// Lift black and gray pixels to `color` at `brightness` (lighter pixels
+/// keep their order above it). Pass a design color and the palette pass
+/// turns it into the matching picked color at the same brightness.
+pub fn fill_rect_color(img: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, color: crate::img::ops::Rgb, brightness: f32) {
     let (tw, th) = img.dimensions();
-    let floor = 0.14 + 0.36 * strength.clamp(0.0, 1.0);
-    let sat = 0.55 + 0.35 * strength.clamp(0.0, 1.0);
+    let (hue, sat, val) = hsv(color.0 as f32 / 255.0, color.1 as f32 / 255.0, color.2 as f32 / 255.0);
+    let floor = (val * brightness).clamp(0.0, 1.0);
     for yy in y..(y + h).min(th) {
         for xx in x..(x + w).min(tw) {
             let p = img.get_pixel_mut(xx, yy);
@@ -120,11 +120,11 @@ pub fn fill_rect_hue(img: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, streng
     }
 }
 
-/// The game's own title bars, tinted toward your accent color. Each piece
+/// The game's own title bars in your title color (or your accent). Each piece
 /// starts again from the game's art, so this works whatever the window art
 /// around it is set to.
 pub fn tint_titles(b: &mut Builder) -> Result<()> {
-    let strength = b.recipe.look.tint_strength;
+    let brightness = b.recipe.title_bars.brightness.clamp(0.1, 1.0);
     const KINDS: [&str; 5] = ["A_WindowTitle", "A_RoundedFrameTitle", "A_ChatWindowTitle", "A_ResizeTitle", "A_FiligreeFrameTitle"];
     let mut names: Vec<String> = b
         .anims
@@ -147,7 +147,9 @@ pub fn tint_titles(b: &mut Builder) -> Result<()> {
             let ph = fr.h.min(t.orig.height().saturating_sub(fr.y));
             let piece = crate::img::ops::crop(&t.orig, fr.x, fr.y, pw, ph);
             crate::img::ops::blit(&mut t.img, &piece, fr.x as i64, fr.y as i64);
-            fill_rect_hue(&mut t.img, fr.x, fr.y, pw, ph, strength, MAGENTA);
+            // the design accent: the palette pass (with the title color as
+            // this part's accent) turns it into your color
+            fill_rect_color(&mut t.img, fr.x, fr.y, pw, ph, crate::color::DESIGN_ACCENT, brightness);
             t.dirty = true;
             n += 1;
         }
