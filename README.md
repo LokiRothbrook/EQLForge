@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/LokiRothbrook/EQLForge/releases/latest"><b>Download</b></a> ·
-  <a href="https://lokirothbrook.github.io/eqlforgewebsite/">Website</a> ·
+  <a href="https://eqlforge.lokisoft.xyz/">Website</a> ·
   <a href="#features">Features</a> ·
   <a href="#using-your-ui-in-game">Using it in game</a> ·
   <a href="#building-from-source">Build from source</a>
@@ -114,7 +114,7 @@ Back up and restore your game's settings files (`eqclient.ini`, your character's
 
 ## Download and install
 
-Get the newest version from the [EQL Forge website](https://lokirothbrook.github.io/eqlforgewebsite/#download) or the [Releases page](https://github.com/LokiRothbrook/EQLForge/releases/latest):
+Get the newest version from the [EQL Forge website](https://eqlforge.lokisoft.xyz/#download) or the [Releases page](https://github.com/LokiRothbrook/EQLForge/releases/latest):
 
 | System | File |
 |---|---|
