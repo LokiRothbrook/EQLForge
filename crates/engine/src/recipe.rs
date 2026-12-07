@@ -339,11 +339,15 @@ pub struct Frames {
     pub pulse: bool,
     /// Trim metal for metal title bars ("" = match the Fantasy class, else gold).
     pub metal: String,
+    /// Ornate borders: the decoration in the channel ("" = the class's own).
+    pub ornate_deco: String,
+    /// Ornate borders: the corner ornament ("" = the class's own).
+    pub ornate_corner: String,
 }
 
 impl Default for Frames {
     fn default() -> Self {
-        Frames { border_color: None, pulse: true, metal: String::new() }
+        Frames { border_color: None, pulse: true, metal: String::new(), ornate_deco: String::new(), ornate_corner: String::new() }
     }
 }
 

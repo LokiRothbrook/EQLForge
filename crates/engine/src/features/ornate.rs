@@ -1,0 +1,412 @@
+//! Ornate window borders (the Mythos frames): thick (22 px) on normal
+//! windows, medium (13 px) on group / extended target windows and windows a
+//! bit small for the thick one, slim (7 px) on small windows (hotbars, the
+//! spell bar, compass...).
+//!
+//! The game STRETCHES the middle piece of each side to fit the window, which
+//! would smear the decoration. So every window gets its own copy of its draw
+//! template whose middle pieces are cut to its exact length from whole tiles,
+//! and every window grows by exactly the extra frame thickness so its
+//! contents keep their room. Fixed-size windows get a jeweled crest in the
+//! middle of each long side.
+
+use crate::build::Builder;
+use crate::features::heraldry::trim;
+use crate::paint::ornate::{self as O, Size, Style};
+use crate::xml::{cap, rx};
+use anyhow::Result;
+use image::RgbaImage;
+use std::collections::HashMap;
+
+const PAGE: u32 = 1024;
+const SLIM_MAX: i64 = 110;
+const SLIM_WINDOWS: [&str; 4] = ["CompassWindow", "ActionsWindow", "CastingWindow", "TargetOfTargetWindow"];
+const MEDIUM_WINDOWS: [&str; 2] = ["GroupWindow", "ExtendedTargetWnd"];
+const BORDER_TAGS: [&str; 12] = ["TopLeft", "Top", "TopRight", "RightTop", "Right", "RightBottom", "BottomRight", "Bottom", "BottomLeft", "LeftTop", "Left", "LeftBottom"];
+
+/// A draw template's frame: left, right, top, bottom widths and title height.
+#[derive(Clone, Copy, Debug)]
+struct Metrics {
+    l: i64,
+    r: i64,
+    t: i64,
+    b: i64,
+    title: i64,
+}
+
+/// Painted pieces, packed into texture pages at the end.
+struct Bank<'a> {
+    st: &'a Style,
+    tiles: HashMap<(Size, &'static str), RgbaImage>,
+    crests: HashMap<(Size, &'static str), RgbaImage>,
+    items: Vec<(String, RgbaImage)>,
+    have: HashMap<String, ()>,
+}
+
+impl<'a> Bank<'a> {
+    fn add(&mut self, name: String, img: impl FnOnce() -> RgbaImage) -> String {
+        if !self.have.contains_key(&name) {
+            self.have.insert(name.clone(), ());
+            self.items.push((name.clone(), img()));
+        }
+        name
+    }
+
+    fn tile(&mut self, sz: Size, side: &'static str) -> RgbaImage {
+        let st = self.st;
+        self.tiles.entry((sz, side)).or_insert_with(|| O::edge_strip(sz, st, side)).clone()
+    }
+
+    /// A middle piece `len` px long: whole tiles, squeezed or stretched by
+    /// at most half a tile, with a crest in the middle when asked.
+    fn strip(&mut self, sz: Size, side: &'static str, len: i64, crest: bool) -> String {
+        let len = len.clamp(1, PAGE as i64) as u32;
+        let horiz = side == "Top" || side == "Bottom";
+        let crest = crest && sz != Size::Slim && len >= if horiz { 150 } else { 110 };
+        let name = format!("A_EFO{}{side}{len}{}", sz.tag(), if crest { "c" } else { "" });
+        if self.have.contains_key(&name) {
+            return name;
+        }
+        let tile = self.tile(sz, side);
+        let tl = if horiz { tile.width() } else { tile.height() };
+        let n = ((len as f32 / tl as f32).round() as u32).max(1);
+        let (tw, th) = tile.dimensions();
+        let mut arr = if horiz { RgbaImage::new(tw * n, th) } else { RgbaImage::new(tw, th * n) };
+        for i in 0..n {
+            let (x, y) = if horiz { (i * tw, 0) } else { (0, i * th) };
+            crate::img::ops::blit(&mut arr, &tile, x as i64, y as i64);
+        }
+        let want = if horiz { (len, th) } else { (tw, len) };
+        if arr.dimensions() != want {
+            arr = image::imageops::resize(&arr, want.0, want.1, image::imageops::FilterType::CatmullRom);
+        }
+        if crest {
+            let st = self.st;
+            let c = self.crests.entry((sz, side)).or_insert_with(|| O::crest(sz, st, side)).clone();
+            let (x, y) = if horiz { ((len as i64 - c.width() as i64) / 2, 0) } else { (0, (len as i64 - c.height() as i64) / 2) };
+            crate::img::ops::over_at(&mut arr, &c, x, y);
+        }
+        self.add(name, || arr)
+    }
+    /// The corner pieces, rails and rims of one frame size.
+    fn size_pieces(&mut self, sz: Size) {
+        let tag = sz.tag();
+        if self.have.contains_key(&format!("A_EFO{tag}Rim")) {
+            return;
+        }
+        let st = self.st;
+        let (t, tt, c) = (sz.t(), sz.tt(), sz.corner());
+        for which in ["TopLeft", "TopRight", "BottomLeft", "BottomRight"] {
+            let img = O::corner_piece(sz, st, which);
+            let left = which.ends_with("Left");
+            let top = which.starts_with("Top");
+            let horiz = crate::img::ops::crop(&img, 0, if top { 0 } else { c - t }, c, t);
+            let vert = crate::img::ops::crop(&img, if left { 0 } else { c - t }, if top { t } else { 0 }, t, c - t);
+            self.add(format!("A_EFO{tag}{which}"), || horiz);
+            let side = format!("{}{}", if left { "Left" } else { "Right" }, if top { "Top" } else { "Bottom" });
+            self.add(format!("A_EFO{tag}{side}"), || vert);
+        }
+        let m = st.metal;
+        self.add(format!("A_EFO{tag}Rim"), || O::rim_strip(16, tt, &m));
+        self.add(format!("A_EFO{tag}RimCap"), || O::rim_strip(t, tt, &m));
+    }
+
+    /// The 12 frame pieces (animation names) for a w x h window.
+    fn window_parts(&mut self, sz: Size, w: i64, h: i64, titled: bool, title_h: i64, crest: bool) -> HashMap<&'static str, String> {
+        self.size_pieces(sz);
+        let (tt, c) = (sz.tt() as i64, sz.corner() as i64);
+        let tag = sz.tag();
+        let mut parts: HashMap<&'static str, String> = HashMap::new();
+        parts.insert("Bottom", self.strip(sz, "Bottom", w - 2 * c, crest));
+        let side_len = h - if titled { tt + title_h + c } else { 2 * c };
+        parts.insert("Left", self.strip(sz, "Left", side_len, crest));
+        parts.insert("Right", self.strip(sz, "Right", side_len, crest));
+        for p in ["BottomLeft", "BottomRight", "LeftBottom", "RightBottom"] {
+            parts.insert(p, format!("A_EFO{tag}{p}"));
+        }
+        if titled {
+            parts.insert("Top", format!("A_EFO{tag}Rim"));
+            parts.insert("TopLeft", format!("A_EFO{tag}RimCap"));
+            parts.insert("TopRight", format!("A_EFO{tag}RimCap"));
+            let th = title_h.max(1) as u32;
+            let st = self.st;
+            parts.insert("LeftTop", self.add(format!("A_EFO{tag}RailL{th}"), || O::rail(sz, st, th, false)));
+            parts.insert("RightTop", self.add(format!("A_EFO{tag}RailR{th}"), || O::rail(sz, st, th, true)));
+        } else {
+            parts.insert("Top", self.strip(sz, "Top", w - 2 * c, crest));
+            for p in ["TopLeft", "TopRight", "LeftTop", "RightTop"] {
+                parts.insert(p, format!("A_EFO{tag}{p}"));
+            }
+        }
+        parts
+    }
+}
+
+
+fn spec_for(item: &str, w: i64, h: i64, titled: bool, title_h: i64) -> Size {
+    if MEDIUM_WINDOWS.contains(&item) {
+        return Size::Medium;
+    }
+    if w.min(h) <= SLIM_MAX || SLIM_WINDOWS.contains(&item) {
+        return Size::Slim;
+    }
+    // the corners need room; untitled windows get the medium frame at most
+    let sizes: &[Size] = if titled { &[Size::Thick, Size::Medium] } else { &[Size::Medium] };
+    for &sz in sizes {
+        let (t, c) = (sz.t() as i64, sz.corner() as i64);
+        let (gw, gh) = (w + 2 * (t - 5), h + 2 * (t - 5));
+        let need_h = if titled { sz.tt() as i64 + title_h + c + 12 } else { 2 * c + 12 };
+        if gw >= 2 * c + 12 && gh >= need_h {
+            return sz;
+        }
+    }
+    Size::Slim
+}
+
+pub fn ornate_frames(b: &mut Builder) -> Result<()> {
+    let tr = trim(b);
+    let class = b.recipe.palette.preset.strip_prefix("fantasy-").unwrap_or("").to_string();
+    let (cd, cc) = O::class_style(&class);
+    let deco = Some(b.recipe.frames.ornate_deco.clone()).filter(|d| O::DECOS.contains(&d.as_str())).unwrap_or_else(|| cd.to_string());
+    let corner = Some(b.recipe.frames.ornate_corner.clone()).filter(|d| O::CORNERS.contains(&d.as_str())).unwrap_or_else(|| cc.to_string());
+    let st = Style::new(&tr, &deco, &corner);
+
+    // every window draw template, with its frame size
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let masked = crate::xml::latin1(&xt.masked());
+    let text = xt.text();
+    let mut tpl_body: HashMap<String, String> = HashMap::new();
+    let mut tpl_border: HashMap<String, HashMap<String, String>> = HashMap::new();
+    for c in rx(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"([^"]+)"\s*>.*?</WindowDrawTemplate>"#).captures_iter(masked.as_bytes()) {
+        let name = cap(&c, 1);
+        let m = c.get(0).unwrap();
+        let full = text[m.start()..m.end()].to_string();
+        let mut parts = HashMap::new();
+        if let Some(bd) = rx(r"(?s)<Border>(.*?)</Border>").captures(full.as_bytes()) {
+            let bd = cap(&bd, 1);
+            for tag in BORDER_TAGS {
+                if let Some(v) = rx(&format!(r"<{tag}>\s*([^<\s]+)\s*</{tag}>")).captures(bd.as_bytes()) {
+                    parts.insert(tag.to_string(), cap(&v, 1));
+                }
+            }
+        }
+        tpl_body.insert(name.clone(), full);
+        tpl_border.insert(name, parts);
+    }
+    let size_of = |b: &Builder, anim: Option<&String>, wide: bool| -> i64 { anim.and_then(|a| b.rect(a)).map(|f| if wide { f.w } else { f.h } as i64).unwrap_or(0) };
+    let mut metrics: HashMap<String, (Metrics, bool)> = HashMap::new();
+    for (name, parts) in &tpl_border {
+        let body = &tpl_body[name];
+        let title_anim = rx(r"(?s)<Titlebar>.*?<Middle>\s*([^<\s]+)\s*</Middle>").captures(body.as_bytes()).map(|c| cap(&c, 1));
+        let m = Metrics {
+            l: size_of(b, parts.get("Left"), true),
+            r: size_of(b, parts.get("Right"), true),
+            t: size_of(b, parts.get("Top"), false),
+            b: size_of(b, parts.get("Bottom"), false),
+            title: size_of(b, title_anim.as_ref(), false),
+        };
+        // frames we replace: the game's rounded and square window frames
+        // (not tooltips, and not the invisible "Trans" ones of the player,
+        // target and pet windows, whose panels keep their own frame)
+        let left = parts.get("Left").cloned().unwrap_or_default();
+        let ok = (left.starts_with("A_RoundedFrame") || left.starts_with("A_BorderFrame")) && !left.contains("Trans") && !left.contains("Tooltip") && !name.contains("Tooltip");
+        metrics.insert(name.clone(), (m, ok));
+    }
+
+    struct Win {
+        file: String,
+        item: String,
+        tpl: String,
+        border: bool,
+        titled: bool,
+        fixed: bool,
+        w: i64,
+        h: i64,
+    }
+    let screen = rx(r#"(?s)<Screen\s+item\s*=\s*"([^"]+)"\s*>(.*?)</Screen>"#);
+    let tpl_re = rx(r"<DrawTemplate>\s*([^<\s]+)\s*</DrawTemplate>");
+    let size_re = rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>");
+    let mut wins = vec![];
+    let mut files = b.fs.xml_names();
+    files.sort();
+    for f in files {
+        if !f.to_ascii_lowercase().starts_with("equi_") {
+            continue;
+        }
+        let x = b.fs.xml(&f)?;
+        let m = crate::xml::latin1(&x.masked());
+        for c in screen.captures_iter(m.as_bytes()) {
+            let (item, body) = (cap(&c, 1), cap(&c, 2));
+            if body.contains("<RelativePosition>true") {
+                continue;
+            }
+            let (Some(tp), Some(sz)) = (tpl_re.captures(body.as_bytes()), size_re.captures(body.as_bytes())) else { continue };
+            let tpl = cap(&tp, 1);
+            if !metrics.get(&tpl).map(|m| m.1).unwrap_or(false) {
+                continue;
+            }
+            let border = body.contains("<Style_Border>true");
+            let titled = body.contains("<Style_Titlebar>true");
+            if !border && !titled {
+                continue; // frameless by design
+            }
+            wins.push(Win {
+                file: f.clone(),
+                item,
+                tpl,
+                border,
+                titled,
+                fixed: !body.contains("<Style_Sizable>true"),
+                w: cap(&sz, 1).parse().unwrap_or(0),
+                h: cap(&sz, 2).parse().unwrap_or(0),
+            });
+        }
+    }
+
+    let mut bank = Bank { st: &st, tiles: HashMap::new(), crests: HashMap::new(), items: vec![], have: HashMap::new() };
+    let mut templates: Vec<(String, String, HashMap<&'static str, String>)> = vec![];
+    let mut made: HashMap<String, ()> = HashMap::new();
+    let mut edits: Vec<(String, String, String, i64, i64, i64, i64, bool)> = vec![];
+    let mut counts = [0usize; 3];
+    for wn in &wins {
+        let (old, _) = metrics[&wn.tpl];
+        let old = if wn.border { old } else { Metrics { l: 0, r: 0, t: 0, b: 0, title: old.title } };
+        let title_h = if wn.titled { old.title.max(1) } else { 0 };
+        let sz = spec_for(&wn.item, wn.w, wn.h, wn.titled, title_h);
+        counts[sz as usize] += 1;
+        let (t, tt) = (sz.t() as i64, sz.tt() as i64);
+        let new_top = if wn.titled { tt } else { t };
+        let dw = (t - old.l) + (t - old.r);
+        let dh = (new_top - old.t) + (t - old.b);
+        let (w, h) = (wn.w + dw, wn.h + dh);
+        let crest = wn.fixed;
+        let tag = sz.tag();
+        let parts = bank.window_parts(sz, w, h, wn.titled, title_h, crest);
+        let new_tpl = format!("{}_EFO{tag}{w}x{h}{}", wn.tpl, if crest { "c" } else { "" });
+        if made.insert(new_tpl.clone(), ()).is_none() {
+            templates.push((new_tpl.clone(), wn.tpl.clone(), parts));
+        }
+        edits.push((wn.file.clone(), wn.item.clone(), new_tpl, w, h, dw, dh, !wn.border));
+    }
+
+    // pack the pieces into texture pages (shelves, tallest first)
+    let mut items = std::mem::take(&mut bank.items);
+    items.sort_by(|a, b| b.1.height().cmp(&a.1.height()).then(b.1.width().cmp(&a.1.width())));
+    let mut pages: Vec<RgbaImage> = vec![];
+    let mut placed: Vec<(String, usize, u32, u32, u32, u32)> = vec![];
+    let (mut x, mut y, mut row) = (0u32, 0u32, 0u32);
+    for (name, img) in &items {
+        let (w, h) = img.dimensions();
+        if pages.is_empty() || x + w > PAGE {
+            x = 0;
+            y += row + if pages.is_empty() { 0 } else { 1 };
+            row = 0;
+        }
+        if pages.is_empty() || y + h > PAGE {
+            pages.push(RgbaImage::new(PAGE, PAGE));
+            x = 0;
+            y = 0;
+            row = 0;
+        }
+        let pg = pages.len() - 1;
+        crate::img::ops::blit(&mut pages[pg], img, x as i64, y as i64);
+        placed.push((name.clone(), pg, x, y, w, h));
+        x += w + 1;
+        row = row.max(h);
+    }
+    let names: Vec<String> = (0..pages.len()).map(|i| format!("eqlf_ornate{i}.tga")).collect();
+    let n_pages = pages.len();
+    b.in_part("exact", |b| -> Result<()> {
+        for (i, pg) in pages.into_iter().enumerate() {
+            b.register_texture(&names[i], pg, false)?;
+        }
+        Ok(())
+    })?;
+    for (name, pg, x, y, w, h) in &placed {
+        b.add_anim(name, &[(names[*pg].clone(), *x, *y, *w, *h, 1000)])?;
+    }
+
+    // the per-window templates: copies of each window's own template with
+    // the new frame pieces
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let nl = xt.nl;
+    let mut out = String::new();
+    for (name, base, parts) in &templates {
+        let full = &tpl_body[base];
+        let mut tt = rx(&format!(r#"item\s*=\s*"{}""#, crate::xml::esc(base))).replacen(full.as_bytes(), 1, format!("item=\"{name}\"").as_bytes()).into_owned();
+        let border = rx(r"(?s)<Border>(.*?)</Border>");
+        let new_border = |body: &str| {
+            let mut s = body.to_string();
+            for (tag, anim) in parts {
+                let r = rx(&format!(r"<{tag}>[^<]*</{tag}>"));
+                if r.is_match(s.as_bytes()) {
+                    s = crate::xml::latin1(&r.replacen(s.as_bytes(), 1, format!("<{tag}>{anim}</{tag}>").as_bytes()));
+                } else {
+                    s = format!("{s}\t<{tag}>{anim}</{tag}>{nl}\t\t");
+                }
+            }
+            s
+        };
+        if let Some(c) = border.captures(&tt) {
+            let body = cap(&c, 1);
+            let m = c.get(0).unwrap();
+            let rep = format!("<Border>{}</Border>", new_border(&body));
+            tt.splice(m.start()..m.end(), rep.into_bytes());
+        } else {
+            let pos = crate::xml::find(&tt, b"</WindowDrawTemplate>").unwrap_or(tt.len());
+            let rep = format!("\t<Border>{nl}\t\t\t{}</Border>{nl}\t", new_border(""));
+            tt.splice(pos..pos, rep.into_bytes());
+        }
+        out += &format!("\t{}{nl}", crate::xml::latin1(&tt).trim());
+    }
+    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
+    xt.splice(pos, pos, out.as_bytes());
+
+    // point each window at its template and grow it by the extra thickness
+    for (file, item, tpl, w, h, dw, dh, add_border) in &edits {
+        let x = b.fs.xml(file)?;
+        x.set(item, "DrawTemplate", tpl);
+        if x.body(item).map(|b| b.contains("<LockedDrawTemplate>")).unwrap_or(false) {
+            x.set(item, "LockedDrawTemplate", tpl);
+        }
+        if *add_border {
+            x.set(item, "Style_Border", "true");
+        }
+        x.set_size(item, *w, *h);
+        let body = x.body(item).unwrap_or_default();
+        for (tag, d) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
+            if let Some(v) = rx(&format!(r"<{tag}>(-?\d+)</{tag}>")).captures(body.as_bytes()) {
+                let v: i64 = cap(&v, 1).parse().unwrap_or(0);
+                if v > 0 && *d != 0 {
+                    x.set(item, tag, v + d);
+                }
+            }
+        }
+    }
+    b.say(format!(
+        "ornate borders: {deco} with {corner} corners on {} windows ({} thick, {} medium, {} slim), {} window sizes, {} pieces on {n_pages} textures",
+        edits.len(),
+        counts[0],
+        counts[1],
+        counts[2],
+        templates.len(),
+        placed.len()
+    ));
+    Ok(())
+}
+
+/// The ornate frame for a preview window (w x h): its 12 pieces by border
+/// tag, painted at the frame size a window that size would get.
+pub fn preview_pieces(b: &mut Builder, w: u32, h: u32, titled: bool, title_h: u32) -> HashMap<String, RgbaImage> {
+    let tr = trim(b);
+    let class = b.recipe.palette.preset.strip_prefix("fantasy-").unwrap_or("").to_string();
+    let (cd, cc) = O::class_style(&class);
+    let deco = Some(b.recipe.frames.ornate_deco.clone()).filter(|d| O::DECOS.contains(&d.as_str())).unwrap_or_else(|| cd.to_string());
+    let corner = Some(b.recipe.frames.ornate_corner.clone()).filter(|d| O::CORNERS.contains(&d.as_str())).unwrap_or_else(|| cc.to_string());
+    let st = Style::new(&tr, &deco, &corner);
+    let mut bank = Bank { st: &st, tiles: HashMap::new(), crests: HashMap::new(), items: vec![], have: HashMap::new() };
+    let sz = spec_for("", w as i64, h as i64, titled, title_h as i64);
+    let parts = bank.window_parts(sz, w as i64, h as i64, titled, title_h as i64, true);
+    let imgs: HashMap<String, RgbaImage> = bank.items.into_iter().collect();
+    parts.into_iter().filter_map(|(k, v)| imgs.get(&v).map(|i| (k.to_string(), i.clone()))).collect()
+}

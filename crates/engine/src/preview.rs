@@ -118,9 +118,17 @@ pub fn text_width(s: &str, px: f32, bold: bool) -> f32 {
 /// client-area box (x0, y0, x1, y1).
 pub fn window(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title: &str) -> (RgbaImage, (i64, i64, i64, i64)) {
     let mut im = RgbaImage::new(w, h);
+    let Some(t) = template(b, tpl) else { return (im, (0, 0, w as i64, h as i64)) };
+    // ornate borders: each window gets its own frame pieces at build time
+    let ornate = (b.recipe.look.frames == "ornate").then(|| {
+        let th = if titled { t.title.get("Middle").and_then(|n| piece(b, n, 0)).map(|m| m.height()).unwrap_or(16) } else { 0 };
+        crate::features::ornate::preview_pieces(b, w, h, titled, th)
+    });
     let (w, h) = (w as i64, h as i64);
-    let Some(t) = template(b, tpl) else { return (im, (0, 0, w, h)) };
-    let mut p = |k: &str| t.border.get(k).and_then(|n| piece(b, n, 0));
+    let mut p = |k: &str| match &ornate {
+        Some(o) => o.get(k).cloned(),
+        None => t.border.get(k).and_then(|n| piece(b, n, 0)),
+    };
     let (tl, top, tr) = (p("TopLeft"), p("Top"), p("TopRight"));
     let (lt, left, lb) = (p("LeftTop"), p("Left"), p("LeftBottom"));
     let (rt, right, rb) = (p("RightTop"), p("Right"), p("RightBottom"));

@@ -43,7 +43,7 @@ const recipe = {
   look: { frames: "stock", titles: "stock", buttons: "stock", scrollbars: "stock", icons: "stock", slots: "stock", gauges: "stock", chrome: "stock", text: "stock", tintStrength: 0.5 },
   palette: { preset: "neon-purple", main: "#a855ff", accent: "#ff46d6", lightBackground: false },
   background: { material: "stock", preset: "original", texture: "leather", colors: null, detailAmount: null, image: null, brightness: 1, seed: 1234 },
-  frames: { borderColor: null, pulse: false, metal: "" },
+  frames: { borderColor: null, pulse: false, metal: "", ornateDeco: "", ornateCorner: "" },
   titleBars: { color: null, brightness: 0.4 },
   gauges: { liquid: true, endCaps: "", hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   hotbuttons: { shape: "" },

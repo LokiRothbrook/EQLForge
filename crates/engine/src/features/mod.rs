@@ -14,6 +14,7 @@ pub mod materials;
 pub mod neon_base;
 pub mod neon_extras;
 pub mod neon_ui;
+pub mod ornate;
 pub mod player_layouts;
 pub mod ring;
 pub mod sockets;
@@ -44,7 +45,7 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
         "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors",
+        "Gauge colors", "Ornate window borders",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
     ];
     full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect()
@@ -89,7 +90,9 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Painting inner frames", neon_base::inner_frames));
             s.push(step("Rounded borders with glow", neon_extras::rounded_frames));
         }
-        "metal" => {
+        // ornate: metal trim on every frame first (panels, inner frames,
+        // tooltips), the ornate frames go on the windows at the end
+        "metal" | "ornate" => {
             s.push(step("Metal trim borders", heraldry::metal_frames));
         }
         "line" => {
@@ -160,6 +163,9 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     if neon(&l.gauges) {
         s.push(step("Gauge colors", tints::remap_tints));
         s.push(step("Pet health bars", tints::hp_gauge_types));
+    }
+    if l.frames == "ornate" {
+        s.push(step("Ornate window borders", ornate::ornate_frames));
     }
     if r.hud_layouts {
         s.push(step("HUD layouts", layouts::write_layouts));

@@ -62,7 +62,7 @@ pub fn metal_from(c: Rgb) -> Metal {
     [tone(-8.0, 1.05, 0.2 * k), tone(-3.0, 1.0, 0.58 * k), tone(2.0, 0.72, 0.87 * k), tone(8.0, 0.28, k.max(0.8))]
 }
 
-fn light() -> ([f32; 3], [f32; 3]) {
+pub(crate) fn light() -> ([f32; 3], [f32; 3]) {
     let n = |v: [f32; 3]| {
         let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         [v[0] / m, v[1] / m, v[2] / m]
@@ -106,12 +106,12 @@ fn shade(h: &[f32], w: usize, hh: usize, strength: f32) -> (Vec<f32>, Vec<f32>) 
     (diff, spec)
 }
 
-fn mixc(a: C3, b: C3, t: f32) -> C3 {
+pub(crate) fn mixc(a: C3, b: C3, t: f32) -> C3 {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 /// Shaded metal color: diff (1 = flat) through dark..mid..light..highlight.
-fn metal_rgb(diff: f32, spec: f32, m: &Metal) -> C3 {
+pub(crate) fn metal_rgb(diff: f32, spec: f32, m: &Metal) -> C3 {
     let [dk, md, lt, hi] = *m;
     let u = (diff / 1.45).clamp(0.0, 1.0);
     let base = if u < 0.42 {
@@ -131,7 +131,7 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
 }
 
 /// Straight-alpha float RGBA (0..255) at k x size -> final image (BOX, premultiplied).
-fn down(buf: &[[f32; 4]], bw: usize, bh: usize, k: usize) -> RgbaImage {
+pub(crate) fn down(buf: &[[f32; 4]], bw: usize, bh: usize, k: usize) -> RgbaImage {
     let mut pm = Vec::with_capacity(bw * bh * 4);
     for p in buf {
         let a = (p[3] + 0.5).clamp(0.0, 255.0).floor() / 255.0;
@@ -495,7 +495,7 @@ pub fn bezel_plate(w: u32, h: u32, state: St, radius: f32, bezel: f32, face: &Rg
     down(&out, bw, bh, k)
 }
 
-fn interp(x: f32, xs: &[f32], ys: &[f32]) -> f32 {
+pub(crate) fn interp(x: f32, xs: &[f32], ys: &[f32]) -> f32 {
     if x <= xs[0] {
         return ys[0];
     }
