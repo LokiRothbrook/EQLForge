@@ -216,7 +216,7 @@ fn stat_row(nl: &str, prefix: &str, id: &str, caption: &str, eq: &[u32], w: i64)
 
 /// A column of stat rows as a VerticalLayoutBox `top` px down its parent;
 /// returns (defs, box item, height).
-fn column(nl: &str, name: &str, rows: &[(&str, &str, &[u32])], w: i64, top: i64) -> (String, String, i64) {
+pub(crate) fn column(nl: &str, name: &str, rows: &[(&str, &str, &[u32])], w: i64, top: i64) -> (String, String, i64) {
     let mut defs = String::new();
     let mut names = vec![];
     for (id, caption, eq) in rows {
@@ -257,7 +257,7 @@ impl Slots {
 }
 
 /// The background art of an equipment slot (23-34 are the bags).
-fn slot_bg(n: u32) -> &'static str {
+pub(crate) fn slot_bg(n: u32) -> &'static str {
     const BG: [&str; 23] = [
         "A_InvCharm", "A_InvEar", "A_InvHead", "A_InvFace", "A_InvEar", "A_InvNeck", "A_InvShoulders", "A_InvArms", "A_InvAboutBody", "A_InvWrist", "A_InvWrist", "A_InvRange",
         "A_InvHands", "A_InvPrimary", "A_InvSecondary", "A_InvRing", "A_InvRing", "A_InvChest", "A_InvLegs", "A_InvFeet", "A_InvWaist", "A_InvPowerSource", "A_InvAmmo",

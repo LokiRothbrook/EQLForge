@@ -373,6 +373,7 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
             x.set(item, "Style_Border", "true");
         }
         x.set_size(item, *w, *h);
+        super::group::bump_group_sizes(x, item, *dw, *dh);
         for (tag, d) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
             if let Some(v) = x.get(item, tag).and_then(|v| v.parse::<i64>().ok()) {
                 if v > 0 && *d != 0 {

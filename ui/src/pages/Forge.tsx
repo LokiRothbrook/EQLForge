@@ -916,6 +916,37 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
 
 const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow" };
 
+const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" };
+
+function GroupCard(p: Props) {
+  const r = p.recipe;
+  const g = { ...GROUP_DEFAULT, ...(r.group ?? {}) };
+  const set = (o: Partial<typeof g>) => p.setRecipe({ ...r, group: { ...g, ...o } });
+  return (
+    <div className="card">
+      <h3>Group window</h3>
+      <span className="lbl2">Member rows</span>
+      <div className="row">
+        {([["0", "Grow as members join (the game's)"], ["5", "Always show 5"], ["6", "Always show 6"]] as [string, string][]).map(([v, l]) => (
+          <label key={v} className="check">
+            <input type="radio" checked={String(g.slots) === v} onChange={() => set({ slots: parseInt(v) })} />{l}
+          </label>
+        ))}
+      </div>
+      <Check label="Show the F key that targets each member (F2 to F6)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
+      <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
+      <Check label="A row for yourself on top (health, mana, endurance)" checked={g.you} onChange={(v) => set({ you: v })} />
+      {g.you && (
+        <div style={{ marginLeft: 22 }}>
+          <Check label="Your stats under it (the ones picked for the player window)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
+          <Check label="Your item slots under it (the ones picked for the player window)" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
+        </div>
+      )}
+      <p className="hint">Your own row is handy with a small player window: the stats and slots go along with your group. Empty member rows stay visible when the rows are always shown.</p>
+    </div>
+  );
+}
+
 function SpellBarChoices(p: Props) {
   const r = p.recipe;
   const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
@@ -1748,6 +1779,7 @@ function PlayerSection(p: Props) {
           <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
         </div>
       )}
+      <GroupCard {...p} />
       <div className="card">
         <h3>Buff and song windows</h3>
         <Check label="Add our compact lists and icon strips to their right-click menus" checked={pw.buffLayouts} onChange={(v) => setPw({ buffLayouts: v })} />

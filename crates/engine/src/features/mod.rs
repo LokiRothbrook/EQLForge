@@ -20,6 +20,7 @@ pub mod ring;
 pub mod sockets;
 pub mod spellbar;
 pub mod buff_layouts;
+pub mod group;
 pub mod spellbook;
 pub mod window_looks;
 pub mod tinted;
@@ -47,7 +48,7 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
         "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors", "Ornate window borders", "Spell bar", "Buff window layouts",
+        "Gauge colors", "Ornate window borders", "Spell bar", "Buff window layouts", "Group window",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
     ];
     full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect()
@@ -210,6 +211,9 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     }
     if r.player_window.stats_layout {
         s.push(step("Player, target and pet window layouts", player_layouts::own_layouts));
+    }
+    if r.group.changed() {
+        s.push(step("Group window", group::group_window));
     }
     if r.player_window.buff_layouts {
         s.push(step("Buff window layouts", buff_layouts::buff_layouts));

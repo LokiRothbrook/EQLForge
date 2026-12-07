@@ -40,6 +40,7 @@ pub struct Recipe {
     pub spellbook: Spellbook,
     pub hotbuttons: Hotbuttons,
     pub spell_bar: SpellBar,
+    pub group: Group,
     /// Designed HUD layouts (default*.ini) for 720p..4K.
     pub hud_layouts: bool,
     /// Experimental: a background of their own for groups of windows
@@ -70,6 +71,7 @@ impl Default for Recipe {
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
             hotbuttons: Hotbuttons::default(),
             spell_bar: SpellBar::default(),
+            group: Group::default(),
             hud_layouts: false,
             windows: BTreeMap::new(),
             parts: BTreeMap::new(),
@@ -407,6 +409,37 @@ pub struct SpellBar {
 impl Default for SpellBar {
     fn default() -> Self {
         SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into() }
+    }
+}
+
+/// The group window.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Group {
+    /// Member rows always shown, 1..=11; 0 = the game's (the window grows as
+    /// members join).
+    pub slots: u32,
+    /// F2..F6 beside the members (the keys that target them), F1 beside you.
+    pub f_keys: bool,
+    /// A row for yourself on top (health, mana, endurance).
+    pub you: bool,
+    /// Under your row: the stats picked for the player window.
+    pub you_stats: bool,
+    /// Under your row: the item slots picked for the player window.
+    pub you_slots: bool,
+    /// "stock" or "medallion" (a metal medallion beside each row).
+    pub style: String,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Group { slots: 0, f_keys: false, you: false, you_stats: true, you_slots: true, style: "stock".into() }
+    }
+}
+
+impl Group {
+    pub fn changed(&self) -> bool {
+        self.slots > 0 || self.f_keys || self.you || self.style == "medallion"
     }
 }
 
