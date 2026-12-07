@@ -203,9 +203,6 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if bank {
         s.push(step("Bank windows", bags::banks));
     }
-    if r.bags.resizable {
-        s.push(step("Resizable inventory and bank", bags::resizable));
-    }
     if r.compass.mode != "stock" {
         s.push(step("Compass", windows::compass));
     }

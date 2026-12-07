@@ -501,8 +501,6 @@ pub struct Bags {
     /// How item slots show their bag's color: "fill" (tinted inside, colored
     /// border) or "border" (colored border, plain dark inside).
     pub slot_style: String,
-    /// The inventory (and the one-screen bank windows) can be resized in game.
-    pub resizable: bool,
 }
 
 impl Bags {
@@ -532,7 +530,6 @@ impl Default for Bags {
             bank_colors: vec![],
             bank_preview: false,
             slot_style: "fill".into(),
-            resizable: true,
         }
     }
 }

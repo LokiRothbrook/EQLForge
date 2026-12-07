@@ -1334,15 +1334,11 @@ function BagsSection(p: Props) {
       <div className="card">
         <h3>Inventory window</h3>
         <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />A wider inventory window with Bags and Bank tabs (all your bags in one color-coded view)</label>
-        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's own inventory window, unchanged, plus the same Bags and Bank tabs</label>
+        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's own inventory layout, plus the same Bags and Bank tabs (a little wider so every tab name fits)</label>
         <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own inventory window</label>
         <h3 style={{ marginTop: 14 }}>Bank window</h3>
         <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} />Every bank bag on one screen (color-coded)</label>
         <label className="check"><input type="radio" checked={!bankViews} onChange={() => set({ bankMode: "classic" })} />The game's own bank window</label>
-        <div style={{ marginTop: 12 }}>
-          <Check label={bankViews ? "Let me resize the inventory and bank windows in game" : "Let me resize the inventory window in game"} checked={b.resizable ?? true} onChange={(v) => set({ resizable: v })} />
-          <p className="hint">Drag the edges to make them bigger: a wider inventory gives its tabs room for their full names{bankViews ? ", and a bigger bank shows more slots at once" : ""}. They can't get smaller than they start.</p>
-        </div>
       </div>
       {(tabs || bankViews) && (
         <>

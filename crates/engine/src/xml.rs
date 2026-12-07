@@ -158,6 +158,13 @@ impl XFile {
         self.compound(item, "Size", "CX", "CY", w, h)
     }
 
+    /// An item's own `<Size>` (comments skipped).
+    pub fn get_size(&self, item: &str) -> Option<(i64, i64)> {
+        let (s, e) = self.span(item, None)?;
+        let c = rx(r"<Size>\s*<CX>\s*(-?\d+)\s*</CX>\s*<CY>\s*(-?\d+)\s*</CY>").captures(&self.masked()[s..e]).map(|c| (latin1(&c[1]), latin1(&c[2])))?;
+        Some((c.0.parse().ok()?, c.1.parse().ok()?))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn anchors(
         &mut self, item: &str, top: i64, bottom: i64, left: i64, right: i64,

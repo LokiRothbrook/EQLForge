@@ -48,7 +48,7 @@ const recipe = {
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   cursors: { set: "neon", fill: null, border: null, glow: null, glowOn: true },
   targetRing: { style: "plasma" },
-  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false, resizable: true },
+  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
   spellbook: { style: "galaxy", sigil: "" }, spellBar: { shape: "stock", size: "large", gems: "stock", colors: "rainbow" }, group: { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" }, hudLayouts: true, windows: {}, parts: {},

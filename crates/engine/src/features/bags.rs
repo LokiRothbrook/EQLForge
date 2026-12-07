@@ -288,9 +288,9 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
     let x = b.fs.xml("EQUI_InventoryWindow.xml")?;
     let nl = x.nl;
     // Tab sizes: (bag bar and grid width, bag bar slot size, height used on a tab page). With
-    // "legacy" the game's own window stays exactly as it is; the tabs fit its pages.
+    // "legacy" the game's own layout gets just wide enough for every tab name.
     let (bar_w, bar_s, used_h) = if legacy {
-        let w = STOCK_PAGE.0 - 20;
+        let w = STOCK_PAGE.0 + legacy_wider(x, if preview { 6 } else { 5 }) - 20;
         (w, ((w - 4 - 11 * 5) / 12).min(S), STOCK_PAGE.1 - 20)
     } else {
         (INV_BAR_W, S, 370 + col_height(S, 0) + 10)
@@ -369,6 +369,41 @@ fn default_layout(x: &mut XFile) {
             shift_piece(x, &it, dx);
         }
     }
+}
+
+/// Room for each tab's name in the inventory's tab strip (the wider layout's tabs fit at this).
+const TAB_W: i64 = 85;
+
+/// The game's own layout, widened so `tabs` tab names fit: the tab box follows the window's
+/// right edge and the right column is anchored there, so only the size limits and the tab
+/// pages' contents (re-centered) change. Returns the added width.
+fn legacy_wider(x: &mut XFile, tabs: i64) -> i64 {
+    let dw = (tabs * TAB_W - (STOCK_PAGE.0 + 1)).max(0);
+    if dw == 0 {
+        return 0;
+    }
+    let (w, h) = x.get_size("InventoryWindow").unwrap_or((STOCK_INV_W, 495));
+    x.set_size("InventoryWindow", w + dw, h);
+    for tag in ["MinHSize", "MaxHSize"] {
+        if let Some(v) = x.get("InventoryWindow", tag).and_then(|v| v.parse::<i64>().ok()) {
+            x.set("InventoryWindow", tag, v + dw);
+        }
+    }
+    for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage", "IW_StoragePage"] {
+        let Some(body) = x.body(pg) else { continue };
+        if let Some(c) = regex::Regex::new(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").unwrap().captures(&body) {
+            let (pw, ph): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
+            x.set_size(pg, pw + dw, ph);
+        }
+        let items: Vec<String> = regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
+        for it in items {
+            if it.starts_with("EF_") || !x.has(&it) {
+                continue;
+            }
+            shift_piece(x, &it, dw / 2);
+        }
+    }
+    dw
 }
 
 /// Bank control strip, two rows (coins + Change / Auto-Bank, then the
@@ -466,91 +501,6 @@ pub fn banks(b: &mut Builder) -> Result<()> {
     hidden.extend((0..6).map(|j| format!("BIGB_SharedBankSlot{j}")));
     hidden.extend((0..24).map(|i| format!("BIGB_BankSlot{i}")));
     bank_window(b, "EQUI_BigBankWnd.xml", "BigBankWnd", "EF_WBB", BANK_SLOTS, Some((grid_slot_for(1007 - 24, 2), 1007)), "BIGB_BankerName", "BIGB", &hidden)?;
-    Ok(())
-}
-
-/// Location and size of a child item (x, y, w, h).
-fn geom(x: &XFile, item: &str) -> Option<(i64, i64, i64, i64)> {
-    let (s, e) = x.span(item, None)?;
-    let body = crate::xml::latin1(&x.masked()[s..e]);
-    let l = rx(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").captures(body.as_bytes())?;
-    let s = rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").captures(body.as_bytes())?;
-    let n = |c: &regex::bytes::Captures, i: usize| crate::xml::cap(c, i).parse::<i64>().unwrap_or(0);
-    Some((n(&l, 1), n(&l, 2), n(&s, 1), n(&s, 2)))
-}
-
-/// The inventory (every layout) and the one-screen bank windows can be
-/// resized in game. The inventory's tab box already follows the window's
-/// right edge, so a wider window gives the tabs room for their names; the
-/// game kept its width locked (MinHSize = MaxHSize). In the bank windows the
-/// slot grid grows with the window and the buttons stay at the bottom.
-pub fn resizable(b: &mut Builder) -> Result<()> {
-    let size_re = rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>");
-    let mut inv = 0;
-    for f in b.fs.xml_names() {
-        if !f.to_ascii_lowercase().starts_with("equi_inventorywindow") {
-            continue;
-        }
-        let x = b.fs.xml(&f)?;
-        let Some((s, e)) = x.span("InventoryWindow", None) else { continue };
-        let body = crate::xml::latin1(&x.masked()[s..e]);
-        let Some(c) = size_re.captures(body.as_bytes()) else { continue };
-        let w: i64 = crate::xml::cap(&c, 1).parse().unwrap_or(STOCK_INV_W);
-        x.set("InventoryWindow", "Style_Sizable", "true");
-        // the limits are the inside of the window (504 wide = 495 inside)
-        x.set("InventoryWindow", "MinHSize", w - 9);
-        x.set("InventoryWindow", "MaxHSize", 1600);
-        if x.get("InventoryWindow", "MinVSize").is_none() {
-            x.set("InventoryWindow", "MinVSize", 473);
-            x.set("InventoryWindow", "MaxVSize", 1200);
-        }
-        inv += 1;
-    }
-    let mut banks = 0;
-    if b.recipe.bags.bank_views() {
-        for (file, screen, pfx, ctl, banker) in [("EQUI_BankWnd.xml", "BankWnd", "EF_WCB", "BW", "BW_BankerName"), ("EQUI_BigBankWnd.xml", "BigBankWnd", "EF_WBB", "BIGB", "BIGB_BankerName")] {
-            let Ok(x) = b.fs.xml(file) else { continue };
-            let Some((s, e)) = x.span(screen, None) else { continue };
-            let body = crate::xml::latin1(&x.masked()[s..e]);
-            let Some(c) = size_re.captures(body.as_bytes()) else { continue };
-            let (w, h): (i64, i64) = (crate::xml::cap(&c, 1).parse().unwrap_or(0), crate::xml::cap(&c, 2).parse().unwrap_or(0));
-            // inside the frame and title bar
-            let (cw, ch) = (w - 10, h - 22);
-            // the slot grid grows with the window, the banker's name gets wider
-            for it in [format!("{pfx}GridFrame"), format!("{pfx}Grid")] {
-                if let Some((ix, iy, iw, ih)) = geom(x, &it) {
-                    x.anchors(&it, iy, ch - (iy + ih), ix, cw - (ix + iw), true, false, true, false);
-                }
-            }
-            if let Some((ix, iy, iw, ih)) = geom(x, banker) {
-                x.anchors(banker, iy, iy + ih, ix, cw - (ix + iw), true, true, true, false);
-            }
-            // the buttons and coins stay on the bottom edge (Auto-Bank and Done on the right)
-            let mut ctls: Vec<(String, bool)> = (0..4).map(|k| (format!("{ctl}_Money{k}"), false)).collect();
-            for (n, right) in [("ChangeButton", false), ("AltStorageButton", false), ("FindItemButton", false), ("DragonHoard", false), ("TradeskillDepot", false), ("AutoButton", true), ("DoneButton", true)] {
-                ctls.push((format!("{ctl}_{n}"), right));
-            }
-            for (it, right) in ctls {
-                let Some((ix, iy, iw, ih)) = geom(x, &it) else { continue };
-                if iw == 0 || ih == 0 {
-                    continue;
-                }
-                let (top, bottom) = (ch - iy, ch - (iy + ih));
-                if right {
-                    x.anchors(&it, top, bottom, cw - ix, cw - (ix + iw), false, false, false, false);
-                } else {
-                    x.anchors(&it, top, bottom, ix, ix + iw, false, false, true, true);
-                }
-            }
-            x.set(screen, "Style_Sizable", "true");
-            x.set(screen, "MinHSize", cw);
-            x.set(screen, "MaxHSize", 2000);
-            x.set(screen, "MinVSize", ch);
-            x.set(screen, "MaxVSize", 1600);
-            banks += 1;
-        }
-    }
-    b.say(format!("resizable: {inv} inventory layouts{}", if banks > 0 { format!(", {banks} bank windows (the slot grid grows with the window)") } else { String::new() }));
     Ok(())
 }
 
