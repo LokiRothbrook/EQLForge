@@ -1066,51 +1066,6 @@ pub fn round_socket(w: u32, h: u32, state: Frame, icon: u32, t: &Trim) -> RgbaIm
     down(&out, bw, bh, k)
 }
 
-/// A metal end cap for a gauge (`right`: the cap on the gauge's right end):
-/// a domed bracket, rounded on the outside, flat where the bar meets it.
-pub fn gauge_cap(w: u32, h: u32, right: bool, t: &Trim) -> RgbaImage {
-    let k = 4usize;
-    let (bw, bh) = (w as usize * k, h as usize * k);
-    let kf = k as f32;
-    let r = h as f32 / 2.0;
-    let mut hgt = vec![0f32; bw * bh];
-    let mut cov = vec![0f32; bw * bh];
-    for y in 0..bh {
-        for x in 0..bw {
-            let xs = (x as f32 + 0.5) / kf;
-            let ys = (y as f32 + 0.5) / kf;
-            // distance from the flat (inner) side
-            let from_in = if right { xs } else { w as f32 - xs };
-            // rounded outer end: a half circle of radius r centered r in from the flat side, clipped to w
-            let cxr = (w as f32 - r).max(0.0);
-            let dx = (from_in - cxr).max(0.0);
-            let dy = ys - r;
-            let d = dx.hypot(dy);
-            let c = (r - d + 0.5).clamp(0.0, 1.0);
-            cov[y * bw + x] = c;
-            let rim = 1.0 - (d / r).clamp(0.0, 1.0);
-            hgt[y * bw + x] = (rim.sqrt() * 1.4 + 0.25 * (1.0 - (dy.abs() / r).clamp(0.0, 1.0))) * kf;
-        }
-    }
-    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
-    let mut out = vec![[0f32; 4]; bw * bh];
-    for i in 0..bw * bh {
-        if cov[i] > 0.0 {
-            let c = metal_rgb(diff[i], spec[i], &t.metal);
-            out[i] = [c[0], c[1], c[2], 255.0 * cov[i]];
-        }
-    }
-    let mut res = down(&out, bw, bh, k);
-    // a small gem in the middle of the cap
-    let s = (h as f32 * 0.5) as u32;
-    if s >= 4 && w >= s + 1 {
-        let g = gem(s, t.gem, 0.9, &t.metal, false);
-        let x = if right { (w - s) as i64 / 2 + 1 } else { (w - s) as i64 / 2 - 1 };
-        ops::over_at(&mut res, &g, x.max(0), ((h - s) / 2) as i64);
-    }
-    res
-}
-
 /// Hotbutton / spell gem frame: a metal bezel with an open center.
 /// `ornate`: gem studs at the corners.
 pub fn frame_square(w: u32, h: u32, state: Frame, ornate: bool, t: &Trim) -> RgbaImage {

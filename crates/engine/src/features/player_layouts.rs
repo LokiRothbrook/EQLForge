@@ -301,6 +301,7 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     let (mut minh, mut maxh, mut minv, mut maxv) = (int(&x, top, "MinHSize", 188), int(&x, top, "MaxHSize", w), int(&x, top, "MinVSize", h - 34), int(&x, top, "MaxVSize", h));
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
+    drop_pet_hp(&mut x);
     let kids = pieces(&x, top);
     // The bars box (PlayerSubWindow) is tied to both window edges, so when it isn't moved it
     // stretches over the new panel: the stats share its background and border, and the buffs
@@ -585,6 +586,36 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
         if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
             x.set(top, tag, v + dh);
         }
+    }
+}
+
+/// No pet health bar over the player's: hard to read and not worth it. The
+/// gauge leaves every piece list, with the right-click menu entry that
+/// toggles it.
+fn drop_pet_hp(x: &mut XFile) {
+    loop {
+        let m = x.masked();
+        let mut cut = None;
+        let mut at = 0;
+        while let Some(o) = crate::xml::find(&m[at..], b"<Menus>") {
+            let st = at + o;
+            let Some(c) = crate::xml::find(&m[st..], b"</Menus>") else { break };
+            let en = st + c + b"</Menus>".len();
+            if crate::xml::find(&m[st..en], b">Pet_HP<").is_some() {
+                cut = Some((st, en));
+                break;
+            }
+            at = en;
+        }
+        let Some((st, en)) = cut else { break };
+        x.splice(st, en, b"");
+    }
+    let piece = crate::xml::rx(r"[ \t]*<Pieces>\s*Pet_HP\s*</Pieces>[ \t]*\r?\n?");
+    loop {
+        let m = x.masked();
+        let Some(f) = piece.find(&m) else { break };
+        let (a, b) = (f.start(), f.end());
+        x.splice(a, b, b"");
     }
 }
 

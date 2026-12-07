@@ -17,7 +17,6 @@ pub mod neon_ui;
 pub mod ornate;
 pub mod player_layouts;
 pub mod ring;
-pub mod sockets;
 pub mod spellbar;
 pub mod buff_layouts;
 pub mod group;
@@ -228,14 +227,8 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.player_window.pet_hp_numbers {
         s.push(step("Pet HP numbers", windows::pet_hp_numbers));
     }
-    if !r.gauges.end_caps.is_empty() {
-        s.push(step("Gauge end caps", sockets::end_caps));
-    }
     if r.spell_bar.shape != "stock" || r.spell_bar.gems != "stock" {
         s.push(step("Spell bar", spellbar::spell_bar));
-    }
-    if r.hotbuttons.shape == "round" {
-        s.push(step("Round hotbutton sockets", sockets::round_hotbuttons));
     }
     s.push(step("Window buttons and arrows in the accent color", neon_base::accent_controls));
 }

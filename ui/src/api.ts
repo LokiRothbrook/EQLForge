@@ -17,8 +17,7 @@ export interface TextureColors { base: string; dark: string; detail: string; det
 export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
 export interface TitleBars { color: string | null; brightness: number; buttonColor?: string | null }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string; ornateDeco: string; ornateCorner: string }
-export interface Gauges { liquid: boolean; endCaps: string; hp: string; mana: string; endurance: string }
-export interface Hotbuttons { shape: string }
+export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
 export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
 export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string; resizable?: boolean }
@@ -46,7 +45,6 @@ export interface Recipe {
   compass: Compass;
   playerWindow: PlayerWindow;
   spellbook: Spellbook;
-  hotbuttons: Hotbuttons;
   spellBar?: SpellBar;
   group?: Group;
   hudLayouts: boolean;

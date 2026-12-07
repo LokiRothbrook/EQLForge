@@ -625,11 +625,6 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             </div>
             <LiquidPreview recipe={r} />
           </div>
-          <PartChoice title="End caps" value={r.gauges.endCaps || "none"} onChange={(v) => set({ gauges: { ...r.gauges, endCaps: v === "none" ? "" : v } })} options={[
-            ["none", "None", "Bars end square, like the game's own."],
-            ["metal", "Metal", "A domed metal cap with a small gem on both ends of every bar, in your trim metal."],
-            ["rounded", "Rounded", "A softly glowing rounded end in your accent color."],
-          ]} />
           </>
         );
       case "frames":
@@ -725,10 +720,6 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             <PartColor {...p} id="slots" title={L.slots === "metal" ? "Gem color" : "Slot color"}
               desc={L.slots === "metal" ? "The gems on spell gem frames and the hotbutton hover glow. The metal is picked in Title bars or Icons." : L.slots === "neon" ? "The brackets, labels and glows." : "Tints the game's own slot and hotbutton art."} />
             {L.slots === "metal" && <MetalPicker {...p} />}
-            <PartChoice title="Hotbutton shape" value={r.hotbuttons?.shape || "square"} onChange={(v) => set({ hotbuttons: { shape: v === "square" ? "" : v } })} options={[
-              ["square", "Square", "The game's own square hotbuttons."],
-              ["round", "Round sockets", "Round metal sockets with the icon set into the middle, in your trim metal."],
-            ]} />
             <SpellBarChoices {...p} />
             <Closeup game={p.game} recipe={r} kind="slots" title="Slots close-up" />
           </>
