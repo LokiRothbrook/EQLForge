@@ -113,8 +113,7 @@ code { background: #0e0c0a; border: 1px solid var(--line-soft); padding: 1px 6px
 .substep.active { color: var(--gold-hi); background: rgba(201, 162, 74, 0.08); }
 .soon { font-size: 10px; color: var(--faint); border: 1px solid var(--line-soft); border-radius: 4px; padding: 0 4px; margin-left: auto; }
 
-.content { overflow: auto; padding: 22px 26px 40px; }
-.content > .section { max-width: 720px; }
+.content { overflow: auto; padding: 22px 26px 40px; min-width: 0; }
 .lead { color: var(--muted); margin: 6px 0 18px; }
 
 .previewcol { border-left: 1px solid var(--line-soft); padding: 18px; overflow: auto; background: rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 10px; }
