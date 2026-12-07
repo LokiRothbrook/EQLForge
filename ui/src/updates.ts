@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 export const REPO = "LokiRothbrook/EQLForge";
 export const REPO_URL = `https://github.com/${REPO}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
+export const WEBSITE_URL = "https://eqlforge.lokisoft.xyz";
 
 /** Donation page (Ko-fi / Buy Me a Coffee). The support buttons stay hidden while this is empty. */
 export const DONATE_URL = "https://ko-fi.com/lokisoft";

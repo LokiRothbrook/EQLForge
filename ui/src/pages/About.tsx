@@ -1,6 +1,6 @@
 import { useState } from "react";
 import icon from "../icon.png";
-import { checkOnStart, DONATE_URL, findUpdate, openLink, RELEASES_URL, REPO_URL, setCheckOnStart } from "../updates";
+import { checkOnStart, DONATE_URL, findUpdate, openLink, RELEASES_URL, REPO_URL, setCheckOnStart, WEBSITE_URL } from "../updates";
 import CoffeeIcon from "../CoffeeIcon";
 import UpdateDialog from "../UpdateDialog";
 import type { Release } from "../updates";
@@ -59,6 +59,7 @@ export default function About({ version }: { version: string }) {
         <h3>About</h3>
         <p className="small">EQL Forge builds your own EverQuest Legends UI from the game files already on your computer. Nothing from the game is shipped, downloaded or uploaded, and the game's own files are never changed.</p>
         <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn" title="eqlforge.lokisoft.xyz" onClick={() => openLink(WEBSITE_URL)}>Website</button>
           <button className="btn" onClick={() => openLink(REPO_URL)}>Source code on GitHub</button>
           <button className="btn" onClick={() => openLink(`${REPO_URL}/issues`)}>Report a problem</button>
         </div>
