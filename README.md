@@ -71,7 +71,7 @@ Neon line icons or engraved fantasy metal medallions for the toolbar, the EQL an
 
 ### All your bags in one window
 
-Every inventory bag in one window, color-coded so you always know which bag an item is in, plus matching bank windows with a bank bag bar. EQL Forge can read your real bag sizes from the game (`/outputfile inventory`), so the window fits your bags exactly. Use the Neon or Classic color presets, pick each bag's color, and choose filled slots or border-only slots. Put the Bags and Bank tabs on the game's default inventory layout or its smaller Legacy one, and pick our bank window or the game's own; mix and match as you like.
+Every inventory bag in one window, color-coded so you always know which bag an item is in, plus matching bank windows with a bank bag bar. EQL Forge can read your real bag sizes from the game (`/outputfile inventory`), so the window fits your bags exactly. Use the Neon or Classic color presets, pick each bag's color, and choose filled slots or border-only slots. Put the Bags and Bank tabs on a wider inventory window or on the game's own one, left as it is, and pick our bank window or the game's own; mix and match as you like.
 
 ![Bags and bank](docs/screenshots/forge-bags.png)
 

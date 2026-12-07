@@ -421,8 +421,9 @@ impl Default for TargetRing {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Bags {
-    /// The inventory window: "views" (the game's default layout plus Bags and Bank tabs),
-    /// "legacy" (the game's smaller Legacy layout plus the same tabs) or "classic" (the game's own).
+    /// The inventory window: "views" (the game's default layout made wider, plus Bags and Bank
+    /// tabs), "legacy" (the game's own window exactly as it is, plus the same tabs) or
+    /// "classic" (the game's own window).
     pub mode: String,
     /// The bank windows: "views" (every bank bag on one screen) or "classic" (the game's own).
     /// Empty in older recipes: follows `mode`.

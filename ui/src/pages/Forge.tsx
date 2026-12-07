@@ -1195,8 +1195,8 @@ function BagsSection(p: Props) {
     <>
       <div className="card">
         <h3>Inventory window</h3>
-        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />Default layout with Bags and Bank tabs (all your bags in one color-coded view)</label>
-        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's smaller Legacy layout, with the same Bags and Bank tabs</label>
+        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />A wider inventory window with Bags and Bank tabs (all your bags in one color-coded view)</label>
+        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's own inventory window, unchanged, plus the same Bags and Bank tabs</label>
         <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own inventory window</label>
         <h3 style={{ marginTop: 14 }}>Bank window</h3>
         <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} />Every bank bag on one screen (color-coded)</label>

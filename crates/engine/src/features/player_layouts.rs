@@ -307,7 +307,9 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     // stay outside. Its own contents move instead, so they keep their place.
     let sub = "PlayerSubWindow";
     let sub_kids = pieces(&x, sub);
-    let outer: Vec<&String> = kids.iter().filter(|k| k.as_str() != "PW_BuffWindow" && k.as_str() != sub).collect();
+    // The game lists a few pieces (the mana tick, attack timers, pet health) in both the window
+    // and the bars box; they sit inside the bars box, so they move with it, not with the window.
+    let outer: Vec<&String> = kids.iter().filter(|k| k.as_str() != "PW_BuffWindow" && k.as_str() != sub && !sub_kids.contains(k)).collect();
     let slot_avail = |panel_w: i64| panel_w - 8;
     let slots_h = |panel_w: i64| if d.weapons { slots.height(slot_avail(panel_w)) } else { 0 };
     match d.panel {
@@ -509,10 +511,13 @@ fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
     if dh <= 0 {
         return;
     }
-    // the buffs sit at the top (offsets from the top) or the bottom (from the bottom)
+    // the buffs sit at the top (offsets from the top) or the bottom (from the bottom); pieces the
+    // game also lists inside a box (the mana tick...) move with that box instead
     let side = if tt { Side::Top } else { Side::Bottom };
-    for k in pieces(x, top) {
-        if k != area {
+    let kids = pieces(x, top);
+    let nested: Vec<String> = kids.iter().flat_map(|k| pieces(x, k)).collect();
+    for k in kids {
+        if k != area && !nested.contains(&k) {
             grow(x, &k, side, dh);
         }
     }

@@ -32,11 +32,9 @@ const BANK_COLS_Y: i64 = 24;
 const BANK_W: i64 = BANK_X0 * 2 + 23 * BANK_PITCH + BANK_S + 4 + 12;
 const BANK_H: i64 = BANK_COLS_Y + (BANK_S + 1 + 11 + 3) + 10 * (BANK_S + 1) + 4 + 6 + 28 + 22 + 6 + 23;
 const MENU_ONEBAG: &str = "Default - One Bag View";
-const MENU_LEGACY: &str = "Legacy - Bags and Bank tabs";
-/// The game's Legacy inventory layout (smaller, its own tabs fill the window).
-const LEGACY_FILE: &str = "EQUI_InventoryWindow2.xml";
-const LEGACY_W: i64 = 434;
-const LEGACY_H: i64 = 522;
+const MENU_TABS: &str = "Default - Bags and Bank tabs";
+/// Tab pages of the game's own inventory window, which the "legacy" choice keeps as it is.
+const STOCK_PAGE: (i64, i64) = (388, 401);
 const MENU_EQL: &str = "Default - EQL";
 
 fn colors(b: &Builder) -> Vec<Rgb> {
@@ -248,19 +246,14 @@ pub fn assets(b: &mut Builder) -> Result<()> {
 
 // --------------------------------------------------------------- windows
 
-/// Right-click layouts: ours first ("Default - One Bag View", or the game's Legacy layout with
-/// our tabs); the stock default stays available as "Default - EQL". Must run before any
+/// Right-click layouts: ours first ("Default - One Bag View", or the game's own window with our
+/// tabs added); the stock default stays available as "Default - EQL". Must run before any
 /// inventory edit.
 pub fn layout_names(b: &mut Builder) -> Result<()> {
     let legacy = b.recipe.bags.mode == "legacy";
-    let stock = b.fs.xml("EQUI_InventoryWindow.xml")?.t.clone();
-    if legacy {
-        let text = b.fs.read_raw(LEGACY_FILE).context("the game's Legacy inventory layout is missing")?;
-        let main = b.fs.real_name("EQUI_InventoryWindow.xml").unwrap_or_else(|| "EQUI_InventoryWindow.xml".into());
-        b.fs.add_xml(&main, text);
-    }
     let x = b.fs.xml("EQUI_InventoryWindow.xml")?;
-    x.set_field("InventoryWindow", "MenuName", if legacy { MENU_LEGACY } else { MENU_ONEBAG });
+    let stock = x.t.clone();
+    x.set_field("InventoryWindow", "MenuName", if legacy { MENU_TABS } else { MENU_ONEBAG });
     let name = b.fs.real_name("EQUI_InventoryWindow1.xml").unwrap_or_else(|| "EQUI_InventoryWindow1.xml".into());
     let eql = b.fs.add_xml(&name, stock);
     eql.set_field("InventoryWindow", "MenuName", MENU_EQL);
@@ -294,11 +287,11 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
     let legacy = b.recipe.bags.mode == "legacy";
     let x = b.fs.xml("EQUI_InventoryWindow.xml")?;
     let nl = x.nl;
-    // Tab sizes: (bag bar and grid width, bag bar slot size, height used on a tab page). The
-    // Legacy layout keeps its own size and tabs; the tab pages fill the window.
+    // Tab sizes: (bag bar and grid width, bag bar slot size, height used on a tab page). With
+    // "legacy" the game's own window stays exactly as it is; the tabs fit its pages.
     let (bar_w, bar_s, used_h) = if legacy {
-        let w = LEGACY_W - 34;
-        (w, ((w - 4 - 11 * 5) / 12).min(S), LEGACY_H - 70)
+        let w = STOCK_PAGE.0 - 20;
+        (w, ((w - 4 - 11 * 5) / 12).min(S), STOCK_PAGE.1 - 20)
     } else {
         (INV_BAR_W, S, 370 + col_height(S, 0) + 10)
     };
@@ -346,7 +339,7 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
         let nb = body.replacen("<Pages>Page:IW_InvPage</Pages>", &pages, 1);
         x.put_body("IW_Subwindows", &nb);
     }
-    b.say(format!("inventory: {} with a Bags tab ({nslots} slots){}", if legacy { "Legacy layout" } else { "default layout" }, if preview { " and a Bank preview tab" } else { "" }));
+    b.say(format!("inventory: {} with a Bags tab ({nslots} slots){}", if legacy { "the game's own window" } else { "default layout" }, if preview { " and a Bank preview tab" } else { "" }));
     Ok(())
 }
 
