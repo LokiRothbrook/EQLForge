@@ -309,3 +309,643 @@ pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
     }
     res
 }
+
+// ------------------------------------------------------------ widgets
+
+/// Colors for Heraldry trim: the metal, the gem and the window material
+/// (a 1024 tile at reading brightness) that faces are cut from.
+pub struct Trim {
+    pub metal: Metal,
+    pub gem: C3,
+    pub tile: RgbaImage,
+}
+
+impl Trim {
+    /// A w x h piece of the material at (x0, y0), wrapping, times `bright`.
+    pub fn patch(&self, x0: u32, y0: u32, w: u32, h: u32, bright: f32) -> RgbaImage {
+        let (tw, th) = self.tile.dimensions();
+        RgbaImage::from_fn(w, h, |x, y| {
+            let p = self.tile.get_pixel((x + x0) % tw, (y + y0) % th);
+            let u = |v: u8| (v as f32 * bright + 0.5).clamp(0.0, 255.0) as u8;
+            image::Rgba([u(p[0]), u(p[1]), u(p[2]), 255])
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum St {
+    Normal,
+    Flyby,
+    Pressed,
+    PFlyby,
+    Disabled,
+}
+
+impl St {
+    fn pressed(self) -> bool {
+        matches!(self, St::Pressed | St::PFlyby)
+    }
+    fn hover(self) -> bool {
+        matches!(self, St::Flyby | St::PFlyby)
+    }
+}
+
+fn metal_rgb_s(diff: f32, spec: f32, m: &Metal, shine: i32, amt: f32) -> C3 {
+    let mut c = metal_rgb(diff, spec, m);
+    // metal_rgb adds 0.55 * spec^24; swap in this shine
+    let hi = m[3];
+    let d = amt * spec.powi(shine) - 0.55 * spec.powi(24);
+    for i in 0..3 {
+        c[i] += hi[i] * d;
+    }
+    c
+}
+
+fn scale_metal(m: &Metal, f: f32) -> Metal {
+    m.map(|c| c.map(|v| (v * f).round().clamp(0.0, 255.0)))
+}
+
+pub fn lift(c: C3, amt: f32) -> C3 {
+    c.map(|v| v + (255.0 - v) * amt)
+}
+
+fn lum(c: C3) -> f32 {
+    c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
+}
+
+/// Distance from the edge inside a mask, by repeated 3x3 erosion.
+fn dist_inside(mask: &[f32], w: usize, h: usize, maxd: usize) -> Vec<f32> {
+    let mut cur: Vec<bool> = mask.iter().map(|v| *v > 0.5).collect();
+    let mut d = vec![0f32; w * h];
+    for _ in 0..maxd {
+        for i in 0..w * h {
+            if cur[i] {
+                d[i] += 1.0;
+            }
+        }
+        let mut next = vec![false; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let mut all = true;
+                'n: for dy in -1i64..=1 {
+                    for dx in -1i64..=1 {
+                        let xx = (x as i64 + dx).clamp(0, w as i64 - 1) as usize;
+                        let yy = (y as i64 + dy).clamp(0, h as i64 - 1) as usize;
+                        if !cur[yy * w + xx] {
+                            all = false;
+                            break 'n;
+                        }
+                    }
+                }
+                next[y * w + x] = all;
+            }
+        }
+        cur = next;
+    }
+    d
+}
+
+/// Metal-rimmed plate (buttons, menu crests). `face` is w x h.
+#[allow(clippy::too_many_arguments)]
+pub fn bezel_plate(w: u32, h: u32, state: St, radius: f32, bezel: f32, face: &RgbaImage, t: &Trim) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let m: Vec<f32> = crate::img::canvas::rrect_mask(bw as u32, bh as u32, [0.0, 0.0, bw as f32 - 1.0, bh as f32 - 1.0], radius * kf)
+        .pixels()
+        .map(|p| p[0] as f32 / 255.0)
+        .collect();
+    let dist: Vec<f32> = dist_inside(&m, bw, bh, (bezel * kf + 2.0) as usize).iter().map(|d| d / kf).collect();
+    let pressed = state.pressed();
+    let mut hgt = vec![0f32; bw * bh];
+    let mut rrv = vec![0f32; bw * bh];
+    for y in 0..bh {
+        let ys = (y as f32 + 0.5) / bh as f32;
+        for x in 0..bw {
+            let xs = (x as f32 + 0.5) / bw as f32;
+            let i = y * bw + x;
+            let rr = (dist[i] / bezel).clamp(0.0, 1.0);
+            rrv[i] = rr;
+            let rim = interp(rr, &[0.0, 0.35, 0.7, 1.0], &[0.2, 1.0, 0.7, 0.0]);
+            let pillow = (1.0 - ((xs - 0.5) * 2.0).powi(4)) * (1.0 - ((ys - 0.5) * 2.0).powi(4));
+            let face_h = if rr >= 1.0 { (if pressed { -0.25 } else { 0.25 }) * pillow } else { 0.0 };
+            hgt[i] = (rim + face_h) * kf * 1.4;
+        }
+    }
+    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
+    let metal = if state == St::Disabled { scale_metal(&t.metal, 0.55) } else { t.metal };
+    let fbig = image::imageops::resize(face, bw as u32, bh as u32, image::imageops::FilterType::Triangle);
+    let glow_w = if w.min(h) > 14 { 1.6 } else { 1.0 };
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for i in 0..bw * bh {
+        let rgb = if rrv[i] >= 1.0 {
+            let q = fbig.as_raw();
+            let lit = 0.78 + 0.3 * diff[i].clamp(0.0, 1.4);
+            let mut fc = [q[i * 4] as f32 * lit, q[i * 4 + 1] as f32 * lit, q[i * 4 + 2] as f32 * lit];
+            if state.hover() {
+                let eg = (-(dist[i] - bezel).max(0.0) / glow_w).exp();
+                fc = [0, 1, 2].map(|c| fc[c] * 1.25 + t.gem[c] * eg * 0.55);
+            }
+            if pressed {
+                fc = [0, 1, 2].map(|c| fc[c] * 0.75 + t.gem[c] * 0.16);
+            }
+            if state == St::Disabled {
+                let g = lum(fc);
+                fc = fc.map(|v| g * 0.5 + v * 0.15);
+            }
+            fc
+        } else {
+            metal_rgb(diff[i], spec[i], &metal)
+        };
+        out[i] = [rgb[0], rgb[1], rgb[2], m[i] * 255.0];
+    }
+    down(&out, bw, bh, k)
+}
+
+fn interp(x: f32, xs: &[f32], ys: &[f32]) -> f32 {
+    if x <= xs[0] {
+        return ys[0];
+    }
+    for i in 1..xs.len() {
+        if x <= xs[i] {
+            let t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+            return ys[i - 1] + (ys[i] - ys[i - 1]) * t;
+        }
+    }
+    ys[ys.len() - 1]
+}
+
+/// How a glyph is drawn: raised metal, or a lit color with optional glow.
+pub enum Ink {
+    Metal,
+    Color(C3, Option<C3>),
+}
+
+/// A glyph mask (0..1, at 4x) as inlaid metal or gem, with a drop shadow.
+pub fn glyph_layer(w: u32, h: u32, mask: &[f32], ink: Ink, t: &Trim) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let (rgb, glow): (Vec<C3>, Option<C3>) = match ink {
+        Ink::Metal => {
+            let hg = ops::blur_plane(mask, bw, bh, kf * 0.5, false);
+            let (diff, spec) = shade(&hg, bw, bh, 2.5);
+            ((0..bw * bh).map(|i| metal_rgb_s(diff[i], spec[i], &t.metal, 20, 0.5)).collect(), None)
+        }
+        Ink::Color(c, g) => {
+            let hl = ops::blur_plane(mask, bw, bh, kf * 0.6, false);
+            let (diff, spec) = shade(&hl, bw, bh, 3.0);
+            ((0..bw * bh).map(|i| { let s = 180.0 * spec[i].powi(30); c.map(|v| v * (0.7 + 0.35 * diff[i]) + s) }).collect(), g)
+        }
+    };
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let i = y * bw + x;
+            let sh = if x >= k && y >= k { mask[(y - k) * bw + x - k] } else { 0.0 };
+            let a = mask[i].max(sh * 0.6);
+            let c = if mask[i] > 0.0 { rgb[i] } else { [0.0; 3] };
+            out[i] = [c[0], c[1], c[2], a * 255.0];
+        }
+    }
+    let top = down(&out, bw, bh, k);
+    match glow {
+        None => top,
+        Some(g) => {
+            let gl = ops::blur_plane(mask, bw, bh, kf * 1.4, false);
+            let gbuf: Vec<[f32; 4]> = gl.iter().map(|v| [g[0], g[1], g[2], (v * 1.4).clamp(0.0, 1.0) * 200.0]).collect();
+            let mut base = down(&gbuf, bw, bh, k);
+            ops::over(&mut base, &top);
+            base
+        }
+    }
+}
+
+/// Round metal medallion with an inlaid icon (toolbar, difficulty).
+pub fn medallion(w: u32, h: u32, state: St, mask: &[f32], t: &Trim) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let (cx, cy) = ((bw as f32 - 1.0) / 2.0, (bh as f32 - 1.0) / 2.0);
+    let rad = bw.min(bh) as f32 / 2.0 - kf * 0.6;
+    let pressed = state.pressed();
+    let mut hgt = vec![0f32; bw * bh];
+    let mut rv = vec![0f32; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let (dx, dy) = (x as f32 - cx, y as f32 - cy);
+            let r = (dx * dx + dy * dy).sqrt() / rad;
+            rv[y * bw + x] = r;
+            let ring = interp(r, &[0.0, 0.74, 0.80, 0.90, 1.0], &[0.0, 0.0, 1.0, 0.7, 0.1]);
+            let beads = if (r - 0.90).abs() < 0.05 && (dy.atan2(dx) * 12.0).cos() > 0.6 { 0.5 } else { 0.0 };
+            let face = if r < 0.76 { (1.0 - (r / 0.76).powi(2)).clamp(0.0, 1.0).sqrt() * (if pressed { -0.25 } else { 0.25 }) } else { 0.0 };
+            hgt[y * bw + x] = (ring + beads) * kf * 1.6 + face * kf * 4.0;
+        }
+    }
+    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
+    let metal = if state == St::Disabled { scale_metal(&t.metal, 0.5) } else { t.metal };
+    let face = t.patch(700, 140, bw as u32, bh as u32, 0.55);
+    let fr = face.as_raw();
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for i in 0..bw * bh {
+        let r = rv[i];
+        let rgb = if r < 0.76 {
+            let lit = 0.7 + 0.35 * diff[i].clamp(0.0, 1.4);
+            let mut fc = [fr[i * 4] as f32 * lit, fr[i * 4 + 1] as f32 * lit, fr[i * 4 + 2] as f32 * lit];
+            if state.hover() {
+                let s = 0.25 + 0.35 * smooth(0.3, 0.76, r);
+                fc = [0, 1, 2].map(|c| fc[c] * 1.2 + t.gem[c] * s);
+            }
+            if pressed {
+                fc = [0, 1, 2].map(|c| fc[c] * 0.7 + t.gem[c] * 0.22);
+            }
+            if state == St::Disabled {
+                let g = lum(fc) * 0.5;
+                fc = [g; 3];
+            }
+            fc
+        } else {
+            metal_rgb(diff[i], spec[i], &metal)
+        };
+        out[i] = [rgb[0], rgb[1], rgb[2], if r <= 1.0 { 255.0 } else { 0.0 }];
+    }
+    let mut base = down(&out, bw, bh, k);
+    let ink = match state {
+        St::Disabled => Ink::Color(metal_dim(&t.metal), None),
+        St::Flyby | St::PFlyby => Ink::Color(lift(t.gem, 0.45), Some(t.gem)),
+        St::Pressed => Ink::Color(lift(t.gem, 0.45), None),
+        St::Normal => Ink::Metal,
+    };
+    ops::over(&mut base, &glyph_layer(w, h, mask, ink, t));
+    base
+}
+
+fn metal_dim(m: &Metal) -> C3 {
+    m[1].map(|v| (v * 0.6).round())
+}
+
+/// Menu-bar crest: a metal-rimmed plate with an inlaid icon.
+pub fn crest(w: u32, h: u32, state: St, mask: &[f32], t: &Trim) -> RgbaImage {
+    let face = t.patch(101, 333, w, h, 0.62);
+    let mut plate = bezel_plate(w, h, state, (w / 7).max(4) as f32, 3.0, &face, t);
+    let ink = match state {
+        St::Disabled => Ink::Color(metal_dim(&t.metal), None),
+        St::Flyby | St::PFlyby => Ink::Color(lift(t.gem, 0.4), Some(t.gem)),
+        St::Pressed => Ink::Color(lift(t.gem, 0.4), None),
+        St::Normal => Ink::Metal,
+    };
+    ops::over(&mut plate, &glyph_layer(w, h, mask, ink, t));
+    plate
+}
+
+// ------------------------------------------------------------ glyphs
+
+static SERIF: &[u8] = include_bytes!("../../assets/fonts/DejaVuSerif-Bold.ttf");
+
+/// Draw white shapes on black at W x H and return the coverage (0..1).
+pub fn mask_of(bw: u32, bh: u32, f: impl FnOnce(&mut Canvas)) -> Vec<f32> {
+    let mut c = Canvas::new(bw, bh, 1);
+    c.rect([0.0, 0.0, bw as f32 - 1.0, bh as f32 - 1.0], Some([0, 0, 0, 255]), None, 1.0);
+    f(&mut c);
+    c.to_rgba().pixels().map(|p| p[0] as f32 / 255.0).collect()
+}
+
+/// Add serif text (centered on its ink at cx, cy) into a mask.
+pub fn text_into(mask: &mut [f32], bw: u32, bh: u32, txt: &str, em: f32, cx: f32, cy: f32) {
+    use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+    let px = em * EM_TO_PX;
+    let font = FontRef::try_from_slice(SERIF).unwrap();
+    let sf = font.as_scaled(PxScale::from(px));
+    let mut outlines = vec![];
+    let mut x = 0.0;
+    for ch in txt.chars() {
+        let gid = font.glyph_id(ch);
+        let g = gid.with_scale_and_position(PxScale::from(px), ab_glyph::point(x, sf.ascent()));
+        x += sf.h_advance(gid);
+        if let Some(o) = font.outline_glyph(g) {
+            outlines.push(o);
+        }
+    }
+    if outlines.is_empty() {
+        return;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for o in &outlines {
+        let b = o.px_bounds();
+        x0 = x0.min(b.min.x);
+        y0 = y0.min(b.min.y);
+        x1 = x1.max(b.max.x);
+        y1 = y1.max(b.max.y);
+    }
+    let (ox, oy) = (cx - (x0 + x1) / 2.0, cy - (y0 + y1) / 2.0);
+    for o in &outlines {
+        let b = o.px_bounds();
+        o.draw(|gx, gy, c| {
+            let (px_, py_) = ((b.min.x + ox) as i64 + gx as i64, (b.min.y + oy) as i64 + gy as i64);
+            if px_ >= 0 && py_ >= 0 && (px_ as u32) < bw && (py_ as u32) < bh {
+                let i = py_ as usize * bw as usize + px_ as usize;
+                mask[i] = mask[i].max(c.min(1.0));
+            }
+        });
+    }
+}
+
+/// PIL sizes fonts by the em; ab_glyph by ascent - descent (DejaVu: 1.164 em).
+const EM_TO_PX: f32 = 1.164;
+
+/// Width of serif text at an em size (PIL-style).
+pub fn text_width(txt: &str, em: f32) -> f32 {
+    use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+    let px = em * EM_TO_PX;
+    let font = FontRef::try_from_slice(SERIF).unwrap();
+    let sf = font.as_scaled(PxScale::from(px));
+    txt.chars().map(|c| sf.h_advance(font.glyph_id(c))).sum()
+}
+
+/// Toolbar icon mask in the medallion face (26-unit design grid), at 4x.
+pub fn toolbar_glyph(kind: &str, w: u32, h: u32) -> Vec<f32> {
+    let (bw, bh) = (w * 4, h * 4);
+    let wf = bw as f32;
+    let s = wf * 0.70 / 26.0;
+    let o = wf * 0.15;
+    let c = wf / 2.0;
+    let lw = (2.2f32 * 4.0).floor().max(2.0);
+    let p = |x: f32, y: f32| (o + x * s, o + y * s);
+    let wh = [255, 255, 255, 255];
+    let bk = [0, 0, 0, 255];
+    let mut m = mask_of(bw, bh, |d| match kind {
+        "Inventory" => {
+            let (a, b) = (p(8.0, 9.0), p(18.0, 20.0));
+            d.rrect([a.0, a.1, b.0, b.1], 2.0 * s, None, Some(wh), lw);
+            d.line(&[p(8.0, 13.0), p(18.0, 13.0)], wh, lw, false);
+            let (a, b) = (p(10.0, 5.5), p(16.0, 11.0));
+            d.arc([a.0, a.1, b.0, b.1], 180.0, 360.0, wh, lw);
+            let (a, b) = (p(12.0, 14.5), p(14.0, 16.5));
+            d.rect([a.0, a.1, b.0, b.1], Some(wh), None, 1.0);
+        }
+        "PetInfo" => {
+            let (a, b) = (p(9.5, 13.0), p(16.5, 19.5));
+            d.ellipse([a.0, a.1, b.0, b.1], Some(wh), None, 1.0);
+            for (x, y) in [(8.0, 10.5), (11.0, 7.5), (15.0, 7.5), (18.0, 10.5)] {
+                let (a, b) = (p(x - 1.8, y - 1.8), p(x + 1.8, y + 1.8));
+                d.ellipse([a.0, a.1, b.0, b.1], Some(wh), None, 1.0);
+            }
+        }
+        "Options" => {
+            let (r1, r2) = (4.4 * s, 7.0 * s);
+            let pts: Vec<(f32, f32)> = (0..16)
+                .map(|i| {
+                    let a = i as f32 * std::f32::consts::PI / 8.0;
+                    let r = if i % 2 == 0 { r2 } else { r1 };
+                    (c + r * a.cos(), c + r * a.sin())
+                })
+                .collect();
+            d.polygon(&pts, Some(wh), None, 1.0);
+            d.ellipse([c - 2.2 * s, c - 2.2 * s, c + 2.2 * s, c + 2.2 * s], Some(bk), None, 1.0);
+        }
+        "Hotbox" => {
+            for (x, y) in [(7.5, 7.5), (14.0, 7.5), (7.5, 14.0), (14.0, 14.0)] {
+                let (a, b) = (p(x, y), p(x + 4.5, y + 4.5));
+                d.rrect([a.0, a.1, b.0, b.1], s, Some(wh), None, 1.0);
+            }
+        }
+        "Buff" => {
+            let pts = [p(13.0, 5.5), p(14.8, 11.2), p(20.5, 13.0), p(14.8, 14.8), p(13.0, 20.5), p(11.2, 14.8), p(5.5, 13.0), p(11.2, 11.2)];
+            d.polygon(&pts, Some(wh), None, 1.0);
+        }
+        "Actions" => {
+            d.line(&[p(7.0, 19.0), p(19.0, 7.0)], wh, lw, false);
+            d.line(&[p(7.0, 7.0), p(19.0, 19.0)], wh, lw, false);
+            d.line(&[p(5.5, 15.5), p(10.5, 20.5)], wh, lw, false);
+            d.line(&[p(15.5, 20.5), p(20.5, 15.5)], wh, lw, false);
+        }
+        "CastSpell" => {
+            d.line(&[p(13.0, 9.0), p(13.0, 19.0)], wh, lw, false);
+            d.polygon(&[p(13.0, 9.0), p(6.5, 7.5), p(6.5, 17.5), p(13.0, 19.0)], None, Some(wh), lw);
+            d.polygon(&[p(13.0, 9.0), p(19.5, 7.5), p(19.5, 17.5), p(13.0, 19.0)], None, Some(wh), lw);
+        }
+        "Friends" => {
+            for (x, sc) in [(10.0, 1.0), (16.0, 0.85)] {
+                let (a, b) = (p(x - 2.4 * sc, 7.0), p(x + 2.4 * sc, 7.0 + 4.8 * sc));
+                d.ellipse([a.0, a.1, b.0, b.1], Some(wh), None, 1.0);
+                // upper half of an ellipse (a pie slice from 180 to 360 degrees)
+                let (a, b) = (p(x - 4.2 * sc, 13.0), p(x + 4.2 * sc, 22.0));
+                let (ecx, ecy, rx, ry) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (b.0 - a.0) / 2.0, (b.1 - a.1) / 2.0);
+                let pts: Vec<(f32, f32)> = (0..=24)
+                    .map(|j| {
+                        let t = std::f32::consts::PI * (1.0 + j as f32 / 24.0);
+                        (ecx + rx * t.cos(), ecy + ry * t.sin())
+                    })
+                    .collect();
+                d.polygon(&pts, Some(wh), None, 1.0);
+            }
+        }
+        _ => {}
+    });
+    if kind == "Help" {
+        text_into(&mut m, bw, bh, "?", (15.0 * s).floor(), c, c);
+    }
+    m
+}
+
+/// The menu bar's EQ button: a heater shield with a cross cut into it.
+pub fn shield_glyph(w: u32, h: u32) -> Vec<f32> {
+    let (bw, bh) = (w * 4, h * 4);
+    let (wf, hf) = (bw as f32, bh as f32);
+    let (x0, y0, x1, y1) = (wf * 0.24, hf * 0.17, wf * 0.76, hf * 0.85);
+    let mw = (x0 + x1) / 2.0;
+    let mut pts = vec![(x0, y0), (x1, y0), (x1, y0 + (y1 - y0) * 0.42)];
+    for j in 0..=12 {
+        let t = j as f32 / 12.0;
+        // right curve down to the point
+        let a = t * std::f32::consts::FRAC_PI_2;
+        pts.push((mw + (x1 - mw) * a.cos(), y0 + (y1 - y0) * (0.42 + 0.58 * a.sin())));
+    }
+    for j in 0..=12 {
+        let t = j as f32 / 12.0;
+        let a = std::f32::consts::FRAC_PI_2 * (1.0 - t);
+        pts.push((mw - (mw - x0) * a.cos(), y0 + (y1 - y0) * (0.42 + 0.58 * a.sin())));
+    }
+    pts.push((x0, y0 + (y1 - y0) * 0.42));
+    let lw = (wf * 0.07).max(2.0);
+    mask_of(bw, bh, |d| {
+        d.polygon(&pts, Some([255, 255, 255, 255]), None, 1.0);
+        d.line(&[(mw, y0 + hf * 0.08), (mw, y1 - hf * 0.12)], [0, 0, 0, 255], lw, false);
+        d.line(&[(x0 + wf * 0.07, y0 + (y1 - y0) * 0.36), (x1 - wf * 0.07, y0 + (y1 - y0) * 0.36)], [0, 0, 0, 255], lw, false);
+    })
+}
+
+/// The marketplace button: a coin pouch (with a coin for flash sales).
+pub fn pouch_glyph(w: u32, h: u32, sale: bool) -> Vec<f32> {
+    let (bw, bh) = (w * 4, h * 4);
+    let s = bw as f32 / 42.0;
+    let p = |x: f32, y: f32| (x * s, y * s);
+    let wh = [255, 255, 255, 255];
+    let bk = [0, 0, 0, 255];
+    mask_of(bw, bh, |d| {
+        d.polygon(&[p(14.0, 14.0), p(28.0, 14.0), p(33.0, 26.0), p(30.0, 33.0), p(12.0, 33.0), p(9.0, 26.0)], Some(wh), None, 1.0);
+        d.polygon(&[p(16.0, 9.0), p(26.0, 9.0), p(28.0, 14.0), p(14.0, 14.0)], Some(wh), None, 1.0);
+        d.line(&[p(13.0, 15.5), p(29.0, 15.5)], bk, (1.2f32 * 4.0).floor().max(1.0), false);
+        let e = |a: (f32, f32), b: (f32, f32)| [a.0, a.1, b.0, b.1];
+        d.ellipse(e(p(18.0, 20.0), p(24.0, 26.0)), Some(bk), None, 1.0);
+        d.ellipse(e(p(19.3, 21.3), p(22.7, 24.7)), Some(wh), None, 1.0);
+        if sale {
+            d.ellipse(e(p(26.0, 5.0), p(36.0, 15.0)), Some(wh), None, 1.0);
+            d.ellipse(e(p(28.0, 7.0), p(34.0, 13.0)), Some(bk), None, 1.0);
+        }
+    })
+}
+
+/// Difficulty medallion numeral mask.
+pub fn numeral_glyph(w: u32, h: u32, txt: &str) -> Vec<f32> {
+    let (bw, bh) = (w * 4, h * 4);
+    let mut size = (bh as f32 * 0.36).floor();
+    while text_width(txt, size) > bw as f32 * 0.46 && size > 8.0 {
+        size -= 1.0;
+    }
+    let mut m = vec![0f32; (bw * bh) as usize];
+    text_into(&mut m, bw, bh, txt, size, bw as f32 / 2.0, bh as f32 / 2.0);
+    m
+}
+
+// ------------------------------------------------------------ slots
+
+/// Small caps lettering cut into metal (slot labels), w x h.
+pub fn engraved_text(w: u32, h: u32, txt: &str, size: f32, color: C3) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let mut m = vec![0f32; bw * bh];
+    text_into(&mut m, bw as u32, bh as u32, txt, size * k as f32, bw as f32 / 2.0, bh as f32 / 2.0 - 0.5 * k as f32);
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let mut sh = 0f32;
+            for dy in -1i64..=1 {
+                for dx in -1i64..=1 {
+                    let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+                    if xx >= 0 && yy >= 0 && (xx as usize) < bw && (yy as usize) < bh {
+                        sh = sh.max(m[yy as usize * bw + xx as usize]);
+                    }
+                }
+            }
+            let v = m[y * bw + x];
+            out[y * bw + x] = [color[0] * v, color[1] * v, color[2] * v, (v * 235.0).max(sh * 150.0)];
+        }
+    }
+    down(&out, bw, bh, k)
+}
+
+/// Item slot: a recessed well with a metal frame and corner studs.
+pub fn slot(w: u32, h: u32, label: Option<&str>, t: &Trim) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let face = t.patch(500, 77, w, h, 0.32);
+    let fbig = image::imageops::resize(&face, bw as u32, bh as u32, image::imageops::FilterType::Triangle);
+    let fr = fbig.as_raw();
+    let studs = w.min(h) >= 24;
+    let stud_c = [(3.2, 3.2), (w as f32 - 3.2, 3.2), (3.2, h as f32 - 3.2), (w as f32 - 3.2, h as f32 - 3.2)];
+    let mut hgt = vec![0f32; bw * bh];
+    let mut well = vec![false; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let (xs, ys) = (x as f32, y as f32);
+            let edge = xs.min(bw as f32 - 1.0 - xs).min(ys.min(bh as f32 - 1.0 - ys)) / kf;
+            let mut hv = interp(edge, &[0.0, 0.4, 1.0, 1.6, 2.2], &[0.3, 1.0, 0.6, 0.1, 0.0]) * kf * 1.3;
+            let mut wl = edge > 1.6;
+            if studs {
+                for (cx, cy) in stud_c {
+                    let rr = ((xs - cx * kf).powi(2) + (ys - cy * kf).powi(2)).sqrt() / (1.6 * kf);
+                    hv += (1.0 - rr * rr).clamp(0.0, 1.0).sqrt() * kf * 1.4;
+                    wl = wl && rr > 1.1;
+                }
+            }
+            hgt[y * bw + x] = hv;
+            well[y * bw + x] = wl;
+        }
+    }
+    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let i = y * bw + x;
+            out[i] = if well[i] {
+                let sh = (1.0 - (x.min(y) as f32) / (kf * 6.0)).clamp(0.0, 1.0);
+                let f = 1.0 - 0.55 * sh;
+                [fr[i * 4] as f32 * f, fr[i * 4 + 1] as f32 * f, fr[i * 4 + 2] as f32 * f, 200.0]
+            } else {
+                let c = metal_rgb(diff[i], spec[i], &t.metal);
+                [c[0], c[1], c[2], 255.0]
+            };
+        }
+    }
+    let mut res = down(&out, bw, bh, k);
+    if let Some(l) = label {
+        let size = if l.len() <= 4 { 7.0 } else { 6.0 };
+        ops::over(&mut res, &engraved_text(w, h, l, size, lift(t.metal[2], 0.10)));
+    }
+    res
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Frame {
+    Empty,
+    Flyby,
+    Disabled,
+}
+
+/// Hotbutton / spell gem frame: a metal bezel with an open center.
+/// `ornate`: gem studs at the corners.
+pub fn frame_square(w: u32, h: u32, state: Frame, ornate: bool, t: &Trim) -> RgbaImage {
+    let k = 4usize;
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let bwid = if ornate { 2.6 } else { 2.0 };
+    let mut hgt = vec![0f32; bw * bh];
+    let mut edge = vec![0f32; bw * bh];
+    for y in 0..bh {
+        for x in 0..bw {
+            let (xs, ys) = (x as f32, y as f32);
+            let e = xs.min(bw as f32 - 1.0 - xs).min(ys.min(bh as f32 - 1.0 - ys)) / kf;
+            edge[y * bw + x] = e;
+            let r = (e / bwid).clamp(0.0, 1.2);
+            hgt[y * bw + x] = interp(r, &[0.0, 0.25, 0.6, 1.0, 1.01], &[0.2, 1.0, 0.65, 0.15, 0.0]) * kf * 1.4;
+        }
+    }
+    let (diff, spec) = shade(&hgt, bw, bh, 1.0);
+    let metal = if state == Frame::Disabled { scale_metal(&t.metal, 0.5) } else { t.metal };
+    let mut out = vec![[0f32; 4]; bw * bh];
+    for i in 0..bw * bh {
+        out[i] = if edge[i] <= bwid {
+            let c = metal_rgb(diff[i], spec[i], &metal);
+            [c[0], c[1], c[2], 255.0]
+        } else {
+            match state {
+                Frame::Flyby => {
+                    let gl = (-(edge[i] - bwid).max(0.0) / 3.5).exp();
+                    [t.gem[0], t.gem[1], t.gem[2], gl * 150.0 + 25.0]
+                }
+                Frame::Disabled => [10.0, 10.0, 10.0, 200.0],
+                Frame::Empty => [0.0; 4],
+            }
+        };
+    }
+    let mut res = down(&out, bw, bh, k);
+    if ornate && state != Frame::Disabled {
+        let s = ((w.min(h) as f32 * 0.2) as u32).max(5);
+        let g = gem(s, t.gem, if state == Frame::Flyby { 1.1 } else { 0.85 }, &t.metal, false);
+        for (x, y) in [(0, 0), (w - s, 0), (0, h - s), (w - s, h - s)] {
+            ops::over_at(&mut res, &g, x as i64, y as i64);
+        }
+    }
+    if state == Frame::Disabled {
+        let (bwu, bhu) = (bw as f32, bh as f32);
+        let p = bwu * 0.3;
+        let m = mask_of(bw as u32, bh as u32, |d| {
+            d.line(&[(p, p), (bwu - p, bhu - p)], [255, 255, 255, 255], 6.0, false);
+            d.line(&[(p, bhu - p), (bwu - p, p)], [255, 255, 255, 255], 6.0, false);
+        });
+        ops::over(&mut res, &glyph_layer(w, h, &m, Ink::Color([150.0, 30.0, 30.0], None), t));
+    }
+    res
+}

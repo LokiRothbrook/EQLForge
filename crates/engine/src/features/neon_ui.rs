@@ -12,8 +12,8 @@ use anyhow::Result;
 use image::{GrayImage, RgbaImage};
 use rand::{Rng, SeedableRng};
 
-const CHECK_TEXT: Rgb = (255, 150, 236);
-const HOVER_TEXT: Rgb = (206, 150, 255);
+pub const CHECK_TEXT: Rgb = (255, 150, 236);
+pub const HOVER_TEXT: Rgb = (206, 150, 255);
 
 fn color_block(nl: &str, tag: &str, c: Rgb) -> String {
     format!("<{tag}>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</{tag}>", c.0, c.1, c.2)

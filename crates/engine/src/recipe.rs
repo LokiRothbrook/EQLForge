@@ -576,6 +576,8 @@ impl Recipe {
                 self.look.frames = "line".into();
                 self.look.chrome = "tinted".into();
                 self.look.titles = "metal".into();
+                self.look.icons = "metal".into();
+                self.look.slots = "metal".into();
                 self.frames.metal = String::new();
                 self.background.material = "fantasy".into();
                 self.background.seed = 7;

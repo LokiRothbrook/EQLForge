@@ -196,7 +196,7 @@ function MetalPicker(p: Props) {
   return (
     <div className="card">
       <h3>Metal</h3>
-      <p className="small muted">The rims and scrollwork. The gem and the thin line under the panel use your accent color; the panel is a dark piece of your window texture.</p>
+      <p className="small muted">One metal for every Fantasy metal part (title bars, icons, item slots). Gems use your accent color; faces and panels are dark pieces of your window texture.</p>
       <div className="presets" style={{ marginTop: 10 }}>
         <button className={`preset ${cur === "" ? "active" : ""}`} onClick={() => pick("")}>
           <div className="bar" style={{ background: swatch(auto) }} />
@@ -210,6 +210,90 @@ function MetalPicker(p: Props) {
         ))}
       </div>
       <p className="hint" style={{ marginTop: 8 }}>{cls ? `Auto uses the metal your Fantasy class had in Heraldry.` : "Auto uses gold. Pick a Fantasy color set to match a class's metal."}</p>
+    </div>
+  );
+}
+
+/** A part's own color (scrollbars, slots): sets the part's main and accent. */
+function PartColor(p: Props & { id: string; title: string; desc: string }) {
+  const r = p.recipe;
+  const o = r.parts[p.id] ?? {};
+  const own = o.main ?? o.accent ?? null;
+  const setColor = (c: string | null) => {
+    const parts = { ...r.parts };
+    if (c) parts[p.id] = { main: c, accent: c };
+    else delete parts[p.id];
+    p.setRecipe({ ...r, parts });
+  };
+  return (
+    <div className="card">
+      <h3>{p.title}</h3>
+      <p className="small muted">{p.desc}</p>
+      <div className="row" style={{ marginTop: 8 }}>
+        <Check label="Use my own color" checked={!!own} onChange={(v) => setColor(v ? r.palette.accent : null)} />
+        {own && <ColorInput label="" value={own} onChange={setColor} />}
+        {!own && <span className="small faint">Following your main and accent colors.</span>}
+      </div>
+    </div>
+  );
+}
+
+/** A close-up preview for one section, built from the player's own files. */
+function Closeup({ game, recipe, kind, title }: { game: string | null; recipe: Recipe; kind: string; title: string }) {
+  const [img, setImg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
+  const key = JSON.stringify(recipe);
+  useEffect(() => {
+    if (!game) return;
+    const my = ++seq.current;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const u = await api.closeup(game, recipe, kind);
+        if (my === seq.current) setImg(u);
+      } catch {
+        /* the main preview shows errors */
+      } finally {
+        if (my === seq.current) setBusy(false);
+      }
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, key, kind]);
+  if (!game) return null;
+  return (
+    <div className="card">
+      <h3>{title}</h3>
+      <div className="preview-frame" style={{ marginTop: 8 }}>
+        {img ? <img src={img} alt={title} /> : <div className="preview-empty" style={{ aspectRatio: "560/300" }}>Building close-up…</div>}
+        {busy && img && <span className="busy">Updating…</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Animated liquid bars in the player's bar colors. */
+function LiquidPreview({ recipe }: { recipe: Recipe }) {
+  const [frames, setFrames] = useState<string[]>([]);
+  const [i, setI] = useState(0);
+  const key = `${recipe.gauges.hp}${recipe.gauges.mana}${recipe.gauges.endurance}`;
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => api.liquidFrames(recipe).then((f) => live && setFrames(f)).catch(() => {}), 250);
+    return () => { live = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => {
+    if (frames.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % frames.length), 210);
+    return () => clearInterval(t);
+  }, [frames]);
+  if (!frames.length) return null;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="small muted" style={{ marginBottom: 4 }}>{recipe.gauges.liquid ? "Your liquid bars:" : "What liquid bars look like (turn them on above):"}</div>
+      <img src={frames[i % frames.length]} alt="Liquid bars" style={{ display: "block", borderRadius: 6, border: "1px solid var(--line)", maxWidth: "100%" }} />
     </div>
   );
 }
@@ -588,6 +672,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             <div className="row" style={{ marginTop: 14 }}>
               <Check label="Liquid bars (sloshing surface and rising bubbles), works with either style" checked={r.gauges.liquid} onChange={(v) => set({ gauges: { ...r.gauges, liquid: v } })} />
             </div>
+            <LiquidPreview recipe={r} />
           </div>
           </>
         );
@@ -648,21 +733,32 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["neon", "Glass buttons", "Dark glass with a colored edge that glows on hover."],
             ]} />
             <PartChoice title="Scrollbars" value={L.scrollbars} onChange={(v) => setLook({ scrollbars: v })} options={[
-              ["stock", "Game's own", ""],
-              ["neon", "Neon", "Rounded arrows and a glowing thumb."],
+              ["stock", "Game's own", "The game's scrollbars. Give them your own color below if you like."],
+              ["neon", "Rounded", "Rounded arrows, a slim center line and a softly glowing thumb."],
             ]} />
+            <PartColor {...p} id="scrollbars" title="Scrollbar color" desc={L.scrollbars === "neon" ? "The arrows, thumb and line." : "Tints the game's own scrollbar art."} />
             <PartChoice title="Icons" value={L.icons} onChange={(v) => setLook({ icons: v })} options={[
               ["stock", "Game's own", "Toolbar, menu bar, difficulty selector and slider bars."],
               ["neon", "Neon line icons", "Line-art toolbar icons, an EQL sign menu button, lightning difficulty rings."],
+              ["metal", "Fantasy metal", "Metal medallions with engraved icons, a shield crest and coin pouch on the menu bar, numeral difficulty medallions (from the Heraldry themes)."],
             ]} />
+            {L.icons === "metal" && <MetalPicker {...p} />}
+            <Closeup game={p.game} recipe={r} kind="icons" title="Icons close-up" />
           </>
         );
       case "slots":
         return (
-          <PartChoice title="Item slots, spell gems and hotbuttons" value={L.slots} onChange={(v) => setLook({ slots: v })} options={[
-            ["stock", "Game's own", "The game's recessed boxes."],
-            ["neon", "Bracketed", "Corner brackets, labeled equipment slots, glowing spell gem frames."],
-          ]} />
+          <>
+            <PartChoice title="Item slots, spell gems and hotbuttons" value={L.slots} onChange={(v) => setLook({ slots: v })} options={[
+              ["stock", "Game's own", "The game's recessed boxes. Give them your own color below if you like."],
+              ["neon", "Bracketed", "Corner brackets, labeled equipment slots, glowing spell gem frames."],
+              ["metal", "Fantasy metal", "Metal frames with corner studs and engraved labels, gem-studded spell gem frames, metal hotbutton frames (from the Heraldry themes)."],
+            ]} />
+            <PartColor {...p} id="slots" title={L.slots === "metal" ? "Gem color" : "Slot color"}
+              desc={L.slots === "metal" ? "The gems on spell gem frames and the hotbutton hover glow. The metal is picked in Title bars or Icons." : L.slots === "neon" ? "The brackets, labels and glows." : "Tints the game's own slot and hotbutton art."} />
+            {L.slots === "metal" && <MetalPicker {...p} />}
+            <Closeup game={p.game} recipe={r} kind="slots" title="Slots close-up" />
+          </>
         );
       case "art":
         return (
@@ -677,6 +773,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["stock", "Game's own", "Yellow selected tabs and hover text."],
               ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
             ]} />
+            <Closeup game={p.game} recipe={r} kind="art" title="Window art & text close-up" />
           </>
         );
       case "cursors":

@@ -168,3 +168,52 @@ fn desync(b: &mut Builder) -> usize {
     }
     total
 }
+
+/// Preview frames: three bars (health, mana, endurance at 82/64/93%) tinted
+/// like the game does, every second frame of the loop.
+pub fn preview_frames(r: &crate::recipe::Recipe) -> Vec<RgbaImage> {
+    use crate::color::parse_hex;
+    let g = &r.gauges;
+    let cols = [parse_hex(&g.hp).unwrap_or((200, 40, 40)), parse_hex(&g.mana).unwrap_or((28, 118, 236)), parse_hex(&g.endurance).unwrap_or((228, 138, 22))];
+    let fills = [0.82f32, 0.64, 0.93];
+    let bubs: Vec<Vec<Bubble>> = (0..3).map(bubbles).collect();
+    let (bw, bh, gap) = (300u32, 14u32, 8u32);
+    (0..FRAMES)
+        .into_par_iter()
+        .step_by(2)
+        .map(|i| {
+            let mut out = RgbaImage::from_pixel(bw + 16, 3 * bh + 2 * gap + 16, Rgba([16, 15, 19, 255]));
+            for (k, col) in cols.iter().enumerate() {
+                let f = frame(k, i, &bubs[k]);
+                let f = image::imageops::resize(&f, bw, bh, image::imageops::FilterType::Triangle);
+                let y0 = 8 + k as u32 * (bh + gap);
+                let wfill = (bw as f32 * fills[k]) as u32;
+                for y in 0..bh {
+                    for x in 0..bw {
+                        let p = if x < wfill {
+                            let l = f.get_pixel(x, y)[0] as f32 / 255.0;
+                            Rgba([(col.0 as f32 * l) as u8, (col.1 as f32 * l) as u8, (col.2 as f32 * l) as u8, 255])
+                        } else {
+                            Rgba([34, 32, 38, 255])
+                        };
+                        out.put_pixel(8 + x, y0 + y, p);
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn liquid_preview_frames_move() {
+        let f = super::preview_frames(&crate::recipe::Recipe::default());
+        assert_eq!(f.len(), 48);
+        assert_ne!(f[0], f[10], "frames should differ");
+        if let Ok(dir) = std::env::var("EQLF_TEST_OUT") {
+            f[0].save(format!("{dir}/liquid0.png")).unwrap();
+        }
+    }
+}

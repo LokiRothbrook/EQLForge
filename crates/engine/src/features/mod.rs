@@ -47,6 +47,20 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
     full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect()
 }
 
+/// The steps a section close-up needs: icons alone, or the preview steps
+/// (plus checkboxes for the window art close-up).
+pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
+    const ICONS: &[&str] = &["Slider bars", "Toolbar icons", "Menu bar buttons", "Difficulty selector", "Metal icons"];
+    if kind == "icons" {
+        return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
+    }
+    let mut keep: Vec<Step> = preview_pipeline(r);
+    if kind == "art" {
+        keep.extend(full_pipeline(r).into_iter().filter(|s| s.label == "Checkboxes" || s.label == "Slider bars" || s.label == "Metal icons"));
+    }
+    keep
+}
+
 fn full_pipeline(r: &Recipe) -> Vec<Step> {
     let l = &r.look;
     let neon = |v: &str| v == "neon";
@@ -86,20 +100,30 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         s.push(step("Checkboxes", neon_ui::checkboxes));
         s.push(step("Spellbook page arrows", spellbook::page_arrows));
     }
+    let own = |id: &str| r.parts.get(id).map(|o| o.main.is_some() || o.accent.is_some()).unwrap_or(false);
     if neon(&l.scrollbars) {
         s.push(step("Painting scrollbars", neon_base::scrollbars));
+    } else if own("scrollbars") {
+        s.push(step("Tinting scrollbars", tinted::tint_scrollbars));
     }
     if neon(&l.gauges) {
         s.push(step("Painting gauges", neon_base::gauges));
     }
-    if neon(&l.slots) {
-        s.push(step("Item slots, spell gems, hotbuttons", neon_extras::slots));
+    match l.slots.as_str() {
+        "neon" => s.push(step("Item slots, spell gems, hotbuttons", neon_extras::slots)),
+        "metal" => s.push(step("Metal item slots and hotbuttons", heraldry::metal_slots)),
+        _ if own("slots") => s.push(step("Tinting item slots", tinted::tint_slots)),
+        _ => {}
     }
-    if neon(&l.icons) {
-        s.push(step("Slider bars", neon_extras::slider_fill));
-        s.push(step("Toolbar icons", neon_extras::toolbar));
-        s.push(step("Menu bar buttons", neon_ui::menu_buttons));
-        s.push(step("Difficulty selector", neon_ui::difficulty));
+    match l.icons.as_str() {
+        "neon" => {
+            s.push(step("Slider bars", neon_extras::slider_fill));
+            s.push(step("Toolbar icons", neon_extras::toolbar));
+            s.push(step("Menu bar buttons", neon_ui::menu_buttons));
+            s.push(step("Difficulty selector", neon_ui::difficulty));
+        }
+        "metal" => s.push(step("Metal icons", heraldry::metal_icons)),
+        _ => {}
     }
     common(r, &mut s);
     if r.spellbook.style == "galaxy" {

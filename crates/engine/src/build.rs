@@ -25,6 +25,8 @@ pub struct Builder {
     pub part_ids: Vec<String>,
     /// Part painted pixels belong to while a feature runs.
     pub current_part: u8,
+    /// Heraldry metal/gem/material, painted once per build when needed.
+    pub trim: Option<std::sync::Arc<crate::paint::heraldry::Trim>>,
     claimed: HashSet<(String, u32, u32, u32, u32)>,
     pub log: Vec<String>,
     pub warnings: Vec<String>,
@@ -46,6 +48,7 @@ impl Builder {
             remap: remap.clone(),
             part_remaps: vec![remap],
             part_ids: vec!["*".into()],
+            trim: None,
             current_part: 0,
             recipe,
             claimed: HashSet::new(),
@@ -59,6 +62,9 @@ impl Builder {
     }
 
     fn setup_parts(&mut self) {
+        // "exact": art painted in its final colors (Heraldry metal and gems)
+        self.part_ids.push("exact".into());
+        self.part_remaps.push(Remap::identity());
         let mut parts = self.recipe.parts.clone();
         // "use my own border color" = the frames part's main color
         if let Some(bc) = self.recipe.frames.border_color.clone() {
@@ -289,6 +295,12 @@ impl Builder {
     }
 
     /// Only what the preview scene shows.
+    /// The steps a section close-up needs.
+    pub fn run_closeup(&mut self, kind: &str) -> Result<()> {
+        let steps = features::closeup_pipeline(&self.recipe, kind);
+        self.run_steps(steps, &mut |_, _| {})
+    }
+
     pub fn run_preview(&mut self) -> Result<()> {
         let steps = features::preview_pipeline(&self.recipe);
         self.run_steps(steps, &mut |_, _| {})

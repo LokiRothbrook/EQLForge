@@ -237,6 +237,29 @@ async fn preview(game: PathBuf, recipe: Recipe) -> Res<String> {
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
+/// Close-up preview for a Customize section ("icons", "slots", "art").
+#[tauri::command]
+async fn closeup(game: PathBuf, recipe: Recipe, kind: String) -> Res<String> {
+    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::closeup_png(&game, &recipe, &kind))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
+/// Liquid bar animation frames as PNG data URLs.
+#[tauri::command]
+async fn liquid_frames(recipe: Recipe) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        eqlforge_engine::liquid_frames(&recipe)
+            .into_iter()
+            .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[derive(Clone, Serialize)]
 struct Progress {
     fraction: f32,
@@ -567,6 +590,8 @@ pub fn run() {
             import_recipe,
             export_recipe,
             preview,
+            closeup,
+            liquid_frames,
             build_skin,
             list_snapshots,
             create_snapshot,

@@ -283,3 +283,179 @@ pub fn render_png(b: &mut Builder) -> Vec<u8> {
     image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok();
     out.into_inner()
 }
+
+/// The icons the "Icons" choice changes: toolbar (normal and hover), menu
+/// bar buttons, difficulty selector and a slider bar.
+pub fn icons_scene(b: &mut Builder) -> RgbaImage {
+    let (sw, sh) = (560u32, 300u32);
+    let mut im = ops::vgrad(sw, sh, (30, 28, 34), (16, 15, 19), 255);
+    let label = |im: &mut RgbaImage, s: &str, y: i64| text(im, s, 14.0, y as f32 + 2.0, 11.0, (200, 192, 176), false);
+    let kinds = ["Inventory", "PetInfo", "Options", "Hotbox", "Buff", "Actions", "CastSpell", "Friends", "Help"];
+    let mut y = 12i64;
+    for (title, st) in [("Toolbar", "Normal"), ("Hover", "Flyby"), ("Pressed", "Pressed")] {
+        label(&mut im, title, y + 10);
+        let mut x = 100i64;
+        let mut hmax = 0;
+        for k in kinds {
+            if let Some(p) = piece(b, &format!("A_{k}Btn{st}"), 0) {
+                ops::over_at(&mut im, &p, x, y);
+                x += p.width() as i64 + 6;
+                hmax = hmax.max(p.height() as i64);
+            }
+        }
+        y += hmax.max(24) + 8;
+    }
+    label(&mut im, "Menu bar", y + 10);
+    let mut x = 100i64;
+    let mut hmax = 0;
+    for nm in ["A_EQBtnNormal", "A_EQBtnFlyby", "A_EQBtnPressed", "", "A_SCBtnNormal", "A_SCBtnFlyby", "A_SCBtnFlashSaleNormal"] {
+        if nm.is_empty() {
+            x += 14;
+            continue;
+        }
+        if let Some(p) = piece(b, nm, 0) {
+            ops::over_at(&mut im, &p, x, y);
+            x += p.width() as i64 + 6;
+            hmax = hmax.max(p.height() as i64);
+        }
+    }
+    y += hmax.max(24) + 10;
+    label(&mut im, "Difficulty", y + 12);
+    if let Some(t) = b.fs.texture("window_pieces11b.dds").map(|t| t.img.clone()) {
+        for lvl in 0..6u32 {
+            let row = if lvl == 2 { 1 } else { 0 };
+            let tile = ops::crop(&t, lvl * 40, 40 + row * 40, 40, 40);
+            ops::over_at(&mut im, &tile, 100 + lvl as i64 * 44, y);
+        }
+    }
+    y += 50;
+    label(&mut im, "Slider", y);
+    if let Some(p) = piece(b, "A_SliderBackground", 0) {
+        let bar = image::imageops::resize(&p, 220, p.height().max(1), image::imageops::FilterType::Nearest);
+        ops::over_at(&mut im, &bar, 100, y + 2);
+    }
+    im
+}
+
+/// Equipment slots, plain item boxes, hotbuttons and spell gem frames.
+pub fn slots_scene(b: &mut Builder) -> RgbaImage {
+    let (sw, sh) = (560u32, 300u32);
+    let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
+    let (mut w, c) = window(b, "WDT_Rounded", 528, 268, true, "Item slots & hotbuttons");
+    let lab = |w: &mut RgbaImage, s: &str, y: i64| text(w, s, c.0 as f32 + 10.0, y as f32, 11.0, (220, 214, 200), false);
+    let mut y = c.1 + 8;
+    lab(&mut w, "Equipment", y + 14);
+    let mut x = c.0 + 96;
+    for nm in ["A_InvHead", "A_InvChest", "A_InvArms", "A_InvPrimary", "A_InvSecondary", "A_InvRange", "A_InvRing", "A_InvFeet"] {
+        let p = piece(b, nm, 0);
+        stretch(&mut w, &p, x, y, x + 40, y + 40);
+        x += 46;
+    }
+    y += 50;
+    lab(&mut w, "Bag slots", y + 14);
+    let slot = piece(b, "A_RecessedBox", 0);
+    for i in 0..8 {
+        let x = c.0 + 96 + i * 46;
+        stretch(&mut w, &slot, x, y, x + 40, y + 40);
+    }
+    y += 50;
+    lab(&mut w, "Hotbuttons", y + 6);
+    text(&mut w, "empty, hover, off", c.0 as f32 + 10.0, y as f32 + 20.0, 9.0, (160, 156, 146), false);
+    let mut x = c.0 + 96;
+    for nm in ["A_HotButton1Normal", "A_HotButton2Normal", "A_HotButton3Flyby", "A_HotButton4Normal", "A_HotButton5Disabled"] {
+        if let Some(p) = piece(b, nm, 0) {
+            ops::over_at(&mut w, &p, x, y);
+            x += p.width() as i64 + 6;
+        }
+    }
+    y += 52;
+    lab(&mut w, "Spell gems", y + 10);
+    let mut x = c.0 + 96;
+    for nm in ["A_SpellGemBackground", "A_SpellGemHolder", "A_SpellGemBackground"] {
+        if let Some(p) = piece(b, nm, 0) {
+            ops::over_at(&mut w, &p, x, y);
+            x += p.width() as i64 + 8;
+        }
+    }
+    ops::over_at(&mut im, &w, 16, 16);
+    im
+}
+
+/// Window art and text: what "Everything else" and "Text colors" change.
+pub fn art_scene(b: &mut Builder) -> RgbaImage {
+    let (sw, sh) = (560u32, 300u32);
+    let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
+    let (mut w, c) = window(b, "WDT_Rounded", 528, 268, true, "Window art & text");
+    let (x0, x1) = (c.0 + 12, c.2 - 12);
+    let lab = |w: &mut RgbaImage, s: &str, x: i64, y: i64| text(w, s, x as f32, y as f32, 11.0, (220, 214, 200), false);
+    let mut y = c.1 + 10;
+    // text colors
+    let l = &b.recipe.look;
+    let (tab, check, hover) = if l.text == "neon" {
+        let r = b.remap.clone();
+        (r.remap_rgb((255, 150, 236), true), r.remap_rgb(crate::features::neon_ui::CHECK_TEXT, true), r.remap_rgb(crate::features::neon_ui::HOVER_TEXT, true))
+    } else {
+        ((255, 255, 0), (255, 255, 255), (255, 255, 255))
+    };
+    lab(&mut w, "Text:", x0, y);
+    text(&mut w, "Selected tab", x0 as f32 + 60.0, y as f32, 12.0, tab, true);
+    text(&mut w, "Ticked option", x0 as f32 + 170.0, y as f32, 12.0, check, false);
+    text(&mut w, "Hover text", x0 as f32 + 290.0, y as f32, 12.0, hover, false);
+    text(&mut w, "Normal text", x0 as f32 + 390.0, y as f32, 12.0, (230, 226, 240), false);
+    y += 26;
+    // divider
+    let (dl, dm, dr) = (piece(b, "A_DividerLeft", 0), piece(b, "A_DividerMiddle", 0), piece(b, "A_DividerRight", 0));
+    let dh = dim(&dm).1.max(2);
+    at(&mut w, &dl, x0, y);
+    stretch(&mut w, &dm, x0 + dim(&dl).0, y, x1 - dim(&dr).0, y + dh);
+    at(&mut w, &dr, x1 - dim(&dr).0, y);
+    y += dh + 12;
+    // slider
+    lab(&mut w, "Slider", x0, y + 2);
+    let (sl, sb, sr) = (piece(b, "A_SliderEndCapLeft", 0), piece(b, "A_SliderBackground", 0), piece(b, "A_SliderEndCapRight", 0));
+    let shh = dim(&sb).1.max(dim(&sl).1).max(4);
+    at(&mut w, &sl, x0 + 90, y);
+    stretch(&mut w, &sb, x0 + 90 + dim(&sl).0, y, x0 + 330 - dim(&sr).0, y + dim(&sb).1);
+    at(&mut w, &sr, x0 + 330 - dim(&sr).0, y);
+    let th = piece(b, "A_SliderThumbNormal", 0);
+    at(&mut w, &th, x0 + 200, y + shh / 2 - dim(&th).1 / 2);
+    y += shh.max(dim(&th).1) + 14;
+    // gauge frame
+    lab(&mut w, "Bar frame", x0, y + 2);
+    let (gl, gb, gr) = (piece(b, "A_GaugeEndCapLeft", 0), piece(b, "A_GaugeBackground", 0), piece(b, "A_GaugeEndCapRight", 0));
+    let gh = dim(&gb).1.max(4);
+    at(&mut w, &gl, x0 + 90, y);
+    stretch(&mut w, &gb, x0 + 90 + dim(&gl).0, y, x0 + 330 - dim(&gr).0, y + gh);
+    at(&mut w, &gr, x0 + 330 - dim(&gr).0, y);
+    y += gh + 14;
+    // checkboxes and buttons
+    lab(&mut w, "Checkboxes", x0, y + 2);
+    let mut x = x0 + 90;
+    for (nm, t) in [("A_CheckBoxNormal", "Off"), ("A_CheckBoxPressed", "On")] {
+        if let Some(p) = piece(b, nm, 0) {
+            ops::over_at(&mut w, &p, x, y);
+            text(&mut w, t, (x + p.width() as i64 + 4) as f32, y as f32, 11.0, if t == "On" { check } else { (230, 226, 240) }, false);
+            x += p.width() as i64 + 40;
+        }
+    }
+    y += 26;
+    lab(&mut w, "Buttons", x0, y + 6);
+    for (i, (anim, l)) in [("A_BtnNormal", "Normal"), ("A_BtnFlyby", "Hover"), ("A_BtnPressed", "Pressed")].iter().enumerate() {
+        let bt = button(b, anim, 90, 24, l);
+        ops::over_at(&mut w, &bt, x0 + 90 + i as i64 * 98, y);
+    }
+    ops::over_at(&mut im, &w, 16, 16);
+    im
+}
+
+/// PNG of a close-up: "icons", "slots" or "art".
+pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
+    let img = match kind {
+        "slots" => slots_scene(b),
+        "art" => art_scene(b),
+        _ => icons_scene(b),
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok();
+    out.into_inner()
+}

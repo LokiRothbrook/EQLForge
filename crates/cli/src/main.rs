@@ -69,6 +69,16 @@ fn main() -> Result<()> {
             }
             println!("wrote {} files to {}", rep.files, rep.folder.display());
         }
+        "closeup" => {
+            let game = PathBuf::from(args.get(1).context("give the game folder")?);
+            let kind = args.get(2).context("give icons, slots or art")?;
+            let out = args.get(3).context("give an output .png")?;
+            let mut r = Recipe::default();
+            if let Some(p) = args.get(4) {
+                r = Recipe::from_json(&std::fs::read_to_string(p)?)?;
+            }
+            std::fs::write(out, eqlforge_engine::closeup_png(&game, &r, kind)?)?;
+        }
         "preview" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let out = args.get(2).context("give an output .png")?;

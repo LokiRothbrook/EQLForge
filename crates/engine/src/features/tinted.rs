@@ -157,3 +157,46 @@ pub fn tint_titles(b: &mut Builder) -> Result<()> {
     b.say(format!("tinted {n} title bar pieces"));
     Ok(())
 }
+
+/// Tint the game's own art for one part (anims by name prefix plus whole
+/// textures) so the part's own color shows on it.
+pub fn tint_part(b: &mut Builder, part: &str, prefixes: &[&str], textures: &[&str]) -> usize {
+    let mut names: Vec<String> = b.anims.keys().filter(|n| prefixes.iter().any(|p| n.starts_with(p))).cloned().collect();
+    names.sort();
+    let mut done = std::collections::HashSet::new();
+    let mut n = 0;
+    b.in_part(part, |b| {
+        for name in names {
+            let Some(fr) = b.rect(&name) else { continue };
+            if fr.w == 0 || !done.insert((fr.tex.to_ascii_lowercase(), fr.x, fr.y, fr.w, fr.h)) {
+                continue;
+            }
+            b.tag_rect(&fr.tex, fr.x, fr.y, fr.w, fr.h);
+            let Some(t) = b.fs.texture(&fr.tex) else { continue };
+            tint_rect(&mut t.img, fr.x, fr.y, fr.w, fr.h, 0.9);
+            t.dirty = true;
+            n += 1;
+        }
+        for f in textures {
+            b.tag_texture(f);
+            let Some(t) = b.fs.texture(f) else { continue };
+            let (w, h) = t.img.dimensions();
+            tint_rect(&mut t.img, 0, 0, w, h, 0.9);
+            t.dirty = true;
+            n += 1;
+        }
+    });
+    n
+}
+
+pub fn tint_scrollbars(b: &mut Builder) -> Result<()> {
+    let n = tint_part(b, "scrollbars", &["A_VSB", "A_HSB"], &["scrollbar_gutter.tga", "scrollbar_Hgutter.tga"]);
+    b.say(format!("tinted {n} scrollbar pieces"));
+    Ok(())
+}
+
+pub fn tint_slots(b: &mut Builder) -> Result<()> {
+    let n = tint_part(b, "slots", &["A_Inv", "A_RecessedBox", "A_SpellGem", "A_HotButton"], &[]);
+    b.say(format!("tinted {n} slot and hotbutton pieces"));
+    Ok(())
+}

@@ -46,7 +46,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
       r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
       if (_args.kind === "classic") { r.look.titles = "tinted"; r.titleBars.color = null; }
-      if (_args.kind === "fantasy") { r.look.titles = "metal"; r.frames.metal = ""; }
+      if (_args.kind === "fantasy") { r.look = { ...r.look, titles: "metal", icons: "metal", slots: "metal", frames: "line", chrome: "tinted" }; r.frames.metal = ""; }
       r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : _args.kind === "fantasy" ? "fantasy" : "nebula";
       if (_args.texture) r.background.texture = _args.texture;
       return r;
@@ -65,7 +65,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "palette_presets": return presets;
     case "default_recipe": return structuredClone(recipe);
     case "validate_recipe": return [];
-    case "preview": return previewSvg;
+    case "preview": case "closeup": return previewSvg;
+    case "liquid_frames": return [previewSvg];
     case "list_snapshots": return snaps;
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
