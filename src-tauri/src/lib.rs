@@ -82,6 +82,17 @@ fn palette_presets() -> Vec<recipe::PalettePreset> {
     recipe::palette_presets()
 }
 
+/// Ready-made looks for My UIs (Add a prebuilt theme).
+#[tauri::command]
+fn theme_packs() -> Vec<recipe::ThemePack> {
+    recipe::theme_packs()
+}
+
+#[tauri::command]
+fn theme_recipe(id: String) -> Res<Recipe> {
+    recipe::theme_recipe(&id).ok_or_else(|| "unknown theme".to_string())
+}
+
 #[tauri::command]
 fn default_recipe() -> Recipe {
     Recipe::default()
@@ -718,6 +729,8 @@ pub fn run() {
             palette_presets,
             default_recipe,
             validate_recipe,
+            theme_packs,
+            theme_recipe,
             starting_look,
             fantasy_tiles,
             texture_colors,

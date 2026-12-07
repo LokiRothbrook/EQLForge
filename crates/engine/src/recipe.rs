@@ -801,6 +801,72 @@ pub fn fantasy_presets() -> Vec<PalettePreset> {
         .collect()
 }
 
+/// A ready-made look the player can add to My UIs and then edit.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemePack {
+    pub id: String,
+    pub name: String,
+    pub group: String,
+    pub desc: String,
+    pub main: String,
+    pub accent: String,
+}
+
+/// Every prebuilt theme: one per class (Fantasy), the Neon colors and the
+/// Classic colors. Ids are the palette preset ids.
+pub fn theme_packs() -> Vec<ThemePack> {
+    use crate::features::ring::CLASS_RINGS;
+    let mut v = vec![];
+    for p in palette_presets() {
+        let desc = match p.group.as_str() {
+            "Fantasy" => {
+                let class = p.id.trim_start_matches("fantasy-");
+                let tex = class_texture(&p.id).unwrap_or("stone");
+                let ring = CLASS_RINGS.iter().find(|r| r.0 == class).map(|r| r.1.split(": ").nth(1).unwrap_or("class")).unwrap_or("class");
+                format!("{} texture, metal title bars and slots, grimoire spellbook, {} target ring.", capitalize(tex), ring)
+            }
+            "Neon" => "Glowing rounded frames, nebula backgrounds, liquid gauges, galaxy spellbook and the plasma target ring.".to_string(),
+            _ if p.id == "default" => "The game's own interface, ready for you to change a part at a time.".to_string(),
+            _ => "Calm colored frames and title bars on plain backgrounds, close to the game's own look.".to_string(),
+        };
+        let group = if p.id == "default" { "Classic".to_string() } else { p.group.clone() };
+        v.push(ThemePack { id: p.id.clone(), name: p.name.clone(), group, desc, main: p.main.clone(), accent: p.accent.clone() });
+    }
+    v
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// The recipe for a prebuilt theme (named after it; the app makes the name unique).
+pub fn theme_recipe(id: &str) -> Option<Recipe> {
+    let p = palette_presets().into_iter().find(|p| p.id == id)?;
+    let mut r = Recipe::default();
+    let kind = match p.group.as_str() {
+        "Fantasy" => "fantasy",
+        "Neon" => "neon",
+        _ if p.id == "default" => "default",
+        _ => "classic",
+    };
+    r.starting_look(kind, Some(&p));
+    if kind == "fantasy" {
+        if let Some(t) = class_texture(&p.id) {
+            r.background.texture = t.into();
+        }
+        r.target_ring.style = format!("class:{}", p.id.trim_start_matches("fantasy-"));
+    }
+    let stem: String = p.name.split_whitespace().map(capitalize).collect::<String>().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    r.name = match kind {
+        "fantasy" | "neon" => stem,
+        "default" => "GameDefault".into(),
+        _ => format!("Classic{stem}"),
+    };
+    Some(r)
+}
+
 /// The texture each class used in Heraldry / Mythos.
 pub fn class_texture(preset_id: &str) -> Option<&'static str> {
     let m = [("warrior", "leather"), ("cleric", "marble"), ("paladin", "plate"), ("ranger", "leather"), ("shadowknight", "stone"), ("druid", "bark"), ("monk", "wood"), ("bard", "damask"), ("rogue", "leather"), ("shaman", "hide"), ("necromancer", "stone"), ("wizard", "starchart"), ("magician", "stone"), ("enchanter", "damask"), ("beastlord", "fur"), ("berserker", "plate")];
@@ -1048,6 +1114,21 @@ pub fn import_image_bytes(data: &[u8], ext: &str, library: &std::path::Path) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_packs_build_valid_recipes() {
+        let packs = theme_packs();
+        assert!(packs.len() >= 30);
+        for p in &packs {
+            let r = theme_recipe(&p.id).unwrap();
+            assert!(r.validate_core().is_empty(), "{}: {:?}", p.id, r.validate_core());
+        }
+        let sk = theme_recipe("fantasy-shadowknight").unwrap();
+        assert_eq!(sk.name, "ShadowKnight");
+        assert_eq!(sk.target_ring.style, "class:shadowknight");
+        assert_eq!(sk.background.texture, "stone");
+        assert_eq!(theme_recipe("neon-purple").unwrap().name, "NeonPurple");
+    }
 
     #[test]
     fn default_look_uses_game_colors() {

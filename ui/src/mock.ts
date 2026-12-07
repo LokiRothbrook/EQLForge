@@ -126,6 +126,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "detect_installs": return [install];
     case "inspect_install": return _args.path === install.path ? install : { ...install, path: _args.path, ok: false, problem: "No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it)." };
     case "palette_presets": return presets;
+    case "theme_packs": return presets.map((x) => ({ id: x.id, name: x.name, group: x.id === "default" ? "Classic" : x.group, desc: x.group === "Fantasy" ? "Class texture, metal title bars and slots, grimoire spellbook, class target ring." : x.group === "Neon" ? "Glowing rounded frames, nebula backgrounds, liquid gauges." : "Calm colored frames on plain backgrounds.", main: x.main, accent: x.accent }));
+    case "theme_recipe": { const x = presets.find((q) => q.id === _args.id)!; return { ...structuredClone(recipe), name: x.name.replace(/[^A-Za-z0-9]/g, ""), palette: { preset: x.id, main: x.main, accent: x.accent, lightBackground: false } }; }
     case "default_recipe": return structuredClone(recipe);
     case "validate_recipe": return [];
     case "preview": return realShot() ?? previewSvg;

@@ -73,6 +73,7 @@ export interface AppInfo { version: string; implemented: string[]; backupFolder:
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
 export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; best?: string[]; thumb: string }
 export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
+export interface ThemePack { id: string; name: string; group: string; desc: string; main: string; accent: string }
 export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
 export interface ZipReport { kept: number; skipped: number }
 export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
@@ -90,6 +91,8 @@ export const api = {
   detectInstalls: () => invoke<InstallInfo[]>("detect_installs"),
   inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
   palettePresets: () => invoke<PalettePreset[]>("palette_presets"),
+  themePacks: () => invoke<ThemePack[]>("theme_packs"),
+  themeRecipe: (id: string) => invoke<Recipe>("theme_recipe", { id }),
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
   startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) => invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
   fantasyTiles: (recipe: Recipe) => invoke<TextureTile[]>("fantasy_tiles", { recipe }),

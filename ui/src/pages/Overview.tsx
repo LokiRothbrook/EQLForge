@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { api, InstallInfo, Recipe, SharedFile, UiSummary, errText } from "../api";
+import { api, InstallInfo, Recipe, SharedFile, ThemePack, UiSummary, errText } from "../api";
 import { Check } from "../widgets";
 import { listText, skippedText } from "../buildNotes";
 
@@ -36,6 +36,7 @@ export default function Overview(p: Props) {
   const [building, setBuilding] = useState<{ id: string; fraction: number; message: string } | null>(null);
   const [incoming, setIncoming] = useState<SharedFile | null>(null);
   const [deleting, setDeleting] = useState<UiSummary | null>(null);
+  const [themes, setThemes] = useState(false);
   // UIs built from game files a patch has changed since
   const [outdated, setOutdated] = useState<string[]>([]);
   useEffect(() => {
@@ -166,8 +167,22 @@ export default function Overview(p: Props) {
           <h2>My UIs</h2>
           <p className="lead" style={{ margin: 0 }}>Everything you've made with EQL Forge. Create a new one, or edit, build and share the ones you have.</p>
         </div>
+        <button className="btn big" onClick={() => setThemes(true)}>Add a prebuilt theme</button>
         <button className="btn primary big" onClick={p.onCreate}>+ Create new UI</button>
       </div>
+      {themes && (
+        <ThemeDialog
+          onCancel={() => setThemes(false)}
+          onPick={async (id) => {
+            setThemes(false);
+            try {
+              await addRecipe(await api.themeRecipe(id), false, "the theme");
+            } catch (e) {
+              setMsg({ kind: "bad", text: errText(e) });
+            }
+          }}
+        />
+      )}
 
       {outdatedNames.length > 0 && (
         <div className="notice warn">
@@ -279,6 +294,47 @@ export default function Overview(p: Props) {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Ready-made looks: pick one and it's added to My UIs, ready to edit or build. */
+function ThemeDialog(p: { onCancel: () => void; onPick: (id: string) => void }) {
+  const [packs, setPacks] = useState<ThemePack[]>([]);
+  useEffect(() => {
+    api.themePacks().then(setPacks).catch(() => setPacks([]));
+  }, []);
+  const groups = ["Fantasy", "Neon", "Classic"].map((g) => [g, packs.filter((x) => x.group === g)] as const).filter(([, v]) => v.length);
+  const blurb: Record<string, string> = {
+    Fantasy: "One for each class: its texture, metal trim, spellbook sigil, cursor and target ring.",
+    Neon: "Glowing frames, nebula backgrounds and liquid gauges.",
+    Classic: "Close to the game's own look, in calmer colors.",
+  };
+  return (
+    <div className="modal-back" onClick={p.onCancel}>
+      <div className="modal card themes" onClick={(e) => e.stopPropagation()}>
+        <h3>Add a prebuilt theme</h3>
+        <p className="small muted">Pick a theme and it's added to My UIs. Then press <b>Edit</b> to change anything you like, or <b>Build</b> to use it as it is.</p>
+        <div className="themescroll">
+          {groups.map(([g, list]) => (
+            <div key={g}>
+              <h4>{g}</h4>
+              <p className="small faint" style={{ marginTop: 0 }}>{blurb[g]}</p>
+              <div className="themegrid">
+                {list.map((t) => (
+                  <button key={t.id} className="themetile" title={t.desc} onClick={() => p.onPick(t.id)}>
+                    <span className="swatch" style={{ background: `linear-gradient(135deg, ${t.main} 0 55%, ${t.accent} 55% 100%)` }} />
+                    <span className="tname">{t.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn" onClick={p.onCancel}>Cancel</button>
+        </div>
+      </div>
     </div>
   );
 }

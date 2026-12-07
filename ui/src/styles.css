@@ -315,3 +315,12 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .ctxmenu button { all: unset; padding: 6px 12px; border-radius: 5px; font-size: 13px; color: var(--text); cursor: pointer; }
 .ctxmenu button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .ctxmenu button:disabled { opacity: 0.4; cursor: default; }
+
+/* prebuilt themes (Overview) */
+.modal.themes { max-width: 760px; }
+.themescroll { max-height: min(62vh, 560px); overflow: auto; padding-right: 6px; }
+.themescroll h4 { margin: 14px 0 2px; font-family: var(--title); color: var(--gold-hi); }
+.themegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.themetile { all: unset; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel2); cursor: pointer; font-size: 13px; color: var(--text); }
+.themetile:hover { border-color: var(--gold); background: #332a20; }
+.themetile .swatch { width: 26px; height: 26px; border-radius: 6px; flex: none; border: 1px solid rgba(0, 0, 0, 0.5); }
