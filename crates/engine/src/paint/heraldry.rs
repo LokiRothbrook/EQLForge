@@ -276,7 +276,10 @@ pub struct TitleStyle<'a> {
 }
 
 /// Title bar: metal rims top and bottom, a dark inset panel with metal
-/// scrollwork inlay. Left cap carries the gem (glow = pulse), right cap a stud.
+/// scrollwork inlay. The game draws its minimize button over the left end and
+/// its help and close buttons over the right end, so the ends stay plain: a
+/// left cap at least `GEM_CAP_MIN` wide carries the gem (glow = pulse) at its
+/// far end, clear of the minimize button.
 pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
     let (h, k) = (16u32, 4usize);
     let (bw, bh) = (w as usize * k, h as usize * k);
@@ -344,13 +347,15 @@ pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
         }
     }
     let mut res = down(&out, bw, bh, k);
-    match cap {
-        Cap::Left => ops::over_at(&mut res, &gem(10, st.gem, glow, &st.metal, true), 1, 3),
-        Cap::Right => ops::over_at(&mut res, &gem(6, st.metal[2], 0.9, &st.metal, false), w as i64 - 9, 5),
-        Cap::Middle => {}
+    if cap == Cap::Left && w >= GEM_CAP_MIN {
+        ops::over_at(&mut res, &gem(10, st.gem, glow, &st.metal, true), w as i64 - 12, 3);
     }
     res
 }
+
+/// The game's minimize button covers about the first 19 px of a title bar, so
+/// the gem (10 px, 2 px from the cap's end) needs a left cap this wide.
+pub const GEM_CAP_MIN: u32 = 32;
 
 // ------------------------------------------------------------ widgets
 

@@ -47,7 +47,8 @@ pub fn metal_titles(b: &mut Builder) -> Result<()> {
     ops::blit(&mut tex, &band, 0, 0);
     ops::blit(&mut tex, &band, 256, 0);
     let mut pos: Vec<(u32, Vec<(u32, u32)>)> = vec![];
-    for (cw, y0) in [(14u32, 16u32), (13, 112)] {
+    // left caps: the stock cap width plus room for the gem past the minimize button
+    for (cw, y0) in [(14 + 20u32, 16u32), (13 + 20, 112)] {
         let per_row = 512 / cw;
         let caps: Vec<RgbaImage> = {
             use rayon::prelude::*;
