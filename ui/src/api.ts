@@ -21,7 +21,7 @@ export interface Gauges { liquid: boolean; endCaps: string; hp: string; mana: st
 export interface Hotbuttons { shape: string }
 export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
-export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
+export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string; resizable?: boolean }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
 export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackFlashMs?: number }
 export interface Spellbook { style: string; sigil: string }

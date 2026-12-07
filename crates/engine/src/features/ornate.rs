@@ -366,17 +366,15 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     for (file, item, tpl, w, h, dw, dh, add_border) in &edits {
         let x = b.fs.xml(file)?;
         x.set(item, "DrawTemplate", tpl);
-        if x.body(item).map(|b| b.contains("<LockedDrawTemplate>")).unwrap_or(false) {
+        if x.get(item, "LockedDrawTemplate").is_some() {
             x.set(item, "LockedDrawTemplate", tpl);
         }
         if *add_border {
             x.set(item, "Style_Border", "true");
         }
         x.set_size(item, *w, *h);
-        let body = x.body(item).unwrap_or_default();
         for (tag, d) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
-            if let Some(v) = rx(&format!(r"<{tag}>(-?\d+)</{tag}>")).captures(body.as_bytes()) {
-                let v: i64 = cap(&v, 1).parse().unwrap_or(0);
+            if let Some(v) = x.get(item, tag).and_then(|v| v.parse::<i64>().ok()) {
                 if v > 0 && *d != 0 {
                     x.set(item, tag, v + d);
                 }

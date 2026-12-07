@@ -49,7 +49,7 @@ const recipe = {
   hotbuttons: { shape: "" },
   cursors: { set: "neon", fill: null, border: null, glow: null, glowOn: true },
   targetRing: { style: "plasma" },
-  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false },
+  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false, resizable: true },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
   spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},

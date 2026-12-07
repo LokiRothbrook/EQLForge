@@ -118,17 +118,10 @@ impl XFile {
     }
 
     /// Set a simple `<tag>value</tag>` leaf inside `item` (appended if absent).
+    /// Leaves inside comments are left alone (the game's files keep old
+    /// settings commented out, e.g. the inventory's size limits).
     pub fn set(&mut self, item: &str, tag: &str, value: impl std::fmt::Display) -> bool {
-        let Some(b) = self.body(item) else { return false };
-        let leaf = rx(&format!(r"<{t}>[^<]*</{t}>", t = esc(tag)));
-        let bb = to_latin1(&b);
-        let nb = if leaf.is_match(&bb) {
-            let rep = format!("<{tag}>{value}</{tag}>");
-            latin1(&leaf.replacen(&bb, 1, regex::bytes::NoExpand(rep.as_bytes())))
-        } else {
-            format!("{}{nl}\t\t<{tag}>{value}</{tag}>{nl}\t", b.trim_end(), nl = self.nl)
-        };
-        self.put_body(item, &nb)
+        self.set_field(item, tag, value)
     }
 
     pub fn remove(&mut self, item: &str, tag: &str) {
@@ -145,15 +138,16 @@ impl XFile {
     fn compound(&mut self, item: &str, tag: &str, a: &str, b_: &str, va: i64, vb: i64) {
         let nl = self.nl;
         let new = format!("<{tag}>{nl}\t\t\t<{a}>{va}</{a}>{nl}\t\t\t<{b_}>{vb}</{b_}>{nl}\t\t</{tag}>");
-        let Some(body) = self.body(item) else { return };
-        let r = rx(&format!(r"<{t}>.*?</{t}>", t = esc(tag)));
-        let bb = to_latin1(&body);
-        let nb = if r.is_match(&bb) {
-            latin1(&r.replacen(&bb, 1, regex::bytes::NoExpand(new.as_bytes())))
+        let Some((s, e)) = self.span(item, None) else { return };
+        // match on the comment-masked text so commented-out copies stay as they are
+        let r = rx(&format!(r"(?s)<{t}>.*?</{t}>", t = esc(tag)));
+        let m = self.masked()[s..e].to_vec();
+        if let Some(f) = r.find(&m) {
+            self.splice(s + f.start(), s + f.end(), new.as_bytes());
         } else {
-            format!("{}{nl}\t\t{new}{nl}\t", body.trim_end())
-        };
-        self.put_body(item, &nb);
+            let body = self.body(item).unwrap_or_default();
+            self.put_body(item, &format!("{}{nl}\t\t{new}{nl}\t", body.trim_end()));
+        }
     }
 
     pub fn set_loc(&mut self, item: &str, x: i64, y: i64) {
