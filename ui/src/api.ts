@@ -62,7 +62,8 @@ export interface InstallInfo {
   stockFingerprint: string | null;
 }
 
-export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[] }
+/** `skipped`: options that couldn't be applied (the game windows they change have changed). */
+export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[]; skipped: string[]; gameUi: string | null }
 export interface Snapshot { id: string; label: string; created: string; game: string; files: string[]; bytes: number; automatic: boolean }
 export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null; editingId: string | null; migrated: boolean }
@@ -81,6 +82,8 @@ export const api = {
   setConfig: (config: AppConfig) => invoke<void>("set_config", { config }),
   appInfo: () => invoke<AppInfo>("app_info"),
   listUis: () => invoke<UiSummary[]>("list_uis"),
+  /** Ids of UIs built from older game files than the game has now (patched since). */
+  outdatedUis: (game: string) => invoke<string[]>("outdated_uis", { game }),
   saveUi: (game: string | null, id: string | null, recipe: Recipe, built: boolean) => invoke<SavedUi>("save_ui", { game, id, recipe, built }),
   uiNameProblem: (id: string | null, recipe: Recipe) => invoke<string | null>("ui_name_problem", { id, recipe }),
   deleteUi: (id: string, game: string | null, removeSkin: boolean) => invoke<string | null>("delete_ui", { id, game, removeSkin }),

@@ -212,7 +212,7 @@ fn apply_book(b: &mut Builder, rects: &BTreeMap<String, (i64, i64, i64, i64)>, a
         let piece = ops::crop(art, cx, cy, w, h);
         ops::blit(&mut a, &piece, tx, ty);
         t.img = a;
-        t.dirty = true;
+        t.touch();
     }
     // the modern skin ships the book art switched off (TextureInfo 0x0)
     let mut sizes = vec![];

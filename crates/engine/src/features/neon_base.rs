@@ -76,14 +76,14 @@ pub fn recolor_pass(b: &mut Builder) -> Result<()> {
             let piece = ops::crop(&t.orig, fr.x, fr.y, fr.w.min(t.orig.width().saturating_sub(fr.x)), fr.h.min(t.orig.height().saturating_sub(fr.y)));
             ops::blit(&mut t.img, &piece, fr.x as i64, fr.y as i64);
         }
-        t.dirty = true;
+        t.touch();
         n += 1;
     }
     let mut m = 0;
     for f in names.iter().filter(|f| HUESHIFT.iter().any(|p| glob_match(p, f))) {
         if let Some(t) = b.fs.texture(f) {
             N::hue_shift(&mut t.img, 0.76, 0.25, 0.85);
-            t.dirty = true;
+            t.touch();
             m += 1;
         }
     }
@@ -140,7 +140,7 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
             p[3] = mean_a;
         }
         t.img = bg;
-        t.dirty = true;
+        t.touch();
         // your own image and fantasy textures keep their exact colors
         t.no_remap = custom.is_some() || fantasy.is_some();
     }
@@ -388,7 +388,7 @@ pub fn scrollbars(b: &mut Builder) -> Result<()> {
                 }
             }
             t.img = a;
-            t.dirty = true;
+            t.touch();
         }
     });
     Ok(())
@@ -460,6 +460,9 @@ pub fn accent_controls(b: &mut Builder) -> Result<()> {
             }
         }
     }
+    if n > 0 {
+        b.changed();
+    }
     // Title button glyphs in one flat color: the stock art mixes grays, so after
     // the remap an anti-aliased X came out lighter than a solid "?".
     for base in ["A_CloseBtn", "A_MinimizeBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_TileBtn"] {
@@ -479,6 +482,7 @@ pub fn accent_controls(b: &mut Builder) -> Result<()> {
                     }
                 }
             }
+            t.touch();
         }
     }
     b.say(format!("window buttons and scroll arrows: {n} pixels follow the accent color"));

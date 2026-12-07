@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, AppInfo, InstallInfo, PalettePreset, Recipe, UiSummary, errText } from "./api";
+import { skippedText } from "./buildNotes";
 import Forge from "./pages/Forge";
 import Backups from "./pages/Backups";
 import Help from "./pages/Help";
@@ -340,6 +341,8 @@ export default function App() {
 function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean; canBuild: boolean; game: string | null; recipe: Recipe; save: (built?: boolean) => Promise<boolean>; onDone: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // built, but some options couldn't be applied: say so before leaving
+  const [skipped, setSkipped] = useState<string[] | null>(null);
   const saveOnly = async () => {
     setBusy("Saving…");
     if (await p.save(false)) p.onDone();
@@ -354,9 +357,10 @@ function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean;
       const problems = await api.validateRecipe(p.recipe);
       if (problems.length) throw problems.join(" ");
       setBusy(`Building ${p.name}…`);
-      await api.buildSkin(p.game, p.recipe);
+      const rep = await api.buildSkin(p.game, p.recipe);
       await p.save(true);
-      p.onDone();
+      if (rep.skipped.length) setSkipped(rep.skipped);
+      else p.onDone();
     } catch (e) {
       setError(`Saved, but not built: ${errText(e)}`);
     } finally {
@@ -364,18 +368,26 @@ function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean;
     }
   };
   return (
-    <div className="modal-back" onClick={busy ? undefined : p.onCancel}>
+    <div className="modal-back" onClick={busy || skipped ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Unsaved changes to {p.name}</h3>
         <p className="small">{p.isNew ? "This new UI hasn't been saved yet." : "You've changed this UI since you last saved it."} If you {p.mode === "close" ? "close EQL Forge" : "go back to My UIs"} without saving, the changes will be lost.</p>
         {busy && <div className="notice small">{busy}</div>}
         {error && <div className="notice bad small">{error}</div>}
-        <div className="row" style={{ marginTop: 12 }}>
+        {skipped && (
+          <>
+            <div className="notice warn small">Built {p.name}. {skippedText(skipped)}</div>
+            <div className="row" style={{ marginTop: 12 }}>
+              <button className="btn primary" onClick={p.onDone}>OK</button>
+            </div>
+          </>
+        )}
+        {!skipped && <div className="row" style={{ marginTop: 12 }}>
           <button className="btn primary" disabled={!!busy} onClick={saveOnly}>{p.mode === "close" ? "Save and exit" : "Save"}</button>
           {p.mode === "leave" && <button className="btn" disabled={!!busy || !p.canBuild} onClick={saveBuild}>Save &amp; build</button>}
           <button className="btn danger" disabled={!!busy} onClick={p.onDone}>{p.mode === "close" ? "Discard and exit" : "Discard changes"}</button>
           <button className="btn" disabled={!!busy} onClick={p.onCancel}>{p.mode === "close" ? "Cancel" : "Cancel"}</button>
-        </div>
+        </div>}
       </div>
     </div>
   );

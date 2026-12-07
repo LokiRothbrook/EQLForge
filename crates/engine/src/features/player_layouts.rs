@@ -549,7 +549,7 @@ fn read_slots(b: &mut Builder, base: &str, n: usize) -> Option<Vec<Vec<u8>>> {
 fn write_slot(b: &mut Builder, base: &str, i: usize, text: Vec<u8>) -> Result<()> {
     let x = b.fs.xml(&slot_name(base, i))?;
     x.t = text;
-    x.dirty = true;
+    x.touch();
     Ok(())
 }
 

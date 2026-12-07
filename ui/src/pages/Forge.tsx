@@ -3,6 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
+import { skippedText } from "../buildNotes";
 import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "look" | "customize" | "build";
@@ -1888,7 +1889,8 @@ function BuildStep(p: Props & { autoBuild: number }) {
         <div className="card">
           <h3>Done!</h3>
           <div className="notice ok">Wrote {report.files} files to <span className="mono small">{report.folder}</span>.</div>
-          {report.warnings.map((w) => <div className="notice warn small" key={w}>{w}</div>)}
+          {report.skipped.length > 0 && <div className="notice warn small">{skippedText(report.skipped)}</div>}
+          {report.warnings.filter((w) => !report.skipped.some((s) => w.startsWith(`${s} skipped:`))).map((w) => <div className="notice warn small" key={w}>{w}</div>)}
           <p><b>To use it in game</b>, type:</p>
           <p><code>/loadskin {r.name} 1</code> &nbsp;<span className="muted small">keeps your window positions</span></p>
           {r.hudLayouts && <p><code>/loadskin {r.name} 0</code> &nbsp;<span className="muted small">uses EQL Forge's designed layout (resets window positions)</span></p>}

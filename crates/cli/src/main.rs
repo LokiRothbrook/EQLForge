@@ -68,7 +68,10 @@ fn main() -> Result<()> {
             for w in &rep.warnings {
                 eprintln!("  WARNING: {w}");
             }
-            println!("wrote {} files to {}", rep.files, rep.folder.display());
+            for s in &rep.skipped {
+                eprintln!("  NOT APPLIED: {s}");
+            }
+            println!("wrote {} files to {} (game UI {})", rep.files, rep.folder.display(), rep.game_ui.as_deref().unwrap_or("?"));
         }
         "closeup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);

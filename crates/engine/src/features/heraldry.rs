@@ -200,7 +200,7 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
             for (x, y, img) in tiles {
                 ops::blit(&mut t.img, &img, x as i64, y as i64);
             }
-            t.dirty = true;
+            t.touch();
         }
     }
     // slider bar: the stock gradient in the gem color

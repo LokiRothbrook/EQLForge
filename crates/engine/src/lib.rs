@@ -12,6 +12,7 @@ pub mod img;
 pub mod install;
 pub mod library;
 pub mod paint;
+pub mod patches;
 pub mod preview;
 pub mod recipe;
 pub mod settings;

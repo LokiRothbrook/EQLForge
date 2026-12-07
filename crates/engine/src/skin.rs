@@ -28,6 +28,16 @@ pub struct Texture {
     pub parts: Option<Vec<u8>>,
     /// Keep the palette off this texture (player images, bag colors).
     pub no_remap: bool,
+    /// How many times it was painted (lets a build tell which options changed something).
+    pub edits: u32,
+}
+
+impl Texture {
+    /// Mark the image changed (after painting on `img`).
+    pub fn touch(&mut self) {
+        self.dirty = true;
+        self.edits += 1;
+    }
 }
 
 pub struct SkinFs {
@@ -111,7 +121,7 @@ impl SkinFs {
     pub fn add_xml(&mut self, name: &str, data: Vec<u8>) -> &mut XFile {
         let k = name.to_ascii_lowercase();
         let mut x = XFile::new(name, data);
-        x.dirty = true;
+        x.touch();
         self.xml.insert(k.clone(), x);
         if !self.files.contains_key(&k) {
             self.new_files.insert(k.clone(), (name.to_string(), vec![]));
@@ -126,7 +136,7 @@ impl SkinFs {
             let t = self.real_name(name).and_then(|real| {
                 let data = self.read_raw(name).ok()?;
                 let img = io::decode_texture(&data, Path::new(&real)).ok()?;
-                Some(Texture { name: real, orig: img.clone(), img, dirty: false, parts: None, no_remap: false })
+                Some(Texture { name: real, orig: img.clone(), img, dirty: false, parts: None, no_remap: false, edits: 0 })
             });
             self.tex.insert(k.clone(), t);
         }
@@ -136,7 +146,7 @@ impl SkinFs {
     /// Add a brand-new texture (already encoded by the caller's choice of name).
     pub fn add_texture(&mut self, name: &str, img: RgbaImage) {
         let k = name.to_ascii_lowercase();
-        self.tex.insert(k, Some(Texture { name: name.to_string(), orig: RgbaImage::new(0, 0), img, dirty: true, parts: None, no_remap: false }));
+        self.tex.insert(k, Some(Texture { name: name.to_string(), orig: RgbaImage::new(0, 0), img, dirty: true, parts: None, no_remap: false, edits: 1 }));
     }
 
     pub fn add_file(&mut self, name: &str, data: Vec<u8>) {

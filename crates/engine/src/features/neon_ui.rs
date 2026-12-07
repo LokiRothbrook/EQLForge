@@ -331,7 +331,7 @@ pub fn difficulty(b: &mut Builder) -> Result<()> {
     for (x, y, img) in tiles {
         ops::blit(&mut t.img, &img, x as i64, y as i64);
     }
-    t.dirty = true;
+    t.touch();
     b.say("difficulty selector: neon lightning rings");
     Ok(())
 }

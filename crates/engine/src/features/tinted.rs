@@ -55,7 +55,7 @@ pub fn tint_chrome(b: &mut Builder) -> Result<()> {
             let piece = crate::img::ops::crop(&t.orig, fr.x, fr.y, pw, ph);
             crate::img::ops::blit(&mut t.img, &piece, fr.x as i64, fr.y as i64);
         }
-        t.dirty = true;
+        t.touch();
     }
     b.say(format!("tinted the game's art in {n} atlases"));
     Ok(())
@@ -83,7 +83,7 @@ pub fn tint_frames(b: &mut Builder) -> Result<()> {
             b.tag_rect(&fr.tex, fr.x, fr.y, fr.w, fr.h);
             let Some(t) = b.fs.texture(&fr.tex) else { continue };
             tint_rect(&mut t.img, fr.x, fr.y, fr.w, fr.h, strength);
-            t.dirty = true;
+            t.touch();
             n += 1;
         }
     });
@@ -150,7 +150,7 @@ pub fn tint_titles(b: &mut Builder) -> Result<()> {
             // the design accent: the palette pass (with the title color as
             // this part's accent) turns it into your color
             fill_rect_color(&mut t.img, fr.x, fr.y, pw, ph, crate::color::DESIGN_ACCENT, brightness);
-            t.dirty = true;
+            t.touch();
             n += 1;
         }
     });
@@ -174,7 +174,7 @@ pub fn tint_part(b: &mut Builder, part: &str, prefixes: &[&str], textures: &[&st
             b.tag_rect(&fr.tex, fr.x, fr.y, fr.w, fr.h);
             let Some(t) = b.fs.texture(&fr.tex) else { continue };
             tint_rect(&mut t.img, fr.x, fr.y, fr.w, fr.h, 0.9);
-            t.dirty = true;
+            t.touch();
             n += 1;
         }
         for f in textures {
@@ -182,7 +182,7 @@ pub fn tint_part(b: &mut Builder, part: &str, prefixes: &[&str], textures: &[&st
             let Some(t) = b.fs.texture(f) else { continue };
             let (w, h) = t.img.dimensions();
             tint_rect(&mut t.img, 0, 0, w, h, 0.9);
-            t.dirty = true;
+            t.touch();
             n += 1;
         }
     });

@@ -3,6 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api, InstallInfo, Recipe, SharedFile, UiSummary, errText } from "../api";
 import { Check } from "../widgets";
+import { listText, skippedText } from "../buildNotes";
 
 /** "Name", "Name2", "Name3"... whichever isn't taken. */
 export function uniqueName(base: string, taken: string[]): string {
@@ -35,6 +36,17 @@ export default function Overview(p: Props) {
   const [building, setBuilding] = useState<{ id: string; fraction: number; message: string } | null>(null);
   const [incoming, setIncoming] = useState<SharedFile | null>(null);
   const [deleting, setDeleting] = useState<UiSummary | null>(null);
+  // UIs built from game files a patch has changed since
+  const [outdated, setOutdated] = useState<string[]>([]);
+  useEffect(() => {
+    if (!p.game) return setOutdated([]);
+    let gone = false;
+    api.outdatedUis(p.game).then((ids) => !gone && setOutdated(ids)).catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [p.game, p.uis]);
+  const outdatedNames = p.uis.filter((u) => outdated.includes(u.id)).map((u) => u.name);
   const names = p.uis.map((u) => u.name);
   const forgedOnly = (p.install?.forged ?? []).filter((s) => !names.some((n) => n.toLowerCase() === s.toLowerCase()));
 
@@ -104,7 +116,8 @@ export default function Overview(p: Props) {
       await api.saveUi(p.game, u.id, u.recipe, true);
       await p.reloadUis();
       await p.refreshInstall();
-      setMsg({ kind: "ok", text: `Built ${u.name} (${rep.files} files${rep.warnings.length ? `, ${rep.warnings.length} warnings` : ""}). In game, type /loadskin ${u.name} 1` });
+      const load = `In game, type /loadskin ${u.name} 1`;
+      setMsg(rep.skipped.length ? { kind: "warn", text: `Built ${u.name}. ${skippedText(rep.skipped)} ${load}` } : { kind: "ok", text: `Built ${u.name}. ${load}` });
     } catch (e) {
       setMsg({ kind: "bad", text: `${u.name} wasn't built: ${errText(e)}` });
     } finally {
@@ -156,6 +169,11 @@ export default function Overview(p: Props) {
         <button className="btn primary big" onClick={p.onCreate}>+ Create new UI</button>
       </div>
 
+      {outdatedNames.length > 0 && (
+        <div className="notice warn">
+          <b>EverQuest Legends has been updated</b> since you built {listText(outdatedNames)}. Press <b>Rebuild</b> on {outdatedNames.length === 1 ? "it" : "each one"} so {outdatedNames.length === 1 ? "it matches" : "they match"} the game&apos;s new UI files.
+        </div>
+      )}
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
       {busy && <div className="notice small">{busy}</div>}
 
@@ -177,7 +195,7 @@ export default function Overview(p: Props) {
                     <h3 className="grow ellipsis" title={u.name}>{u.name}</h3>
                   </div>
                   <div className="small">
-                    {!u.builtAt ? <span className="warnc">● Not built yet</span> : u.needsBuild ? <span className="warnc">● Saved changes not built yet</span> : <span className="okc">● Built</span>}
+                    {!u.builtAt ? <span className="warnc">● Not built yet</span> : u.needsBuild ? <span className="warnc">● Saved changes not built yet</span> : outdated.includes(u.id) ? <span className="warnc">● Game updated: rebuild</span> : <span className="okc">● Built</span>}
                     {u.builtAt && !inGame && <span className="faint"> · not in the game folder</span>}
                   </div>
                   <div className="small faint">Changed {u.modified}{u.builtAt && <> · built {u.builtAt}</>}</div>

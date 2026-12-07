@@ -229,7 +229,9 @@ fn list_uis(app: tauri::AppHandle) -> Res<Vec<UiSummary>> {
 #[tauri::command]
 async fn save_ui(app: tauri::AppHandle, game: Option<PathBuf>, id: Option<String>, recipe: Recipe, built: bool) -> Res<eqlforge_engine::library::SavedUi> {
     let root = uis_dir(&app)?;
-    let ui = eqlforge_engine::library::save(&root, id.as_deref(), &recipe, built).map_err(err)?;
+    // remember which game files it was built from, to tell when a patch changes them
+    let game_ui = if built { game.as_deref().and_then(|g| eqlforge_engine::patches::game_fingerprint(g, &recipe.base).ok()) } else { None };
+    let ui = eqlforge_engine::library::save(&root, id.as_deref(), &recipe, built, game_ui).map_err(err)?;
     if let Some(game) = game {
         let (root, id) = (root.clone(), ui.id.clone());
         std::thread::spawn(move || {
@@ -239,6 +241,14 @@ async fn save_ui(app: tauri::AppHandle, game: Option<PathBuf>, id: Option<String
         });
     }
     Ok(ui)
+}
+
+/// Saved UIs built from older game files than the game has now (a patch
+/// changed the UI since): their ids.
+#[tauri::command]
+async fn outdated_uis(app: tauri::AppHandle, game: PathBuf) -> Res<Vec<String>> {
+    let root = uis_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || eqlforge_engine::library::outdated(&root, &game)).await.map_err(err)
 }
 
 #[tauri::command]
@@ -688,6 +698,7 @@ pub fn run() {
             get_config,
             list_uis,
             save_ui,
+            outdated_uis,
             ui_name_problem,
             delete_ui,
             set_config,

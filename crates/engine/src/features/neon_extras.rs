@@ -101,7 +101,7 @@ fn rounded_frames_with(b: &mut Builder, glow: bool) -> Result<()> {
                 }
             }
             ops::blit(&mut t.img, &reg, fr.x as i64, fr.y as i64);
-            t.dirty = true;
+            t.touch();
             n += 1;
         }
         // the 1px transparent strip above titled windows -> soft glow row
@@ -115,7 +115,7 @@ fn rounded_frames_with(b: &mut Builder, glow: bool) -> Result<()> {
                 if let Some(t) = b.fs.texture(&fr.tex) {
                     let glow = RgbaImage::from_pixel(fr.w, fr.h, Rgba([N::NEON.0, N::NEON.1, N::NEON.2, 70]));
                     ops::blit(&mut t.img, &glow, fr.x as i64, fr.y as i64);
-                    t.dirty = true;
+                    t.touch();
                 }
             }
         }

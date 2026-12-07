@@ -54,6 +54,7 @@ const recipe = {
   spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},
 };
 const myPresets: any[] = [];
+const rebuiltAfterPatch = new Set<string>();
 const uis: any[] = [];
 const stamp = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
@@ -79,11 +80,19 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       let u = uis.find((x) => x.id === _args.id);
       if (!u) { u = { id: "ui" + Math.random().toString(16).slice(2, 8), created: stamp(), built: null, builtAt: null }; uis.unshift(u); }
       u.recipe = structuredClone(_args.recipe); u.modified = stamp();
-      if (_args.built) { u.built = structuredClone(_args.recipe); u.builtAt = stamp(); }
+      // ?patched: the first UI starts out built before the pretend patch
+      if (_args.built || (location.search.includes("patched") && !u.builtAt)) { u.built = structuredClone(_args.recipe); u.builtAt = stamp(); }
       return structuredClone(u);
     }
     case "delete_ui": uis.splice(uis.findIndex((x) => x.id === _args.id), 1); return _args.removeSkin ? "~/.local/share/EQLForge/removed-uis/x" : null;
-    case "build_skin": return { folder: install.path + "/uifiles/" + _args.recipe.name, files: 1023, log: ["mock build"], warnings: [] };
+    // ?patched in the address pretends a game patch changed the UI (and the pet window)
+    case "build_skin": {
+      const patched = location.search.includes("patched");
+      const u = uis.find((x) => x.recipe.name === _args.recipe.name);
+      if (patched && u) rebuiltAfterPatch.add(u.id);
+      return { folder: install.path + "/uifiles/" + _args.recipe.name, files: 1023, log: ["mock build"], warnings: [], skipped: patched ? ["Pet window width", "Pet HP numbers"] : [], gameUi: "mock" };
+    }
+    case "outdated_uis": return location.search.includes("patched") ? uis.filter((u) => u.built && !rebuiltAfterPatch.has(u.id)).map((u) => u.id) : [];
     case "list_my_presets": return myPresets;
     case "save_my_preset": { const p = { id: "mine-" + _args.name.toLowerCase(), name: _args.name, group: "Mine", main: _args.main, accent: _args.accent, lightBackground: _args.lightBackground }; myPresets.push(p); return p; }
     case "delete_my_preset": myPresets.splice(myPresets.findIndex((x) => x.id === _args.id), 1); return null;

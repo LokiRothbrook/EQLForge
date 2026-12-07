@@ -30,6 +30,11 @@ pub struct Builder {
     claimed: HashSet<(String, u32, u32, u32, u32)>,
     pub log: Vec<String>,
     pub warnings: Vec<String>,
+    /// Options that couldn't be applied: they found nothing to change (the game
+    /// windows they work on have changed or are missing) or ran into an error.
+    pub skipped: Vec<String>,
+    /// Changes a step made that the edit counts can't see (see `changed`).
+    other_changes: usize,
     /// Cache for expensive generated images shared between features.
     pub cache: HashMap<String, RgbaImage>,
 }
@@ -54,6 +59,8 @@ impl Builder {
             claimed: HashSet::new(),
             log: vec![],
             warnings: vec![],
+            skipped: vec![],
+            other_changes: 0,
             cache: HashMap::new(),
         };
         b.anims = anims::parse(&mut b.fs);
@@ -196,7 +203,7 @@ impl Builder {
                 }
             }
         }
-        t.dirty = true;
+        t.touch();
         true
     }
 
@@ -209,6 +216,7 @@ impl Builder {
         if let Some(t) = self.fs.texture(name) {
             let (w, h) = t.img.dimensions();
             t.parts = Some(vec![part; (w * h) as usize]);
+            self.other_changes += 1;
         }
     }
 
@@ -226,6 +234,7 @@ impl Builder {
                     parts[(yy * tw + xx) as usize] = part;
                 }
             }
+            self.other_changes += 1;
         }
     }
 
@@ -342,14 +351,49 @@ impl Builder {
         self.run_steps(steps, &mut |_, _| {})
     }
 
+    /// A count of everything a build step can change: edits to window layouts,
+    /// art loaded or changed, new or removed files, animations and painted
+    /// regions. If it's the same after a step, the step changed nothing.
+    /// Record a change the edit counts can't see (e.g. which color part
+    /// pixels belong to), so the step isn't reported as having done nothing.
+    pub fn changed(&mut self) {
+        self.other_changes += 1;
+    }
+
+    fn change_mark(&self) -> [usize; 9] {
+        let fs = &self.fs;
+        [
+            fs.xml.values().map(|x| x.edits as usize).sum(),
+            fs.xml.len(),
+            fs.tex.values().filter(|t| t.is_some()).count(),
+            fs.tex.values().flatten().map(|t| t.dirty as usize + t.edits as usize).sum(),
+            fs.new_files.len() + fs.new_files.values().map(|(_, d)| d.len()).sum::<usize>(),
+            fs.removed.len(),
+            self.anims.len() + self.anims.values().map(|a| a.frames.len()).sum::<usize>(),
+            self.claimed.len(),
+            self.other_changes,
+        ]
+    }
+
     fn run_steps(&mut self, steps: Vec<features::Step>, progress: Progress) -> Result<()> {
         let t0 = Instant::now();
         let n = steps.len() as f32;
         for (i, step) in steps.iter().enumerate() {
             progress(i as f32 / n, step.label);
             let t = Instant::now();
-            if let Err(e) = (step.run)(self) {
-                self.warn(format!("{} skipped: {e:#}", step.label));
+            let before = self.change_mark();
+            // Every step in the pipeline is an option the player turned on, so
+            // one that changes nothing couldn't find the windows it works on.
+            match (step.run)(self) {
+                Err(e) => {
+                    self.warn(format!("{} skipped: {e:#}", step.label));
+                    self.skipped.push(step.label.to_string());
+                }
+                Ok(()) if self.change_mark() == before => {
+                    self.say(format!("{}: nothing to change (the game's windows may have changed)", step.label));
+                    self.skipped.push(step.label.to_string());
+                }
+                Ok(()) => {}
             }
             self.say(format!("{} ({} ms)", step.label, t.elapsed().as_millis()));
         }
@@ -401,13 +445,19 @@ pub fn build(game: &Path, recipe: &Recipe, out: Option<PathBuf>, progress: Progr
     b.run(progress)?;
     let dst = out.unwrap_or_else(|| crate::install::uifiles(game).join(&recipe.name));
     let files = b.write(&dst)?;
-    Ok(BuildReport { folder: dst, files, log: b.log, warnings: b.warnings })
+    let game_ui = crate::patches::fingerprint(&stock).ok();
+    Ok(BuildReport { folder: dst, files, log: b.log, warnings: b.warnings, skipped: b.skipped, game_ui })
 }
 
 #[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BuildReport {
     pub folder: PathBuf,
     pub files: usize,
     pub log: Vec<String>,
     pub warnings: Vec<String>,
+    /// Options that couldn't be applied (see `Builder::skipped`).
+    pub skipped: Vec<String>,
+    /// Fingerprint of the game's UI files this was built from.
+    pub game_ui: Option<String>,
 }

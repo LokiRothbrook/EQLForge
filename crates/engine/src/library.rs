@@ -19,6 +19,10 @@ pub struct SavedUi {
     pub built: Option<Recipe>,
     #[serde(default)]
     pub built_at: Option<String>,
+    /// Fingerprint of the game's UI files at the last build (see `patches`).
+    /// None for UIs built before EQL Forge recorded it.
+    #[serde(default)]
+    pub built_game_ui: Option<String>,
 }
 
 impl SavedUi {
@@ -71,8 +75,9 @@ pub fn name_problem(root: &Path, id: Option<&str>, recipe: &Recipe) -> Option<St
 }
 
 /// Save a UI (new when `id` is None). `built` marks this recipe as the one
-/// now in the game folder.
-pub fn save(root: &Path, id: Option<&str>, recipe: &Recipe, built: bool) -> Result<SavedUi> {
+/// now in the game folder; `game_ui` is the fingerprint of the game files it
+/// was built from.
+pub fn save(root: &Path, id: Option<&str>, recipe: &Recipe, built: bool, game_ui: Option<String>) -> Result<SavedUi> {
     std::fs::create_dir_all(root)?;
     if let Some(p) = name_problem(root, id, recipe) {
         bail!(p);
@@ -82,7 +87,7 @@ pub fn save(root: &Path, id: Option<&str>, recipe: &Recipe, built: bool) -> Resu
         Some(id) => get(root, id)?,
         None => {
             let id = format!("{}-{:04x}", chrono::Local::now().format("%Y%m%d%H%M%S"), rand::random::<u16>());
-            SavedUi { id, recipe: recipe.clone(), created: t.clone(), modified: t.clone(), built: None, built_at: None }
+            SavedUi { id, recipe: recipe.clone(), created: t.clone(), modified: t.clone(), built: None, built_at: None, built_game_ui: None }
         }
     };
     ui.recipe = recipe.clone();
@@ -90,12 +95,43 @@ pub fn save(root: &Path, id: Option<&str>, recipe: &Recipe, built: bool) -> Resu
     if built {
         ui.built = Some(recipe.clone());
         ui.built_at = Some(t);
+        ui.built_game_ui = game_ui;
     }
+    write(root, &ui)?;
+    Ok(ui)
+}
+
+fn write(root: &Path, ui: &SavedUi) -> Result<()> {
     let p = path(root, &ui.id)?;
     let tmp = p.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&ui)?)?;
     std::fs::rename(&tmp, &p)?;
-    Ok(ui)
+    Ok(())
+}
+
+/// UIs built from older game files than the ones in `game` now: a patch has
+/// changed the UI since, so they should be rebuilt. UIs built before EQL Forge
+/// recorded fingerprints are taken as up to date and get today's fingerprint.
+pub fn outdated(root: &Path, game: &Path) -> Vec<String> {
+    let mut now: std::collections::HashMap<String, Option<String>> = Default::default();
+    let mut out = vec![];
+    for mut ui in list(root) {
+        if ui.built.is_none() {
+            continue;
+        }
+        let base = ui.recipe.base.clone();
+        let cur = now.entry(base.clone()).or_insert_with(|| crate::patches::game_fingerprint(game, &base).ok()).clone();
+        let Some(cur) = cur else { continue };
+        match &ui.built_game_ui {
+            Some(fp) if *fp != cur => out.push(ui.id.clone()),
+            Some(_) => {}
+            None => {
+                ui.built_game_ui = Some(cur);
+                let _ = write(root, &ui);
+            }
+        }
+    }
+    out
 }
 
 pub fn delete(root: &Path, id: &str) -> Result<()> {
@@ -154,20 +190,50 @@ mod tests {
     fn save_list_build_delete() {
         let root = std::env::temp_dir().join(format!("eqlf-lib-test-{}", rand::random::<u32>()));
         let mut r = Recipe { name: "One".into(), ..Recipe::default() };
-        let a = save(&root, None, &r, false).unwrap();
+        let a = save(&root, None, &r, false, None).unwrap();
         assert!(a.needs_build());
         r.name = "Two".into();
-        let b = save(&root, None, &r, true).unwrap();
+        let b = save(&root, None, &r, true, None).unwrap();
         assert!(!b.needs_build());
         assert_eq!(list(&root).len(), 2);
         // names are unique
         r.name = "one".into();
-        assert!(save(&root, Some(&b.id), &r, false).is_err());
+        assert!(save(&root, Some(&b.id), &r, false, None).is_err());
         r.name = "Two".into();
         r.hud_layouts = !r.hud_layouts;
-        assert!(save(&root, Some(&b.id), &r, false).unwrap().needs_build());
+        assert!(save(&root, Some(&b.id), &r, false, None).unwrap().needs_build());
         delete(&root, &a.id).unwrap();
         assert_eq!(list(&root).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn outdated_after_a_patch() {
+        let tmp = std::env::temp_dir().join(format!("eqlf-patch-test-{}", rand::random::<u32>()));
+        let (root, game) = (tmp.join("uis"), tmp.join("game"));
+        let stock = game.join("uifiles").join("default_modern");
+        std::fs::create_dir_all(&stock).unwrap();
+        std::fs::write(stock.join("EQUI_PetInfoWindow.xml"), "<old/>").unwrap();
+        let fp = crate::patches::game_fingerprint(&game, "default_modern").unwrap();
+        let r = Recipe { name: "Mine".into(), ..Recipe::default() };
+        let mine = save(&root, None, &r, true, Some(fp)).unwrap();
+        // built before fingerprints were recorded: taken as up to date
+        let old = save(&root, None, &Recipe { name: "Older".into(), ..Recipe::default() }, true, None).unwrap();
+        // never built: nothing to rebuild
+        save(&root, None, &Recipe { name: "Draft".into(), ..Recipe::default() }, false, None).unwrap();
+        assert!(outdated(&root, &game).is_empty());
+        assert!(get(&root, &old.id).unwrap().built_game_ui.is_some(), "older UI adopted today's files");
+        // the game is patched: the pet window changes
+        std::fs::write(stock.join("EQUI_PetInfoWindow.xml"), "<new/>").unwrap();
+        let mut out = outdated(&root, &game);
+        out.sort();
+        let mut want = vec![mine.id.clone(), old.id.clone()];
+        want.sort();
+        assert_eq!(out, want);
+        // rebuilding one brings it up to date
+        let fp2 = crate::patches::game_fingerprint(&game, "default_modern").unwrap();
+        save(&root, Some(&mine.id), &r, true, Some(fp2)).unwrap();
+        assert_eq!(outdated(&root, &game), vec![old.id]);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

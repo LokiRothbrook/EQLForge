@@ -66,7 +66,7 @@ pub fn apply_palette_xml(b: &mut Builder) {
             out.extend_from_slice(&t[pos..]);
             if changed {
                 x.t = out;
-                x.dirty = true;
+                x.touch();
             }
         }
         b.say(format!("palette: {n} XML colors re-themed"));

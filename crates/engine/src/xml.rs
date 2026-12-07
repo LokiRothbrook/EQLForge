@@ -54,12 +54,15 @@ pub struct XFile {
     pub t: Vec<u8>,
     pub nl: &'static str,
     pub dirty: bool,
+    /// How many times the text was changed (lets a build tell which options
+    /// actually changed something).
+    pub edits: u32,
 }
 
 impl XFile {
     pub fn new(name: &str, data: Vec<u8>) -> Self {
         let nl = if data.windows(2).any(|w| w == b"\r\n") { "\r\n" } else { "\n" };
-        XFile { name: name.to_string(), t: data, nl, dirty: false }
+        XFile { name: name.to_string(), t: data, nl, dirty: false, edits: 0 }
     }
 
     pub fn text(&self) -> String {
@@ -105,7 +108,13 @@ impl XFile {
 
     pub fn splice(&mut self, s: usize, e: usize, with: &[u8]) {
         self.t.splice(s..e, with.iter().copied());
+        self.touch();
+    }
+
+    /// Mark the text changed (after writing `t` directly).
+    pub fn touch(&mut self) {
         self.dirty = true;
+        self.edits += 1;
     }
 
     /// Set a simple `<tag>value</tag>` leaf inside `item` (appended if absent).
@@ -241,7 +250,7 @@ impl XFile {
             let o = out.into_owned();
             if o != self.t {
                 self.t = o;
-                self.dirty = true;
+                self.touch();
             }
         }
         n
