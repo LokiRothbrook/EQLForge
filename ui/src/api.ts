@@ -18,12 +18,13 @@ export interface Background { material: string; preset: string; texture: string;
 export interface TitleBars { color: string | null; brightness: number }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
-export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null }
+export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean }
 export interface TargetRing { style: string }
-export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankPreview: boolean }
+export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean }
-export interface Spellbook { style: string }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean }
+export interface Spellbook { style: string; sigil: string }
+export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }
 
 export interface Recipe {
@@ -43,6 +44,7 @@ export interface Recipe {
   playerWindow: PlayerWindow;
   spellbook: Spellbook;
   hudLayouts: boolean;
+  windows: Record<string, WindowLook>;
   parts: Record<string, PartOverride>;
 }
 

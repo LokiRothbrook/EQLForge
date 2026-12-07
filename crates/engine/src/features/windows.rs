@@ -364,3 +364,113 @@ pub fn pet_hp_numbers(b: &mut Builder) -> Result<()> {
     b.say(format!("pet window: HP numbers + pet's target health ({n} layouts)"));
     Ok(())
 }
+
+// ------------------------------------------------------------ stats layouts
+
+const STATS_W: i64 = 100;
+const STAT_ROW_H: i64 = 14;
+const SUB_TOP: i64 = 70;
+
+fn inv_slot(nl: &str, item: &str, slot: u32, bg: &str, x: i64, y: i64, s: i64) -> String {
+    format!("\t<InvSlot item = \"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{x}</X>{nl}\t\t\t<Y>{y}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{s}</CX>{nl}\t\t\t<CY>{s}</CY>{nl}\t\t</Size>{nl}\t\t<Background>{bg}</Background>{nl}\t\t<EQType>inventory/Equip {slot}</EQType>{nl}\t</InvSlot>{nl}")
+}
+
+fn add_to(x: &mut XFile, item: &str, tag: &str, d: i64) {
+    if let Some(b) = x.body(item) {
+        let v = num(&b, tag, 0);
+        x.set(item, tag, v + d);
+    }
+}
+
+/// Write one stats layout into `x` (a copy of the stock player window).
+fn stats_panel(x: &mut XFile, rows: &[(&str, &str, &[u32])], weapons: bool) {
+    let nl = x.nl;
+    let w = STATS_W;
+    let Some(body) = x.body("PlayerWindow") else { return };
+    let Some(c) = rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").captures(body.as_bytes()) else { return };
+    let (cw, ch): (i64, i64) = (crate::xml::cap(&c, 1).parse().unwrap_or(336), crate::xml::cap(&c, 2).parse().unwrap_or(193));
+    x.set_size("PlayerWindow", cw + w, ch);
+    // Everything that ran to the right edge now stops short of the panel.
+    for it in ["PlayerSubWindow", "A_AttackIndicatorAnimTop", "A_AttackIndicatorAnimBottom", "A_AttackIndicatorAnimRight", "PWDragBox2", "PWDragBox3"] {
+        if x.has(it) {
+            add_to(x, it, "RightAnchorOffset", w);
+        }
+    }
+    if x.has("A_AttackIndicatorAnimRight") {
+        add_to(x, "A_AttackIndicatorAnimRight", "LeftAnchorOffset", w);
+    }
+    let panel_h = ch - SUB_TOP - 2;
+    let slot = 28;
+    let slots_h = if weapons { slot + 6 } else { 0 };
+    let max_rows = ((panel_h - 8 - slots_h) / STAT_ROW_H).max(1) as usize;
+    let (cap_c, val_c) = ((190, 190, 205), (255, 255, 255));
+    let inner = w - 8;
+    let mut defs = String::new();
+    let mut row_names = vec![];
+    for (id, caption, eq) in rows.iter().take(max_rows) {
+        let r = format!("EF_PWS_{id}");
+        let mut pieces = vec![format!("{r}Cap")];
+        defs += &clabel(nl, &format!("{r}Cap"), None, caption, 2, 42, "L", cap_c, STAT_ROW_H, 2);
+        if eq.len() == 2 {
+            defs += &clabel(nl, &format!("{r}Cur"), Some(eq[0]), "", 38, 64, "R", val_c, STAT_ROW_H, 2);
+            defs += &clabel(nl, &format!("{r}Sl"), None, "/", 64, 70, "C", cap_c, STAT_ROW_H, 2);
+            defs += &clabel(nl, &format!("{r}Max"), Some(eq[1]), "", 70, inner, "L", val_c, STAT_ROW_H, 2);
+            pieces.extend([format!("{r}Cur"), format!("{r}Sl"), format!("{r}Max")]);
+        } else {
+            defs += &clabel(nl, &format!("{r}Val"), Some(eq[0]), "", 42, inner - 2, "R", val_c, STAT_ROW_H, 2);
+            pieces.push(format!("{r}Val"));
+        }
+        defs += &crow(nl, &r, inner, STAT_ROW_H, &pieces);
+        row_names.push(r);
+    }
+    let rr: Vec<&str> = row_names.iter().map(|s| s.as_str()).collect();
+    let rows_h = rr.len() as i64 * STAT_ROW_H;
+    defs += &info_box(nl, "EF_PWStatRows", inner, 4, 4 + rows_h, &rr);
+    let mut pieces = vec!["VerticalLayoutBox:EF_PWStatRows".to_string()];
+    if weapons {
+        let y = panel_h - slot - 6;
+        let gap = (inner - 3 * slot) / 2;
+        for (i, (n, bg)) in [(13, "A_InvPrimary"), (14, "A_InvSecondary"), (11, "A_InvRange")].iter().enumerate() {
+            let it = format!("EF_PWSlot{n}");
+            defs += &inv_slot(nl, &it, *n, bg, 4 + i as i64 * (slot + gap), y, slot);
+            pieces.push(it);
+        }
+    }
+    let p: String = pieces.iter().map(|p| format!("\t\t<Pieces>{p}</Pieces>{nl}")).collect();
+    defs += &format!(
+        "\t<Screen item = \"EF_PWStats\">{nl}\t\t<ScreenID>EF_PWStats</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<DrawTemplate>WDT_RoundedNoTitle</DrawTemplate>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>false</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>false</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>false</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{SUB_TOP}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>2</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>-1</RightAnchorOffset>{nl}\t\t<Style_VScroll>false</Style_VScroll>{nl}\t\t<Style_HScroll>false</Style_HScroll>{nl}\t\t<Style_Transparent>false</Style_Transparent>{nl}\t\t<Style_Titlebar>false</Style_Titlebar>{nl}\t\t<Style_Closebox>false</Style_Closebox>{nl}\t\t<Style_Minimizebox>false</Style_Minimizebox>{nl}\t\t<Style_Border>true</Style_Border>{nl}{p}\t</Screen>{nl}",
+        w - 1
+    );
+    x.insert_before_item("PlayerWindow", &defs);
+    x.add_piece("PlayerWindow", "Screen:EF_PWStats");
+}
+
+pub const MENU_STATS: &str = "EQL Forge - Stats";
+pub const MENU_STATS_WEAPONS: &str = "EQL Forge - Stats + Weapons";
+
+/// Extra player window layouts (right-click the window to pick them): the
+/// fixed window with a stats panel beside the bars, and one that also holds
+/// the primary, secondary and range slots. NEW: not yet tested in game.
+pub fn stats_layouts(b: &mut Builder) -> Result<()> {
+    let pw = b.recipe.player_window.clone();
+    let rows: Vec<(&str, &str, &[u32])> = pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect();
+    if rows.is_empty() && !pw.weapon_slots {
+        return Ok(());
+    }
+    let stock = b.fs.xml("EQUI_PlayerWindow.xml")?.t.clone();
+    let mut made = vec![];
+    let mut variants = vec![(7, MENU_STATS, false)];
+    if pw.weapon_slots {
+        variants.push((8, MENU_STATS_WEAPONS, true));
+    }
+    for (n, menu, weapons) in variants {
+        let file = format!("EQUI_PlayerWindow{n}.xml");
+        let name = b.fs.real_name(&file).unwrap_or(file);
+        let x = b.fs.add_xml(&name, stock.clone());
+        x.set_field("PlayerWindow", "MenuName", menu);
+        stats_panel(x, &rows, weapons);
+        made.push(menu);
+    }
+    b.say(format!("player window: {} ({} stat rows)", made.join(", "), rows.len()));
+    Ok(())
+}

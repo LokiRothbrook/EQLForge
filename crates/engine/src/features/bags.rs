@@ -38,6 +38,15 @@ fn colors(b: &Builder) -> Vec<Rgb> {
     (0..12).map(|i| b.recipe.bags.colors.get(i).and_then(|c| parse_hex(c)).unwrap_or(DEFAULT_COLORS[i])).collect()
 }
 
+/// Bank bag colors (24); unset ones follow the inventory defaults in order.
+fn bank_colors(b: &Builder) -> Vec<Rgb> {
+    (0..24).map(|i| b.recipe.bags.bank_colors.get(i).and_then(|c| parse_hex(c)).unwrap_or(DEFAULT_COLORS[i % 12])).collect()
+}
+
+/// Color sets: 0..12 inventory bags, 12..36 bank bags.
+const BANK_BASE: usize = 12;
+const SETS: usize = 36;
+
 fn col_height(s: i64, n: i64) -> i64 {
     (s + 1 + 11 + 3) + n * (s + 1) + 4
 }
@@ -67,11 +76,13 @@ fn page(name: &str, text: &str, pieces: &[String], nl: &str) -> String {
 }
 
 /// Bag bar: one column per bag (bag slot + number), framed in its color.
-fn bag_columns(prefix: &str, bags: &[(String, usize)], nl: &str, cols: &[Rgb], pitch: i64, x0: i64, y0: i64) -> (String, Vec<String>) {
+#[allow(clippy::too_many_arguments)]
+fn bag_columns(prefix: &str, bags: &[(String, usize)], nl: &str, cols: &[Rgb], base: usize, pitch: i64, x0: i64, y0: i64) -> (String, Vec<String>) {
     let mut defs = String::new();
     let mut screens = vec![];
     for (c, (bag_eq, num)) in bags.iter().enumerate() {
-        let ci = (num - 1) % 12;
+        let ci = (num - 1) % cols.len();
+        let ti = base + ci;
         let bn = format!("{prefix}Bag{num}");
         defs += &invslot(&bn, bag_eq, 0, 0, S, "A_RecessedBox", nl);
         let lab = format!("{prefix}Lbl{num}");
@@ -79,7 +90,7 @@ fn bag_columns(prefix: &str, bags: &[(String, usize)], nl: &str, cols: &[Rgb], p
         let h = col_height(S, 0);
         let scr = format!("{prefix}Col{num}");
         defs += &format!(
-            "\t<Screen item=\"{scr}\">{nl}\t\t<ScreenID>{scr}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{}</X>{nl}\t\t\t<Y>{y0}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t\t<DrawTemplate>WDT_EFBag{ci}</DrawTemplate>{nl}\t\t<Style_Titlebar>false</Style_Titlebar>{nl}\t\t<Style_Closebox>false</Style_Closebox>{nl}\t\t<Style_Minimizebox>false</Style_Minimizebox>{nl}\t\t<Style_Border>true</Style_Border>{nl}\t\t<Style_Transparent>false</Style_Transparent>{nl}\t\t<Pieces>{bn}</Pieces>{nl}\t\t<Pieces>{lab}</Pieces>{nl}\t</Screen>{nl}",
+            "\t<Screen item=\"{scr}\">{nl}\t\t<ScreenID>{scr}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{}</X>{nl}\t\t\t<Y>{y0}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t\t<DrawTemplate>WDT_EFBag{ti}</DrawTemplate>{nl}\t\t<Style_Titlebar>false</Style_Titlebar>{nl}\t\t<Style_Closebox>false</Style_Closebox>{nl}\t\t<Style_Minimizebox>false</Style_Minimizebox>{nl}\t\t<Style_Border>true</Style_Border>{nl}\t\t<Style_Transparent>false</Style_Transparent>{nl}\t\t<Pieces>{bn}</Pieces>{nl}\t\t<Pieces>{lab}</Pieces>{nl}\t</Screen>{nl}",
             x0 + c as i64 * pitch,
             S + 4
         );
@@ -92,7 +103,8 @@ fn bag_columns(prefix: &str, bags: &[(String, usize)], nl: &str, cols: &[Rgb], p
 type FlowBag = (usize, Box<dyn Fn(usize) -> String>, usize);
 
 /// A bordered frame with all bags' slots in one continuous, color-tinted flow.
-fn framed_flow(name: &str, bags: &[FlowBag], nl: &str, s: i64, loc: (i64, i64), size: (i64, i64), prefix: &str) -> (String, Vec<String>, usize) {
+#[allow(clippy::too_many_arguments)]
+fn framed_flow(name: &str, bags: &[FlowBag], nl: &str, s: i64, loc: (i64, i64), size: (i64, i64), prefix: &str, sets: (usize, usize)) -> (String, Vec<String>, usize) {
     let (scrollbar, border) = (18, 2);
     let (fx, fy) = loc;
     let (fw, fh) = size;
@@ -104,7 +116,7 @@ fn framed_flow(name: &str, bags: &[FlowBag], nl: &str, s: i64, loc: (i64, i64), 
     let mut defs = format!("\t<Screen item=\"{frame}\">{nl}\t\t<ScreenID>{frame}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{fx}</X>{nl}\t\t\t<Y>{fy}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{fw}</CX>{nl}\t\t\t<CY>{fh}</CY>{nl}\t\t</Size>{nl}\t\t<DrawTemplate>WDT_Inner</DrawTemplate>{nl}\t\t<Style_Border>true</Style_Border>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t</Screen>{nl}");
     let mut kids = vec![];
     for (num, eq, n) in bags {
-        let ci = (num - 1) % 12;
+        let ci = sets.0 + (num - 1) % sets.1;
         for k in 0..*n {
             let sn = format!("{prefix}B{num}S{k}");
             defs += &invslot(&sn, &eq(k), 0, 0, s, &format!("A_EFSlotFill{ci}"), nl);
@@ -157,34 +169,35 @@ fn scale(c: Rgb, k: f32) -> Rgb {
 
 /// Texture, animations and one WindowDrawTemplate per bag color.
 pub fn assets(b: &mut Builder) -> Result<()> {
-    let cols = colors(b);
-    let mut tex = RgbaImage::new(512, 128);
+    let mut cols = colors(b);
+    cols.extend(bank_colors(b));
+    let mut tex = RgbaImage::new(512, 96 * 3);
     for (i, &c) in cols.iter().enumerate() {
-        let x0 = i as i64 * 42;
+        let (x0, y0) = ((i % 12) as i64 * 42, (i / 12) as i64 * 96);
         let dim = scale(c, 0.35);
         for (p, part) in PARTS.iter().enumerate() {
-            ops::blit(&mut tex, &frame_part(part, c, dim), x0 + p as i64 * 3, 0);
+            ops::blit(&mut tex, &frame_part(part, c, dim), x0 + p as i64 * 3, y0);
         }
         let d = scale(c, 0.5);
         let bg = Sq { fill: Some([10, 5, 18, 150]), border: Some([d.0, d.1, d.2, 230]), bw: 1.6, brackets: Some([c.0, c.1, c.2, 255]), blen: 4.0, ..Default::default() };
-        ops::blit(&mut tex, &frame_square(36, 36, &bg), x0, 4);
+        ops::blit(&mut tex, &frame_square(36, 36, &bg), x0, y0 + 4);
         let f = scale(c, 0.30);
         let e = scale(c, 0.75);
         let fill = Sq { fill: Some([f.0, f.1, f.2, 200]), border: Some([e.0, e.1, e.2, 255]), bw: 1.6, brackets: Some([c.0, c.1, c.2, 255]), blen: 4.0, ..Default::default() };
-        ops::blit(&mut tex, &frame_square(36, 36, &fill), x0, 44);
+        ops::blit(&mut tex, &frame_square(36, 36, &fill), x0, y0 + 44);
     }
     b.register_texture(BAGTEX, tex, false)?;
     for (i, &c) in cols.iter().enumerate() {
         let bg = RgbaImage::from_pixel(16, 16, Rgba([(9.0 + c.0 as f32 * 0.06) as u8, (4.0 + c.1 as f32 * 0.06) as u8, (16.0 + c.2 as f32 * 0.06) as u8, 170]));
         b.register_texture(&format!("eqlf_bagcolbg{i}.tga"), bg, false)?;
     }
-    for i in 0..12u32 {
-        let x0 = i * 42;
+    for i in 0..SETS as u32 {
+        let (x0, y0) = ((i % 12) * 42, (i / 12) * 96);
         for (p, part) in PARTS.iter().enumerate() {
-            b.add_anim(&format!("A_EFBag{i}{part}"), &[(BAGTEX.into(), x0 + p as u32 * 3, 0, 2, 2, 1000)])?;
+            b.add_anim(&format!("A_EFBag{i}{part}"), &[(BAGTEX.into(), x0 + p as u32 * 3, y0, 2, 2, 1000)])?;
         }
-        b.add_anim(&format!("A_EFSlot{i}"), &[(BAGTEX.into(), x0, 4, 36, 36, 1000)])?;
-        b.add_anim(&format!("A_EFSlotFill{i}"), &[(BAGTEX.into(), x0, 44, 36, 36, 1000)])?;
+        b.add_anim(&format!("A_EFSlot{i}"), &[(BAGTEX.into(), x0, y0 + 4, 36, 36, 1000)])?;
+        b.add_anim(&format!("A_EFSlotFill{i}"), &[(BAGTEX.into(), x0, y0 + 44, 36, 36, 1000)])?;
     }
     // templates: clones of WDT_Inner with the bag's border + background
     let xt = b.fs.xml("EQUI_Templates.xml")?;
@@ -195,7 +208,7 @@ pub fn assets(b: &mut Builder) -> Result<()> {
     let bgr = regex::Regex::new(r"<Background>[^<]*</Background>").unwrap();
     let frr = regex::Regex::new(r"A_InnerFrame(\w+?)(</)").unwrap();
     let mut tpls = String::new();
-    for i in 0..12 {
+    for i in 0..SETS {
         let t = base.replace("item=\"WDT_Inner\"", &format!("item=\"WDT_EFBag{i}\""));
         let t = bgr.replace_all(&t, format!("<Background>eqlf_bagcolbg{i}.tga</Background>").as_str()).to_string();
         let t = frr.replace_all(&t, |c: &regex::Captures| format!("A_EFBag{i}{}{}", &c[1], &c[2])).to_string();
@@ -272,12 +285,12 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
     }
     // Bags tab: bag bar + one flow of every bag's slots
     let bar: Vec<(String, usize)> = (0..12).map(|i| (format!("inventory/Equip {}", 23 + i), i + 1)).collect();
-    let (bar_defs, bar_cols) = bag_columns("EF_WIB", &bar, nl, &cols, S + 5, 4, 4);
+    let (bar_defs, bar_cols) = bag_columns("EF_WIB", &bar, nl, &cols, 0, S + 5, 4, 4);
     let top = 4 + col_height(S, 0) + 6;
     let bags: Vec<FlowBag> = (0..12).map(|i| (i + 1, Box::new(move |k| inv_bag_eq(23 + i, k)) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
     let bar_w = 11 * (S + 5) + S + 4;
     let gs = grid_slot_for(bar_w, 1);
-    let (grid, gpieces, nslots) = framed_flow("EF_WIGrid", &bags, nl, gs, (4, top), (bar_w, 370), "EF_WIG");
+    let (grid, gpieces, nslots) = framed_flow("EF_WIGrid", &bags, nl, gs, (4, top), (bar_w, 370), "EF_WIG", (0, 12));
     let mut pieces: Vec<String> = bar_cols.iter().map(|c| format!("Screen:{c}")).collect();
     pieces.extend(gpieces);
     let mut defs = bar_defs + &grid + &page("EF_InvBagsPage", "Bags", &pieces, nl);
@@ -291,7 +304,7 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
             .map(|(i, n)| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, *n as usize))
             .collect();
         let h = 370 + col_height(S, 0) + 6;
-        let (g, gp, _) = framed_flow("EF_WIBankGrid", &bbags, nl, gs, (4, 4), (bar_w, h), "EF_WIBK");
+        let (g, gp, _) = framed_flow("EF_WIBankGrid", &bbags, nl, gs, (4, 4), (bar_w, h), "EF_WIBK", (BANK_BASE, 24));
         let note = label("EF_WIBankNote", "View only - visit a banker to move items", 4, 4 + h + 2, bar_w, 12, (176, 160, 210), nl);
         defs += &g;
         defs += &note;
@@ -350,7 +363,7 @@ fn bank_controls(x: &mut XFile, p: &str, client_w: i64, y1: i64) {
 
 #[allow(clippy::too_many_arguments)]
 fn bank_window(b: &mut Builder, file: &str, screen: &str, pfx: &str, n_bags: usize, grid: Option<(i64, i64)>, banker: &str, ctl: &str, hidden: &[String]) -> Result<()> {
-    let cols = colors(b);
+    let cols = bank_colors(b);
     let sizes = b.recipe.bags.bank.clone();
     let x = b.fs.xml(file)?;
     let nl = x.nl;
@@ -377,9 +390,9 @@ fn bank_window(b: &mut Builder, file: &str, screen: &str, pfx: &str, n_bags: usi
     }
     bank_controls(x, ctl, w - 10, y1);
     let bar: Vec<(String, usize)> = (0..n_bags).map(|i| (format!("inventory/Bank {i}"), i + 1)).collect();
-    let (bar_defs, bar_cols) = bag_columns(&format!("{pfx}B"), &bar, nl, &cols, pitch, x0, cy);
+    let (bar_defs, bar_cols) = bag_columns(&format!("{pfx}B"), &bar, nl, &cols, BANK_BASE, pitch, x0, cy);
     let bags: Vec<FlowBag> = (0..n_bags).map(|i| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
-    let (g, gp, n) = framed_flow(&format!("{pfx}Grid"), &bags, nl, grid_s, (x0, scroll_y), (w - 2 * x0 - 12, scroll_h), &format!("{pfx}G"));
+    let (g, gp, n) = framed_flow(&format!("{pfx}Grid"), &bags, nl, grid_s, (x0, scroll_y), (w - 2 * x0 - 12, scroll_h), &format!("{pfx}G"), (BANK_BASE, 24));
     x.insert_before_item(screen, &(bar_defs + &g));
     for c in bar_cols {
         x.add_piece(screen, &format!("Screen:{c}"));

@@ -85,10 +85,12 @@ fn double_arrow(c: &mut Canvas, k: f32, p0: (f32, f32), p1: (f32, f32), fill: [u
     }
 }
 
-fn finish(shape: Canvas, glow: Rgb) -> RgbaImage {
+fn finish(shape: Canvas, glow: Rgb, amount: f32) -> RgbaImage {
     let k = 4.0;
     let mut c = Canvas::new(32, 32, 4);
-    c.composite(&ops::glow(&shape.alpha(), glow, 2.2 * k, 0.9));
+    if amount > 0.0 {
+        c.composite(&ops::glow(&shape.alpha(), glow, 2.2 * k, amount));
+    }
     c.composite(&shape.to_rgba());
     let mut img = c.finish();
     for p in img.pixels_mut() {
@@ -107,10 +109,12 @@ pub struct CursorColors {
     pub attack_line: Rgb,
     pub attack_glow: Rgb,
     pub dark: Rgb,
+    /// Glow strength (0 = no glow).
+    pub glow_amount: f32,
 }
 
 pub fn neon_colors() -> CursorColors {
-    CursorColors { arrow_fill: (30, 11, 56), line: N::NEON_LT, glow: N::NEON, attack_fill: (120, 18, 92), attack_line: N::HOT_LT, attack_glow: N::HOT, dark: (14, 5, 28) }
+    CursorColors { arrow_fill: (30, 11, 56), line: N::NEON_LT, glow: N::NEON, attack_fill: (120, 18, 92), attack_line: N::HOT_LT, attack_glow: N::HOT, dark: (14, 5, 28), glow_amount: 0.9 }
 }
 
 /// Every cursor the game uses: (file stem, hotspot, image).
@@ -122,16 +126,16 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
     let mut out = vec![];
     let mut c = new();
     arrow(&mut c, k, cola(cc.arrow_fill, 255), line);
-    out.push(("arrow", (1, 1), finish(c, cc.glow)));
+    out.push(("arrow", (1, 1), finish(c, cc.glow, cc.glow_amount)));
     let mut c = new();
     arrow(&mut c, k, cola(cc.attack_fill, 255), cola(cc.attack_line, 255));
     sword(&mut c, k, 16.0, 16.0, cola(cc.attack_line, 255), dark);
-    out.push(("attack", (1, 1), finish(c, cc.attack_glow)));
+    out.push(("attack", (1, 1), finish(c, cc.attack_glow, cc.glow_amount)));
     let mut c = new();
     let gray = [130, 118, 150, 255];
     arrow(&mut c, k, [40, 34, 52, 255], gray);
     sword(&mut c, k, 16.0, 16.0, gray, dark);
-    out.push(("attacktoofar", (1, 1), finish(c, cc.glow)));
+    out.push(("attacktoofar", (1, 1), finish(c, cc.glow, cc.glow_amount)));
     for (name, hot, p0, p1) in [
         ("ew", (10, 4), (1.5, 4.0), (18.5, 4.0)),
         ("ns", (4, 10), (4.0, 1.5), (4.0, 18.5)),
@@ -140,12 +144,12 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
     ] {
         let mut c = new();
         double_arrow(&mut c, k, p0, p1, line, dark);
-        out.push((name, hot, finish(c, cc.glow)));
+        out.push((name, hot, finish(c, cc.glow, cc.glow_amount)));
     }
     let mut c = new();
     double_arrow(&mut c, k, (1.5, 10.0), (18.5, 10.0), line, dark);
     double_arrow(&mut c, k, (10.0, 1.5), (10.0, 18.5), line, dark);
-    out.push(("move", (10, 10), finish(c, cc.glow)));
+    out.push(("move", (10, 10), finish(c, cc.glow, cc.glow_amount)));
     let mut c = new();
     for (wdt, col) in [(3.2, dark), (1.4, line)] {
         let w = (wdt * k as f32).floor();
@@ -153,7 +157,7 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
         c.line(&[(1.0 * k, 1.0 * k), (7.0 * k, 1.0 * k)], col, w, false);
         c.line(&[(1.0 * k, 19.0 * k), (7.0 * k, 19.0 * k)], col, w, false);
     }
-    out.push(("ibeam", (4, 10), finish(c, cc.glow)));
+    out.push(("ibeam", (4, 10), finish(c, cc.glow, cc.glow_amount)));
     out
 }
 
@@ -161,7 +165,7 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
 /// mix of the same colors so they still read as "attack".
 pub fn custom_colors(fill: Rgb, border: Rgb, glow: Rgb) -> CursorColors {
     let warm = |c: Rgb| ops::lerp_rgb(c, (220, 40, 60), 0.45);
-    CursorColors { arrow_fill: fill, line: border, glow, attack_fill: warm(fill), attack_line: ops::lerp_rgb(border, (255, 170, 170), 0.35), attack_glow: warm(glow), dark: (10, 8, 14) }
+    CursorColors { arrow_fill: fill, line: border, glow, attack_fill: warm(fill), attack_line: ops::lerp_rgb(border, (255, 170, 170), 0.35), attack_glow: warm(glow), dark: (10, 8, 14), glow_amount: 0.9 }
 }
 
 pub fn make_cursors(b: &mut Builder) -> Result<()> {
@@ -173,7 +177,11 @@ pub fn make_cursors(b: &mut Builder) -> Result<()> {
             let f = c.fill.as_deref().and_then(parse_hex).unwrap_or((30, 11, 56));
             let bo = c.border.as_deref().and_then(parse_hex).unwrap_or(N::NEON_LT);
             let g = c.glow.as_deref().and_then(parse_hex).unwrap_or(N::NEON);
-            (custom_colors(f, bo, g), false)
+            let mut cc = custom_colors(f, bo, g);
+            if !c.glow_on {
+                cc.glow_amount = 0.0;
+            }
+            (cc, false)
         }
         _ => return Ok(()),
     };

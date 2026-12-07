@@ -228,6 +228,12 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .bagcell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .bagcell input { width: 54px; text-align: center; }
 .bagcell .swatch { width: 54px; height: 6px; border-radius: 3px; }
+.bagcolor { position: relative; display: flex; align-items: center; gap: 3px; cursor: pointer; }
+.bagcolor .swatch { width: 44px; height: 8px; }
+.bagcolor .pen { font-size: 10px; color: var(--faint); line-height: 1; }
+.bagcolor:hover .pen { color: var(--gold-hi); }
+.bagcolor:hover .swatch { outline: 1px solid var(--gold); }
+.bagcolor input[type="color"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; padding: 0; border: 0; }
 
 .card-dim .card { opacity: 0.7; }
 
@@ -247,3 +253,15 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .bgtile img, .bgtile .ph { width: 100%; aspect-ratio: 1; border-radius: 4px; display: block; object-fit: cover; }
 .bgtile .ph { background: repeating-linear-gradient(45deg, #2a2a2a 0 6px, #333 6px 12px); }
 .bgtile .nm { font-size: 12px; margin-top: 4px; }
+
+.statpick { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; }
+.statsmock { display: flex; gap: 4px; margin: 10px 0; padding: 6px; background: #0b0b12; border: 1px solid #333; border-radius: 6px; width: fit-content; }
+.statsmock .sm-bars { width: 220px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #3a3a4a; border-radius: 5px; }
+.statsmock .sm-bar { height: 10px; border-radius: 3px; }
+.statsmock .sm-bar.hp { background: #c0392b; } .statsmock .sm-bar.mp { background: #2f6fd6; } .statsmock .sm-bar.en { background: #c9a227; }
+.statsmock .sm-cap { font-size: 10px; color: #888; margin-top: auto; }
+.statsmock .sm-panel { width: 92px; padding: 4px 5px; border: 1px solid #3a3a4a; border-radius: 5px; font-size: 11px; display: flex; flex-direction: column; }
+.statsmock .sm-row { display: flex; justify-content: space-between; line-height: 14px; color: #bebecd; }
+.statsmock .sm-row b { color: #fff; font-weight: 600; }
+.statsmock .sm-slots { display: flex; justify-content: space-between; margin-top: auto; padding-top: 6px; }
+.statsmock .sm-slots i { width: 24px; height: 24px; border: 1px solid #555; border-radius: 3px; background: #1a1a24; }

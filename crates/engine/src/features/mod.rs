@@ -16,6 +16,7 @@ pub mod neon_extras;
 pub mod neon_ui;
 pub mod ring;
 pub mod spellbook;
+pub mod window_looks;
 pub mod tinted;
 pub mod tints;
 pub mod windows;
@@ -39,7 +40,7 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
 pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
     const SKIP: &[&str] = &[
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
-        "% labels", "Pet HP numbers", "Galaxy spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
+        "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
         "Gauge colors",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
@@ -51,6 +52,13 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
 /// (plus checkboxes for the window art close-up).
 pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     const ICONS: &[&str] = &["Slider bars", "Toolbar icons", "Menu bar buttons", "Difficulty selector", "Metal icons"];
+    if kind == "windows" {
+        return vec![];
+    }
+    if kind == "spellbook" {
+        const BOOK: &[&str] = &["Galaxy spellbook", "Grimoire spellbook"];
+        return full_pipeline(r).into_iter().filter(|s| BOOK.contains(&s.label)).collect();
+    }
     if kind == "icons" {
         return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
     }
@@ -126,8 +134,13 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         _ => {}
     }
     common(r, &mut s);
-    if r.spellbook.style == "galaxy" {
-        s.push(step("Galaxy spellbook", spellbook::galaxy));
+    if !r.windows.is_empty() {
+        s.push(step("Own window backgrounds", window_looks::window_looks));
+    }
+    match r.spellbook.style.as_str() {
+        "galaxy" => s.push(step("Galaxy spellbook", spellbook::galaxy)),
+        "grimoire" => s.push(step("Grimoire spellbook", spellbook::grimoire)),
+        _ => {}
     }
     if neon(&l.frames) && r.frames.pulse {
         s.push(step("Breathing borders", neon_extras::pulse_borders));
@@ -169,6 +182,9 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.compass.mode != "stock" {
         s.push(step("Compass", windows::compass));
     }
+    if r.player_window.stats_layout {
+        s.push(step("Player window stats layouts", windows::stats_layouts));
+    }
     if r.player_window.wide_pet_window {
         s.push(step("Pet window width", windows::pet_window_width));
     }
@@ -183,5 +199,5 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
 /// Recipe options the engine can build today (the app greys out the rest
 /// while features are being ported).
 pub fn implemented() -> Vec<&'static str> {
-    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts"]
+    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"]
 }

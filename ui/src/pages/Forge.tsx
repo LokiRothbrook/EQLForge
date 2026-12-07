@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
-import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, SharedFile, errText } from "../api";
+import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, SharedFile, WindowLook, errText } from "../api";
 import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "game" | "look" | "customize" | "build";
 type Section =
   | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "gauges" | "art"
-  | "cursors" | "ring" | "bags" | "compass" | "player" | "spellbook" | "layout" | "advanced";
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "spellbook" | "layout" | "experimental";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
@@ -26,7 +26,7 @@ const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "player", label: "Player & pet windows", key: "playerWindow" },
   { id: "spellbook", label: "Spellbook", key: "spellbook" },
   { id: "layout", label: "Window layout", key: "hudLayouts" },
-  { id: "advanced", label: "Advanced", key: "parts" },
+  { id: "experimental", label: "Experimental", key: "windows" },
 ];
 
 interface Props {
@@ -121,22 +121,30 @@ export default function Forge(props: Props) {
               {step === "customize" && SECTIONS.findIndex((x) => x.id === section) > 0 && (
                 <button className="btn" onClick={() => setSection(SECTIONS[SECTIONS.findIndex((x) => x.id === section) - 1].id)}>Back</button>
               )}
-              <button className="btn primary" onClick={() => {
-                if (step === "look") {
-                  setSection(SECTIONS[0].id);
-                  setStep("customize");
-                  return;
-                }
+              {(() => {
                 const i = SECTIONS.findIndex((x) => x.id === section);
-                if (i < SECTIONS.length - 1) setSection(SECTIONS[i + 1].id);
-                else setStep("build");
-                document.querySelector(".content")?.scrollTo({ top: 0 });
-              }}>
-                {step === "look" ? "Next: customize" : (() => {
-                  const i = SECTIONS.findIndex((x) => x.id === section);
-                  return i < SECTIONS.length - 1 ? `Next: ${SECTIONS[i + 1].label}` : "Next: build & install";
-                })()}
-              </button>
+                const next = step === "customize" && i < SECTIONS.length - 1 ? SECTIONS[i + 1] : null;
+                // Experimental is opt-in: the section before it goes straight to building
+                const toBuild = step === "customize" && (!next || next.id === "experimental");
+                const top = () => document.querySelector(".content")?.scrollTo({ top: 0 });
+                return (
+                  <>
+                    <button className="btn primary" onClick={() => {
+                      if (step === "look") {
+                        setSection(SECTIONS[0].id);
+                        setStep("customize");
+                      } else if (toBuild) setStep("build");
+                      else if (next) setSection(next.id);
+                      top();
+                    }}>
+                      {step === "look" ? "Next: customize" : toBuild ? "Next: build & install" : `Next: ${next!.label}`}
+                    </button>
+                    {next?.id === "experimental" && (
+                      <button className="btn" onClick={() => { setSection("experimental"); top(); }}>Experimental options</button>
+                    )}
+                  </>
+                );
+              })()}
               {step === "customize" && <span className="hint">Section {SECTIONS.findIndex((x) => x.id === section) + 1} of {SECTIONS.length}</span>}
             </div>
           )}
@@ -196,7 +204,7 @@ function MetalPicker(p: Props) {
   return (
     <div className="card">
       <h3>Metal</h3>
-      <p className="small muted">One metal for every Fantasy metal part (title bars, icons, item slots). Gems use your accent color; faces and panels are dark pieces of your window texture.</p>
+      <p className="small muted">One metal for every Fantasy metal part (title bars, icons, item slots, the grimoire spellbook). Gems use your accent color; faces and panels are dark pieces of your window texture.</p>
       <div className="presets" style={{ marginTop: 10 }}>
         <button className={`preset ${cur === "" ? "active" : ""}`} onClick={() => pick("")}>
           <div className="bar" style={{ background: swatch(auto) }} />
@@ -789,7 +797,8 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <div className="row" style={{ marginTop: 12 }}>
                 <ColorInput label="Fill" value={r.cursors.fill ?? "#a855ff"} onChange={(v) => set({ cursors: { ...r.cursors, fill: v } })} />
                 <ColorInput label="Border" value={r.cursors.border ?? "#ffffff"} onChange={(v) => set({ cursors: { ...r.cursors, border: v } })} />
-                <ColorInput label="Glow" value={r.cursors.glow ?? "#ff46d6"} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />
+                <Check label="Glow" checked={r.cursors.glowOn} onChange={(v) => set({ cursors: { ...r.cursors, glowOn: v } })} />
+                {r.cursors.glowOn && <ColorInput label="Glow color" value={r.cursors.glow ?? "#ff46d6"} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />}
               </div>
             )}
             {r.cursors.set !== "stock" && <CursorPreview recipe={r} />}
@@ -828,25 +837,9 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           </div>
         );
       case "player":
-        return (
-          <div className="card">
-            <h3>Player and pet windows</h3>
-            <Check label="% next to health, mana and endurance numbers" checked={r.playerWindow.percentLabels} onChange={(v) => set({ playerWindow: { ...r.playerWindow, percentLabels: v } })} />
-            <Check label="Pet health as numbers" checked={r.playerWindow.petHpNumbers} onChange={(v) => set({ playerWindow: { ...r.playerWindow, petHpNumbers: v } })} />
-            <Check label="Wider pet window" checked={r.playerWindow.widePetWindow} onChange={(v) => set({ playerWindow: { ...r.playerWindow, widePetWindow: v } })} />
-            <p className="hint">A stats layout (AC, ATK, unspent AA, weapon slots) is planned for this section.</p>
-          </div>
-        );
+        return <PlayerSection {...p} />;
       case "spellbook":
-        return (
-          <div className="card">
-            <h3>Spellbook</h3>
-            <select value={r.spellbook.style} onChange={(e) => set({ spellbook: { style: e.target.value } })}>
-              <option value="stock">Game's own</option>
-              <option value="galaxy">Galaxy</option>
-            </select>
-          </div>
-        );
+        return <SpellbookSection {...p} />;
       case "layout":
         return (
           <div className="card">
@@ -855,8 +848,8 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             <p className="hint">Used only if you load the UI with <code>/loadskin Name 0</code>, which resets your window positions. <code>/loadskin Name 1</code> keeps your own layout.</p>
           </div>
         );
-      case "advanced":
-        return <AdvancedSection {...p} />;
+      case "experimental":
+        return <ExperimentalSection {...p} />;
     }
   })();
 
@@ -1156,13 +1149,15 @@ const BAG_DEFAULT_COLORS = ["#a855ff", "#ff46d6", "#28c8ff", "#34e8b2", "#ffb830
 
 function BagsSection(p: Props) {
   const r = p.recipe;
-  const b = r.bags;
+  const b = { ...r.bags, bankColors: r.bags.bankColors ?? [] };
   const set = (patch: Partial<Recipe["bags"]>) => p.setRecipe({ ...r, bags: { ...b, ...patch } });
-  const color = (i: number) => b.colors[i] ?? BAG_DEFAULT_COLORS[i % BAG_DEFAULT_COLORS.length];
-  const setColor = (i: number, v: string) => {
-    const c = [...Array(12)].map((_, k) => color(k));
+  const color = (key: "inventory" | "bank", i: number) =>
+    (key === "bank" ? b.bankColors[i] : b.colors[i]) ?? BAG_DEFAULT_COLORS[i % BAG_DEFAULT_COLORS.length];
+  const setColor = (key: "inventory" | "bank", i: number, v: string) => {
+    const n = key === "bank" ? 24 : 12;
+    const c = [...Array(n)].map((_, k) => color(key, k));
     c[i] = v;
-    set({ colors: c });
+    set(key === "bank" ? { bankColors: c } : { colors: c });
   };
   const sizes = (list: number[], key: "inventory" | "bank", title: string) => (
     <div className="field">
@@ -1176,7 +1171,11 @@ function BagsSection(p: Props) {
               nl[i] = v;
               set({ [key]: nl } as Partial<Recipe["bags"]>);
             }} />
-            {key === "inventory" && <span className="swatch" style={{ background: color(i) }} />}
+            <label className="bagcolor" title={`Color for ${key === "bank" ? "bank " : ""}bag ${i + 1} (click to change)`}>
+              <span className="swatch" style={{ background: color(key, i) }} />
+              <span className="pen">✎</span>
+              <input type="color" value={color(key, i)} onChange={(e) => setColor(key, i, e.target.value)} />
+            </label>
             <span className="faint small">{i + 1}</span>
           </div>
         ))}
@@ -1193,18 +1192,14 @@ function BagsSection(p: Props) {
       {b.mode === "views" && (
         <>
           <div className="card">
-            <h3>Bag sizes</h3>
-            <p className="small muted">How many slots each bag has (0 = no bag). The largest bags hold 50.</p>
+            <h3>Bag sizes and colors</h3>
+            <p className="small muted">How many slots each bag has (0 = no bag; the largest bags hold 50). Click the colored bar under a bag to change its color.</p>
             {sizes(b.inventory, "inventory", "Inventory bags")}
             {sizes(b.bank, "bank", "Bank bags")}
-            <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />
-          </div>
-          <div className="card">
-            <h3>Bag colors</h3>
-            <div className="row">
-              {[...Array(12)].map((_, i) => <ColorInput key={i} label={`${i + 1}`} value={color(i)} onChange={(v) => setColor(i, v)} />)}
+            <div className="row" style={{ marginTop: 6 }}>
+              <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />
+              {(b.colors.length > 0 || b.bankColors.length > 0) && <button className="btn small" onClick={() => set({ colors: [], bankColors: [] })}>Reset bag colors</button>}
             </div>
-            <button className="btn small" style={{ marginTop: 10 }} onClick={() => set({ colors: [] })}>Reset colors</button>
           </div>
           <div className="card">
             <h3>Bank preview</h3>
@@ -1289,43 +1284,198 @@ function OutputFileReader({ game, onPick }: { game: string | null; onPick: (inv:
   );
 }
 
-const PARTS: { id: string; label: string; desc: string }[] = [
-  { id: "frames", label: "Window frames", desc: "Borders and inner frames" },
-  { id: "titles", label: "Title bars", desc: "The bar with the window name" },
-  { id: "buttons", label: "Buttons", desc: "Regular and title-bar buttons" },
-  { id: "scrollbars", label: "Scrollbars", desc: "Arrows, thumbs and gutters" },
-  { id: "gauges", label: "Bar frames", desc: "Gauge backgrounds (bar colors are set in Health & mana bars)" },
-  { id: "slots", label: "Item slots & hotbuttons", desc: "Equipment slots, spell gems, hotbutton frames" },
-  { id: "background", label: "Window backgrounds", desc: "The nebula behind every window" },
-  { id: "chrome", label: "Everything else", desc: "Other recolored window art" },
+const STAT_ROWS: [string, string, string][] = [
+  ["ac", "AC", "Armor class (mitigation)"],
+  ["atk", "ATK", "Attack (offense)"],
+  ["haste", "Haste", "Melee haste %"],
+  ["hpRegen", "HP Reg", "Health regen per tick"],
+  ["manaRegen", "MP Reg", "Mana regen per tick"],
+  ["endRegen", "EN Reg", "Endurance regen per tick"],
+  ["weight", "Wt", "Weight / max weight"],
+  ["avoidance", "Avoid", "Avoidance (evasion)"],
+  ["accuracy", "Accur", "Accuracy"],
+  ["luck", "Luck", "Luck"],
 ];
+const STAT_SAMPLE: Record<string, string> = { ac: "1240", atk: "986", haste: "45%", hpRegen: "38", manaRegen: "22", endRegen: "15", weight: "88/212", avoidance: "312", accuracy: "275", luck: "40" };
 
-function AdvancedSection(p: Props) {
+const SIGILS: [string, string][] = [
+  ["swords", "Crossed swords"], ["sun", "Sun"], ["shield", "Shield"], ["bow", "Bow"],
+  ["helm", "Horned helm"], ["leaf", "Leaf"], ["fist", "Fist"], ["lute", "Lute"],
+  ["daggers", "Daggers"], ["totem", "Totem"], ["skull", "Skull"], ["star", "Star"],
+  ["elements", "Elements"], ["eye", "Eye"], ["claws", "Claws"], ["axes", "Axes"],
+];
+const CLASS_SIGIL: Record<string, string> = {
+  warrior: "swords", cleric: "sun", paladin: "shield", ranger: "bow", shadowknight: "helm", druid: "leaf", monk: "fist", bard: "lute",
+  rogue: "daggers", shaman: "totem", necromancer: "skull", wizard: "star", magician: "elements", enchanter: "eye", beastlord: "claws", berserker: "axes",
+};
+
+function SpellbookSection(p: Props) {
   const r = p.recipe;
-  const setPart = (id: string, k: "main" | "accent", v: string | null) => {
-    const parts = { ...r.parts, [id]: { ...(r.parts[id] ?? {}), [k]: v } };
-    p.setRecipe({ ...r, parts });
+  const sb = { ...r.spellbook, sigil: r.spellbook.sigil ?? "" };
+  const setSb = (o: Partial<typeof sb>) => p.setRecipe({ ...r, spellbook: { ...sb, ...o } });
+  const cls = r.palette.preset.startsWith("fantasy-") ? r.palette.preset.slice(8) : "";
+  const auto = CLASS_SIGIL[cls] ?? "star";
+  const autoName = SIGILS.find((x) => x[0] === auto)![1];
+  const styles: [string, string, string][] = [
+    ["stock", "Game's own", "The plain window background."],
+    ["galaxy", "Galaxy", "Nebula pages with constellations and glowing rings, in your colors (from the Neon skins)."],
+    ["grimoire", "Fantasy grimoire", "A bound book: your window texture as the cover, dark vellum pages with a class sigil, metal rings (from the Heraldry, Reliquary and Mythos skins)."],
+  ];
+  return (
+    <>
+      <div className="card">
+        <h3>Spellbook</h3>
+        {styles.map(([v, l, d]) => (
+          <label key={v} className="check" style={{ alignItems: "flex-start" }}>
+            <input type="radio" checked={sb.style === v} onChange={() => setSb({ style: v })} />
+            <span><b>{l}</b><br /><span className="small muted">{d}</span></span>
+          </label>
+        ))}
+      </div>
+      {sb.style === "grimoire" && (
+        <div className="card">
+          <h3>Page sigil</h3>
+          <div className="presets" style={{ marginTop: 6 }}>
+            <button className={`preset ${!sb.sigil ? "active" : ""}`} onClick={() => setSb({ sigil: "" })}><div className="nm">Auto ({autoName})</div></button>
+            {SIGILS.map(([id, name]) => (
+              <button key={id} className={`preset ${sb.sigil === id ? "active" : ""}`} onClick={() => setSb({ sigil: id })}><div className="nm">{name}</div></button>
+            ))}
+          </div>
+          <p className="hint" style={{ marginTop: 8 }}>{cls ? "Auto uses your Fantasy class's sigil." : "Auto uses the star. Pick a Fantasy color set to match a class."} The metal follows the Metal choice in Title bars.</p>
+        </div>
+      )}
+      <Closeup game={p.game} recipe={r} kind="spellbook" title="Spellbook close-up" />
+    </>
+  );
+}
+
+function PlayerSection(p: Props) {
+  const r = p.recipe;
+  const pw = { ...r.playerWindow, stats: r.playerWindow.stats ?? ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"] };
+  const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
+  const toggle = (id: string, on: boolean) => {
+    const keep = STAT_ROWS.map((s) => s[0]).filter((k) => (k === id ? on : pw.stats.includes(k)));
+    setPw({ stats: keep });
+  };
+  const maxRows = pw.weaponSlots ? 6 : 8;
+  return (
+    <>
+      <div className="card">
+        <h3>Player window <span className="small muted">(your health, mana and endurance)</span></h3>
+        <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
+        <Check label="Add stats layouts" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
+        {pw.statsLayout && (
+          <>
+            <p className="small muted">Adds a stats panel beside the bars. In game, right-click the player window and pick <b>EQL Forge - Stats</b>{pw.weaponSlots && <> or <b>EQL Forge - Stats + Weapons</b></>}. The game's own layouts stay as they were.</p>
+            <div className="statpick">
+              {STAT_ROWS.map(([id, cap, desc]) => (
+                <Check key={id} label={`${cap} — ${desc}`} checked={pw.stats.includes(id)} onChange={(v) => toggle(id, v)} />
+              ))}
+            </div>
+            <Check label="Also a layout with your primary, secondary and range weapon slots" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
+            {pw.stats.length > maxRows && <div className="notice warn small">Only the first {maxRows} rows fit{pw.weaponSlots ? " above the weapon slots" : ""}; the rest are left out.</div>}
+            <StatsMock stats={pw.stats.slice(0, maxRows)} weapons={pw.weaponSlots} />
+            <div className="notice warn small">New: the stats layouts haven't been tried in game yet. Weapon slots work like the inventory's: clicking one picks the weapon up.</div>
+          </>
+        )}
+      </div>
+      <div className="card">
+        <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
+        <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
+        <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
+      </div>
+    </>
+  );
+}
+
+function StatsMock({ stats, weapons }: { stats: string[]; weapons: boolean }) {
+  return (
+    <div className="statsmock" aria-label="Stats layout sketch">
+      <div className="sm-bars">
+        <div className="sm-bar hp" /><div className="sm-bar mp" /><div className="sm-bar en" />
+        <div className="sm-cap">Health, mana and endurance bars (unchanged)</div>
+      </div>
+      <div className="sm-panel">
+        {stats.map((id) => {
+          const row = STAT_ROWS.find((s) => s[0] === id);
+          return <div key={id} className="sm-row"><span>{row?.[1]}</span><b>{STAT_SAMPLE[id]}</b></div>;
+        })}
+        {weapons && <div className="sm-slots"><i title="Primary" /><i title="Secondary" /><i title="Range" /></div>}
+      </div>
+    </div>
+  );
+}
+
+const WINDOW_GROUPS: [string, string, string][] = [
+  ["chat", "Chat windows", "Every chat window and its tabs"],
+  ["hotbars", "Hotbars", "All hotbutton bars"],
+  ["player", "Player, target and group", "Player, target, target of target, group, pet and extended target windows"],
+  ["inventory", "Inventory and bank", "Inventory, bank and shared bank windows"],
+  ["spells", "Spells and buffs", "Spell gem bar, buff and song windows"],
+];
+const NEBULAS: [string, string][] = [["original", "Original nebula"], ["void", "Deep void"], ["dense", "Dense nebula"], ["starfield", "Starfield"], ["lanes", "Dust lanes"], ["haze", "Soft haze"]];
+const TEXTURES: [string, string][] = [["leather", "Worn leather"], ["marble", "Veined marble"], ["plate", "Hammered plate"], ["stone", "Cracked stone"], ["bark", "Mossy bark"], ["wood", "Lacquered wood"], ["damask", "Damask cloth"], ["hide", "Painted hide"], ["starchart", "Star chart"], ["fur", "Striped fur"]];
+const GROUP_START: Record<string, [string, string]> = { chat: ["#16a34a", "#84cc16"], hotbars: ["#dc2626", "#f97316"], player: ["#2563eb", "#38bdf8"], inventory: ["#a16207", "#facc15"], spells: ["#7c3aed", "#ec4899"] };
+
+function ExperimentalSection(p: Props) {
+  const r = p.recipe;
+  const setLook = (id: string, look: WindowLook | null) => {
+    const windows = { ...(r.windows ?? {}) };
+    if (look) windows[id] = look;
+    else delete windows[id];
+    p.setRecipe({ ...r, windows });
   };
   return (
     <>
-      <div className="notice">Give parts of the UI their own colors. Anything you don't change follows your main and accent colors.</div>
-      {PARTS.map((part) => {
-        const o = r.parts[part.id] ?? {};
+      {Object.keys(r.parts).some((k) => !["scrollbars", "slots", "titles"].includes(k)) && (
+        <div className="notice small">This UI has part colors from the old Advanced section (frames, buttons, bar frames, backgrounds or other art). They still apply.{" "}
+          <button className="btn link small" onClick={() => p.setRecipe({ ...r, parts: Object.fromEntries(Object.entries(r.parts).filter(([k]) => ["scrollbars", "slots", "titles"].includes(k))) })}>Clear them</button>
+        </div>
+      )}
+      <div className="notice warn">Experimental: these haven't been tried in game yet. If a window looks wrong, turn its group off here and rebuild.</div>
+      <div className="notice small">Give groups of windows a background of their own, like a green galaxy behind chat and a red one behind your hotbars. Groups you leave off keep the background from Backgrounds. Borders, title bars and buttons stay the same everywhere.</div>
+      {WINDOW_GROUPS.map(([id, label, desc]) => {
+        const look = r.windows?.[id];
+        const set = (o: Partial<WindowLook>) => setLook(id, { ...look!, ...o });
         return (
-          <div className="card" key={part.id}>
+          <div className="card" key={id}>
             <div className="row">
               <div className="grow">
-                <h3>{part.label}</h3>
-                <div className="small muted">{part.desc}</div>
+                <h3>{label}</h3>
+                <div className="small muted">{desc}</div>
               </div>
-              <Check label="Own main" checked={!!o.main} onChange={(v) => setPart(part.id, "main", v ? r.palette.main : null)} />
-              {o.main && <ColorInput label="" value={o.main} onChange={(v) => setPart(part.id, "main", v)} />}
-              <Check label="Own accent" checked={!!o.accent} onChange={(v) => setPart(part.id, "accent", v ? r.palette.accent : null)} />
-              {o.accent && <ColorInput label="" value={o.accent} onChange={(v) => setPart(part.id, "accent", v)} />}
+              <Check label="Own background" checked={!!look} onChange={(v) => setLook(id, v ? { material: "nebula", preset: "original", texture: "leather", main: GROUP_START[id][0], accent: GROUP_START[id][1], brightness: 1, seed: 1234 } : null)} />
             </div>
+            {look && (
+              <>
+                <div className="row" style={{ marginTop: 10 }}>
+                  {[["nebula", "Galaxy"], ["fantasy", "Fantasy texture"], ["plain", "Plain"]].map(([v, l]) => (
+                    <label key={v} className="check"><input type="radio" checked={look.material === v} onChange={() => set({ material: v, seed: v === "fantasy" ? 7 : look.seed })} />{l}</label>
+                  ))}
+                </div>
+                <div className="row" style={{ marginTop: 8 }}>
+                  {look.material === "nebula" && (
+                    <select value={look.preset} onChange={(e) => set({ preset: e.target.value })}>
+                      {NEBULAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  )}
+                  {look.material === "fantasy" && (
+                    <select value={look.texture} onChange={(e) => set({ texture: e.target.value })}>
+                      {TEXTURES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  )}
+                  <ColorInput label="Main" value={look.main} onChange={(v) => set({ main: v })} />
+                  {look.material !== "plain" && <ColorInput label="Accent" value={look.accent} onChange={(v) => set({ accent: v })} />}
+                  <label className="small">Brightness <input type="range" min={0.5} max={1.5} step={0.05} value={look.brightness} onChange={(e) => set({ brightness: parseFloat(e.target.value) })} /></label>
+                  {look.material !== "plain" && <button className="btn small" onClick={() => set({ seed: Math.floor(Math.random() * 999999) + 1 })}>New pattern</button>}
+                </div>
+                {look.material === "fantasy" && ["bark", "wood", "hide", "fur"].includes(look.texture) && <p className="hint">This texture keeps its natural colors.</p>}
+              </>
+            )}
           </div>
         );
       })}
+      <Closeup game={p.game} recipe={r} kind="windows" title="Window backgrounds close-up" />
     </>
   );
 }

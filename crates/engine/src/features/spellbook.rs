@@ -5,6 +5,7 @@
 use crate::build::Builder;
 use crate::img::canvas::{col, cola, rrect_ring_mask, Canvas};
 use crate::img::ops::{self, smoothstep, Rgb};
+use crate::paint::heraldry as H;
 use crate::paint::neon as N;
 use crate::paint::noise::periodic_noise;
 use crate::xml::{cap, mask_comments, rx};
@@ -21,6 +22,11 @@ const SB_TEXT: Rgb = (228, 214, 255);
 const SB_ICON: i64 = 36;
 const SB_NAME_DROP: i64 = 2;
 const SB_PAGENUM: Rgb = (255, 150, 236);
+
+/// Button and text rectangles of the spellbook window.
+pub fn layout_of(t: &[u8]) -> BTreeMap<String, (i64, i64, i64, i64)> {
+    layout(t)
+}
 
 fn layout(t: &[u8]) -> BTreeMap<String, (i64, i64, i64, i64)> {
     let m = mask_comments(t);
@@ -152,17 +158,40 @@ pub fn galaxy(b: &mut Builder) -> Result<()> {
     if b.recipe.spellbook.style != "galaxy" {
         return Ok(());
     }
-    let rects = {
-        let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
-        layout(&x.t)
-    };
+    let rects = book_rects(b)?;
     let mut art = canvas_art(&rects);
     b.remap.grey_background(&mut art);
+    let n = apply_book(b, &rects, &art, SB_TEXT, SB_PAGENUM, true)?;
+    b.say(format!("galaxy spellbook ({n} labels)"));
+    Ok(())
+}
+
+/// Grimoire spellbook from the Heraldry, Reliquary and Mythos skins: the
+/// fantasy material as the cover, dark vellum pages with the class sigil
+/// watermarked, metal rings behind the spells. Exact colors (not remapped).
+pub fn grimoire(b: &mut Builder) -> Result<()> {
+    let rects = book_rects(b)?;
+    let tr = crate::features::heraldry::trim(b);
+    let sigil = b.recipe.spellbook_sigil();
+    let art = grimoire_art(&rects, &tr, &sigil);
+    let n = apply_book(b, &rects, &art, GRIMOIRE_TEXT, H::lift(tr.gem, 0.45).map(|v| v as u8).into(), false)?;
+    b.say(format!("grimoire spellbook: {sigil} sigil ({n} labels)"));
+    Ok(())
+}
+
+pub fn book_rects(b: &mut Builder) -> Result<BTreeMap<String, (i64, i64, i64, i64)>> {
+    let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+    Ok(layout(&x.t))
+}
+
+/// Put a 512 x SB_H book canvas into the spellbook textures, resize the
+/// spell buttons to sit in the rings and recolor the page text.
+fn apply_book(b: &mut Builder, rects: &BTreeMap<String, (i64, i64, i64, i64)>, art: &RgbaImage, text: Rgb, pagenum: Rgb, themed: bool) -> Result<usize> {
     let spell = Regex::new(r"^SBW_Spell\d+$").unwrap();
     let sname = Regex::new(r"^SBW_SpellName\d+$").unwrap();
     {
         let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
-        for (name, &(lx, ly, w, _h)) in &rects {
+        for (name, &(lx, ly, w, _h)) in rects {
             if spell.is_match(name) && w > SB_ICON {
                 let off = (w - SB_ICON) / 2;
                 x.set_loc(name, lx + off, ly + off);
@@ -176,11 +205,11 @@ pub fn galaxy(b: &mut Builder) -> Result<()> {
     }
     let pieces = [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)];
     for (f, cx, cy, w, h, tx, ty) in pieces {
-        b.in_part("chrome", |b| b.tag_texture(f));
+        b.in_part(if themed { "chrome" } else { "exact" }, |b| b.tag_texture(f));
         let Some(t) = b.fs.texture(f) else { continue };
         let (tw, th) = t.img.dimensions();
         let mut a = RgbaImage::new(tw, th);
-        let piece = ops::crop(&art, cx, cy, w, h);
+        let piece = ops::crop(art, cx, cy, w, h);
         ops::blit(&mut a, &piece, tx, ty);
         t.img = a;
         t.dirty = true;
@@ -210,7 +239,7 @@ pub fn galaxy(b: &mut Builder) -> Result<()> {
         let items: Vec<String> = item_re.captures_iter(&m).map(|c| cap(&c, 1)).collect();
         let nl = x.nl;
         for item in items {
-            let c = if item.contains("PageNum") { SB_PAGENUM } else { SB_TEXT };
+            let c = if item.contains("PageNum") { pagenum } else { text };
             let tc = format!("<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>", c.0, c.1, c.2);
             let Some(body) = x.body(&item) else { continue };
             let nb = if body.contains("<TextColor>") { tc_re.replace(&body, tc.as_str()).to_string() } else { format!("{}{nl}\t\t{tc}{nl}\t", body.trim_end()) };
@@ -218,8 +247,133 @@ pub fn galaxy(b: &mut Builder) -> Result<()> {
             n += 1;
         }
     }
-    b.say(format!("galaxy spellbook ({n} labels)"));
-    Ok(())
+    Ok(n)
+}
+
+// ------------------------------------------------------------ grimoire
+
+const GRIMOIRE_TEXT: Rgb = (238, 228, 206);
+
+fn c4(c: H::C3, a: u8) -> [u8; 4] {
+    [c[0].round().clamp(0.0, 255.0) as u8, c[1].round().clamp(0.0, 255.0) as u8, c[2].round().clamp(0.0, 255.0) as u8, a]
+}
+
+/// The grimoire canvas (512 x SB_H). Port of Heraldry `paint_grimoire`.
+pub fn grimoire_art(rects: &BTreeMap<String, (i64, i64, i64, i64)>, tr: &H::Trim, sigil: &str) -> RgbaImage {
+    let k = 2.0f32;
+    let (w, h) = (512u32, SB_H);
+    let (ww, hh) = (w * 2, h * 2);
+    let m = &tr.metal;
+    let mut c = Canvas::new(w, h, 2);
+    // cover: the material, darkened, in the book's rounded outline
+    let mut cover = tr.patch(300, 600, w, h, 0.55);
+    let cm = crate::img::canvas::rrect_mask(w, h, [0.0, 0.0, SB_W - 1.0, SB_VIS_H - 1.0], 9.0);
+    for (p, q) in cover.pixels_mut().zip(cm.pixels()) {
+        p[3] = q[0];
+    }
+    c.composite(&ops::resize(&cover, ww, hh));
+    // vellum: warm dark parchment tinted by the material
+    let full = tr.patch(300, 600, 128, 128, 1.0);
+    let n = full.pixels().len() as f32;
+    let mat: [f32; 3] = [0, 1, 2].map(|i| full.pixels().map(|p| p[i] as f32).sum::<f32>() / n);
+    let base: [f32; 3] = [0, 1, 2].map(|i| [44.0, 36.0, 28.0][i] * 0.7 + mat[i] * 0.3);
+    let spine = 203.0;
+    let pages = [(6.0, 6.0, spine - 3.0, 308.0), (spine + 3.0, 6.0, SB_W - 7.0, 308.0)];
+    let stain = periodic_noise(512, 2.0, 77);
+    let fib = periodic_noise(512, 3.0, 78);
+    let mut vel = RgbaImage::new(w, h);
+    for (pi, &(x0, y0, x1, y1)) in pages.iter().enumerate() {
+        for y in y0 as u32..=y1 as u32 {
+            for x in x0 as u32..=x1 as u32 {
+                let (xf, yf) = (x as f32, y as f32);
+                let i = (y * 512 + x) as usize;
+                let vig = ((xf - x0).min(x1 - xf) / 30.0).min((yf - y0).min(y1 - yf) / 30.0).clamp(0.0, 1.0);
+                let gut = (if pi == 1 { (xf - x0) / 26.0 } else { (x1 - xf) / 26.0 }).clamp(0.0, 1.0);
+                let f = (0.85 + 0.3 * stain[i]) * (0.94 + 0.08 * fib[i]) * (0.55 + 0.45 * vig) * (0.6 + 0.4 * gut);
+                vel.put_pixel(x, y, Rgba([(base[0] * f).min(255.0) as u8, (base[1] * f).min(255.0) as u8, (base[2] * f).min(255.0) as u8, 255]));
+            }
+        }
+    }
+    c.composite(&ops::resize(&vel, ww, hh));
+    // the class sigil watermarked on each page
+    for &(x0, y0, x1, y1) in &pages {
+        let s = ((x1 - x0).min(y1 - y0) * 0.62) as u32;
+        let sk = s * 2;
+        let mask = crate::paint::sigils::sigil_mask(sigil, sk);
+        let tint = H::lift(m[1], 0.1);
+        let lay = RgbaImage::from_fn(sk, sk, |x, y| Rgba(c4(tint, (mask[(y * sk + x) as usize] * 34.0) as u8)));
+        let mut full = RgbaImage::new(ww, hh);
+        ops::blit(&mut full, &lay, ((x0 + x1 - s as f32) / 2.0 * k) as i64, ((y0 + y1 - s as f32) / 2.0 * k) as i64);
+        c.composite(&full);
+    }
+    let ink = c4(m[1], 150);
+    let inkf = c4(m[2], 90);
+    let spell = Regex::new(r"^SBW_Spell\d+$").unwrap();
+    let sname = Regex::new(r"^SBW_SpellName\d+$").unwrap();
+    for (name, &(x, y, w_, h_)) in rects {
+        let (x, y, w_, h_) = (x as f32, y as f32, w_ as f32, h_ as f32);
+        if spell.is_match(name) {
+            let (cx, cy, r) = (x + w_ / 2.0, y + h_ / 2.0, w_.max(h_) * 0.62);
+            c.ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], None, Some(ink), (1.6 * k).floor());
+            c.ellipse([(cx - r + 2.5) * k, (cy - r + 2.5) * k, (cx + r - 2.5) * k, (cy + r - 2.5) * k], None, Some(inkf), k);
+            for i in 0..12 {
+                let ang = i as f32 * std::f32::consts::PI / 6.0;
+                let (l1, l2) = if i % 3 == 0 { (r + 1.5, r + 4.5) } else { (r + 1.5, r + 3.0) };
+                c.line(&[((cx + l1 * ang.cos()) * k, (cy + l1 * ang.sin()) * k), ((cx + l2 * ang.cos()) * k, (cy + l2 * ang.sin()) * k)], ink, k, false);
+            }
+        } else if sname.is_match(name) {
+            c.rrect([x * k, (y + 1.0) * k, (x + w_) * k, (y + h_ - 1.0) * k], 3.0 * k, Some([10, 8, 6, 120]), Some(c4(m[1], 70)), k);
+        } else if name == "SBW_LeftPageNum" || name == "SBW_RightPageNum" {
+            c.rrect([(x - 2.0) * k, y * k, (x + w_ + 2.0) * k, (y + h_) * k], 5.0 * k, Some([14, 10, 8, 220]), Some(c4(m[2], 220)), k);
+        }
+    }
+    // ink borders, corner flourishes and gems on the pages
+    for &(x0, y0, x1, y1) in &pages {
+        c.rect([(x0 + 4.0) * k, (y0 + 4.0) * k, (x1 - 4.0) * k, (y1 - 4.0) * k], None, Some(ink), k);
+        c.rect([(x0 + 6.0) * k, (y0 + 6.0) * k, (x1 - 6.0) * k, (y1 - 6.0) * k], None, Some(inkf), k);
+        for (cx, cy, sx, sy) in [(x0 + 4.0, y0 + 4.0, 1.0, 1.0), (x1 - 4.0, y0 + 4.0, -1.0, 1.0), (x0 + 4.0, y1 - 4.0, 1.0, -1.0), (x1 - 4.0, y1 - 4.0, -1.0, -1.0)] {
+            let pts: Vec<(f32, f32)> = (0..20)
+                .map(|i| {
+                    let t = i as f32 / 19.0;
+                    let a = t * 1.6 * std::f32::consts::PI;
+                    let rr = 7.0 * (1.0 - 0.6 * t);
+                    ((cx + sx * (8.0 + rr * a.cos())) * k, (cy + sy * (8.0 + rr * a.sin())) * k)
+                })
+                .collect();
+            c.line(&pts, ink, k, false);
+            let dd = 3.0;
+            let poly = [((cx + sx * 4.0) * k, (cy + sy * (4.0 - dd)) * k), ((cx + sx * (4.0 + dd)) * k, (cy + sy * 4.0) * k), ((cx + sx * 4.0) * k, (cy + sy * (4.0 + dd)) * k), ((cx + sx * (4.0 - dd)) * k, (cy + sy * 4.0) * k)];
+            c.polygon(&poly, Some(c4(tr.gem, 200)), None, 1.0);
+        }
+    }
+    // spine: a shadowed fold with a metal binding
+    c.line(&[(spine * k, 4.0 * k), (spine * k, 310.0 * k)], [0, 0, 0, 200], 4.0 * k, false);
+    c.line(&[(spine * k, 4.0 * k), (spine * k, 310.0 * k)], c4(m[1], 255), k, false);
+    for y in (30..300).step_by(60) {
+        let y = y as f32;
+        c.ellipse([(spine - 3.0) * k, (y - 3.0) * k, (spine + 3.0) * k, (y + 3.0) * k], Some(c4(m[2], 255)), Some(c4(m[0], 255)), 1.0);
+    }
+    // footer bar and the book's metal edge
+    c.rrect([4.0 * k, 313.0 * k, (SB_W - 5.0) * k, (SB_VIS_H - 4.0) * k], 5.0 * k, Some([12, 9, 7, 235]), Some(c4(m[1], 255)), k);
+    c.rrect([0.0, 0.0, (SB_W - 1.0) * k, (SB_VIS_H - 1.0) * k], 9.0 * k, None, Some(c4(m[2], 255)), 2.0 * k);
+    let mut out = c.finish();
+    // metal corner guards
+    let g = 22u32;
+    let face = tr.patch(0, 0, g, g, 0.6);
+    let guard = H::bezel_plate(g, g, H::St::Normal, 4.0, g as f32 / 2.0, &face, tr);
+    let (bw, bh) = (SB_W as u32, SB_VIS_H as u32);
+    for (gx, gy, fx, fy) in [(0, 0, false, false), (bw - g, 0, true, false), (0, bh - g, false, true), (bw - g, bh - g, true, true)] {
+        let mut gm = guard.clone();
+        for (x, y, p) in gm.enumerate_pixels_mut() {
+            let xx = if fx { g - 1 - x } else { x } as f32;
+            let yy = if fy { g - 1 - y } else { y } as f32;
+            if xx + yy >= g as f32 * 0.75 {
+                p[3] = 0;
+            }
+        }
+        ops::over_at(&mut out, &gm, gx as i64, gy as i64);
+    }
+    out
 }
 
 fn set_compound(x: &mut crate::xml::XFile, item: &str, tag: &str, a: &str, bb: &str, va: i64, vb: i64) {

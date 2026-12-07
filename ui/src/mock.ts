@@ -16,12 +16,12 @@ const recipe = {
   frames: { borderColor: null, pulse: false, metal: "" },
   titleBars: { color: null, brightness: 0.4 },
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
-  cursors: { set: "neon", fill: null, border: null, glow: null },
+  cursors: { set: "neon", fill: null, border: null, glow: null, glowOn: true },
   targetRing: { style: "plasma" },
-  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10).concat(Array(8).fill(0)), colors: [], bankPreview: false },
+  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10).concat(Array(8).fill(0)), colors: [], bankColors: [], bankPreview: false },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
-  playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true },
-  spellbook: { style: "galaxy" }, hudLayouts: true, parts: {},
+  playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
+  spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},
 };
 const myPresets: any[] = [];
 const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
@@ -59,7 +59,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "export_share": case "export_share_skin": return null;
     case "export_ui_zip": case "zip_existing_ui": return { kept: 412, skipped: 590 };
     case "set_config": return null;
-    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts"], backupFolder: "~/.local/share/EQLForge/backups" };
+    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"], backupFolder: "~/.local/share/EQLForge/backups" };
     case "detect_installs": return [install];
     case "inspect_install": return install;
     case "palette_presets": return presets;

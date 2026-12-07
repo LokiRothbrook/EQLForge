@@ -40,6 +40,9 @@ pub struct Recipe {
     pub spellbook: Spellbook,
     /// Designed HUD layouts (default*.ini) for 720p..4K.
     pub hud_layouts: bool,
+    /// Experimental: a background of their own for groups of windows
+    /// (see `features::window_looks::GROUPS`), keyed by group id.
+    pub windows: BTreeMap<String, WindowLook>,
     /// Advanced mode: per-part overrides, keyed by part id (see `parts`).
     pub parts: BTreeMap<String, PartOverride>,
 }
@@ -61,9 +64,10 @@ impl Default for Recipe {
             target_ring: TargetRing { style: "stock".into() },
             bags: Bags { mode: "classic".into(), ..Bags::default() },
             compass: Compass { mode: "stock".into(), ..Compass::default() },
-            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false },
-            spellbook: Spellbook { style: "stock".into() },
+            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false },
+            spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
             hud_layouts: false,
+            windows: BTreeMap::new(),
             parts: BTreeMap::new(),
         }
     }
@@ -242,6 +246,15 @@ impl Recipe {
         self.palette.preset.strip_prefix("fantasy-").and_then(H::class_metal).unwrap_or("gold").to_string()
     }
 
+    /// The grimoire sigil: the chosen one, else the class preset's, else a star.
+    pub fn spellbook_sigil(&self) -> String {
+        use crate::paint::sigils as S;
+        if S::SIGILS.iter().any(|m| m.0 == self.spellbook.sigil) {
+            return self.spellbook.sigil.clone();
+        }
+        self.palette.preset.strip_prefix("fantasy-").and_then(S::class_sigil).unwrap_or("star").to_string()
+    }
+
     pub fn texture_colors(&self) -> crate::paint::fantasy::TexColors {
         use crate::paint::fantasy as Fz;
         let tex = Fz::texture(&self.background.texture).unwrap_or(&Fz::TEXTURES[0]);
@@ -318,11 +331,13 @@ pub struct Cursors {
     pub fill: Option<String>,
     pub border: Option<String>,
     pub glow: Option<String>,
+    /// Glow around custom cursors.
+    pub glow_on: bool,
 }
 
 impl Default for Cursors {
     fn default() -> Self {
-        Cursors { set: "neon".into(), fill: None, border: None, glow: None }
+        Cursors { set: "neon".into(), fill: None, border: None, glow: None, glow_on: true }
     }
 }
 
@@ -348,8 +363,10 @@ pub struct Bags {
     pub inventory: Vec<u8>,
     /// Slots per bank bag.
     pub bank: Vec<u8>,
-    /// Colors per bag column (hex); empty = defaults.
+    /// Colors per inventory bag (hex); empty = defaults.
     pub colors: Vec<String>,
+    /// Colors per bank bag (hex, 24); empty = the inventory defaults in order.
+    pub bank_colors: Vec<String>,
     /// Bank preview tab in the inventory window.
     pub bank_preview: bool,
 }
@@ -361,6 +378,7 @@ impl Default for Bags {
             inventory: [vec![10; 10], vec![0; 2]].concat(),
             bank: [vec![10; 16], vec![0; 8]].concat(),
             colors: vec![],
+            bank_colors: vec![],
             bank_preview: false,
         }
     }
@@ -391,24 +409,72 @@ pub struct PlayerWindow {
     pub percent_labels: bool,
     pub pet_hp_numbers: bool,
     pub wide_pet_window: bool,
+    /// Extra right-click layouts with a stats panel beside the bars.
+    pub stats_layout: bool,
+    /// Rows shown in the stats panel, in order (see `STAT_ROWS`).
+    pub stats: Vec<String>,
+    /// Also add a layout whose stats panel holds the weapon slots.
+    pub weapon_slots: bool,
+}
+
+/// Stats panel rows: id, caption, EQType(s).
+pub const STAT_ROWS: [(&str, &str, &[u32]); 10] = [
+    ("ac", "AC", &[22]),
+    ("atk", "ATK", &[23]),
+    ("haste", "Haste", &[211]),
+    ("hpRegen", "HP Reg", &[212]),
+    ("manaRegen", "MP Reg", &[213]),
+    ("endRegen", "EN Reg", &[214]),
+    ("weight", "Wt", &[24, 25]),
+    ("avoidance", "Avoid", &[403]),
+    ("accuracy", "Accur", &[402]),
+    ("luck", "Luck", &[416]),
+];
+
+pub fn default_stats() -> Vec<String> {
+    ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"].iter().map(|s| s.to_string()).collect()
 }
 
 impl Default for PlayerWindow {
     fn default() -> Self {
-        PlayerWindow { percent_labels: true, pet_hp_numbers: true, wide_pet_window: true }
+        PlayerWindow { percent_labels: true, pet_hp_numbers: true, wide_pet_window: true, stats_layout: true, stats: default_stats(), weapon_slots: true }
     }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Spellbook {
-    /// "stock" or "galaxy".
+    /// "stock", "galaxy" or "grimoire".
     pub style: String,
+    /// Grimoire page sigil (see `paint::sigils::SIGILS`); "" = the class's.
+    pub sigil: String,
 }
 
 impl Default for Spellbook {
     fn default() -> Self {
-        Spellbook { style: "galaxy".into() }
+        Spellbook { style: "galaxy".into(), sigil: String::new() }
+    }
+}
+
+/// One window group's own background.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WindowLook {
+    /// "nebula", "fantasy" or "plain".
+    pub material: String,
+    /// Nebula look (see `paint::neon::nebula_presets`).
+    pub preset: String,
+    /// Fantasy texture id.
+    pub texture: String,
+    pub main: String,
+    pub accent: String,
+    pub brightness: f32,
+    pub seed: u64,
+}
+
+impl Default for WindowLook {
+    fn default() -> Self {
+        WindowLook { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), main: "#22c55e".into(), accent: "#a3e635".into(), brightness: 1.0, seed: 1234 }
     }
 }
 
@@ -586,7 +652,8 @@ impl Recipe {
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();
                 self.target_ring.style = "stock".into();
-                self.spellbook.style = "stock".into();
+                self.spellbook.style = "grimoire".into();
+                self.spellbook.sigil = String::new();
                 self.frames.pulse = false;
             }
             "classic" => {

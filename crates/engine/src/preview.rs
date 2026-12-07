@@ -448,9 +448,90 @@ pub fn art_scene(b: &mut Builder) -> RgbaImage {
     im
 }
 
-/// PNG of a close-up: "icons", "slots" or "art".
+/// The spellbook: the book art put back together from its four textures,
+/// with sample spells in the rings.
+pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
+    let (sw, sh) = (429u32, 400u32);
+    let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
+    let (mut w, c) = window(b, "WDT_Rounded", 397 + 10, 348 + 21 + 8, true, "Spellbook");
+    let styled = b.recipe.spellbook.style != "stock";
+    if styled {
+        let mut book = RgbaImage::new(512, 363);
+        for (f, cx, cy, ww, hh, tx, ty) in [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)] {
+            if let Some(t) = b.fs.texture(f) {
+                let p = ops::crop(&t.img, tx, ty, ww, hh);
+                ops::blit(&mut book, &p, cx, cy);
+            }
+        }
+        let vis = ops::crop(&book, 0, 0, 397, 348);
+        ops::over_at(&mut w, &vis, c.0, c.1);
+    }
+    // sample spells where the spell buttons and names sit
+    let rects = b.fs.xml("EQUI_SpellBookWnd.xml").map(|x| crate::features::spellbook::layout_of(&x.t)).unwrap_or_default();
+    let names = ["Minor Healing", "Flame Lick", "Gate", "Root", "Spirit of Wolf", "Shielding", "Lull", "Invisibility", "Bind Affinity", "Levitate", "Fear", "Snare", "Clarity", "Sense Heading", "Courage", "Strengthen"];
+    let tints: [Rgb; 6] = [(200, 60, 50), (60, 120, 220), (90, 180, 80), (200, 160, 50), (150, 80, 200), (60, 180, 180)];
+    let text_c = b.fs.xml("EQUI_SpellBookWnd.xml").ok().and_then(|x| {
+        let body = x.body("SBW_SpellName0")?;
+        let r = regex::Regex::new(r"<R>(\d+)</R>\s*<G>(\d+)</G>\s*<B>(\d+)</B>").unwrap();
+        let c = r.captures(&body)?;
+        Some((c[1].parse().ok()?, c[2].parse().ok()?, c[3].parse().ok()?))
+    }).unwrap_or((240, 240, 240));
+    let mut i = 0;
+    for (name, &(x, y, ww, hh)) in &rects {
+        let Some(n) = name.strip_prefix("SBW_Spell").and_then(|v| v.parse::<usize>().ok()) else { continue };
+        if n % 3 == 2 {
+            continue; // leave a few empty, as in a real book
+        }
+        let col = tints[n % tints.len()];
+        let icon = RgbaImage::from_fn(ww as u32, hh as u32, |px, py| {
+            let t = (px + py) as f32 / (ww + hh) as f32;
+            let f = 1.15 - 0.6 * t;
+            image::Rgba([(col.0 as f32 * f).min(255.0) as u8, (col.1 as f32 * f).min(255.0) as u8, (col.2 as f32 * f).min(255.0) as u8, 255])
+        });
+        ops::over_at(&mut w, &icon, c.0 + x, c.1 + y);
+        if let Some(&(nx, ny, _, _)) = rects.get(&format!("SBW_SpellName{n}")) {
+            text(&mut w, names[i % names.len()], (c.0 + nx + 2) as f32, (c.1 + ny + 1) as f32, 11.0, text_c, false);
+        }
+        i += 1;
+    }
+    if !styled {
+        text(&mut w, "Game's own: the plain window background", (c.0 + 70) as f32, (c.1 + 320) as f32, 12.0, (220, 214, 200), false);
+    }
+    ops::over_at(&mut im, &w, 11, 11);
+    im
+}
+
+/// Experimental window looks: one small window per group, each with its own
+/// background (groups without a look show the shared background).
+pub fn windows_scene(b: &mut Builder) -> RgbaImage {
+    use crate::features::window_looks as WL;
+    let (cols, cw, ch) = (3i64, 176i64, 112i64);
+    let rows = (WL::GROUPS.len() as i64 + cols - 1) / cols;
+    let (sw, sh) = ((cols * (cw + 10) + 10) as u32, (rows * (ch + 10) + 10) as u32);
+    let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
+    let looks = b.recipe.windows.clone();
+    for (i, (gid, label, _, _)) in WL::GROUPS.iter().enumerate() {
+        let (mut w, c) = window(b, "WDT_Rounded", cw as u32, ch as u32, true, label);
+        if let Some(look) = looks.get(*gid) {
+            let bg = WL::paint(look, 0);
+            let mut inner = RgbaImage::new((c.2 - c.0).max(1) as u32, (c.3 - c.1).max(1) as u32);
+            let (iw, ih) = (inner.width() as i64, inner.height() as i64);
+            tile(&mut inner, &bg, 0, 0, iw, ih);
+            ops::blit(&mut w, &inner, c.0, c.1);
+        } else {
+            text(&mut w, "Shared background", (c.0 + 8) as f32, (c.1 + 8) as f32, 11.0, (200, 196, 186), false);
+        }
+        let (x, y) = (10 + (i as i64 % cols) * (cw + 10), 10 + (i as i64 / cols) * (ch + 10));
+        ops::over_at(&mut im, &w, x, y);
+    }
+    im
+}
+
+/// PNG of a close-up: "icons", "slots", "art", "spellbook" or "windows".
 pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
     let img = match kind {
+        "spellbook" => spellbook_scene(b),
+        "windows" => windows_scene(b),
         "slots" => slots_scene(b),
         "art" => art_scene(b),
         _ => icons_scene(b),

@@ -342,7 +342,13 @@ fn cursor_preview(recipe: Recipe) -> String {
     let c = &recipe.cursors;
     let hex = |v: &Option<String>, d: (u8, u8, u8)| v.as_deref().and_then(eqlforge_engine::color::parse_hex).unwrap_or(d);
     let (colors, themed) = match c.set.as_str() {
-        "custom" => (C::custom_colors(hex(&c.fill, (30, 11, 56)), hex(&c.border, (206, 150, 255)), hex(&c.glow, (168, 85, 255))), false),
+        "custom" => {
+            let mut cc = C::custom_colors(hex(&c.fill, (30, 11, 56)), hex(&c.border, (206, 150, 255)), hex(&c.glow, (168, 85, 255)));
+            if !c.glow_on {
+                cc.glow_amount = 0.0;
+            }
+            (cc, false)
+        }
         _ => (C::neon_colors(), true),
     };
     let mut img = C::preview_sheet(&colors);
