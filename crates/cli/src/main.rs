@@ -39,8 +39,11 @@ fn main() -> Result<()> {
                     }
                     "--palette" => {
                         let p = recipe::palette_presets().into_iter().find(|p| p.id == args[i + 1]).context("unknown palette")?;
-                        let kind = if p.group == "Neon" { "neon" } else { "classic" };
+                        let kind = match p.group.as_str() { "Neon" => "neon", "Fantasy" => "fantasy", _ => "classic" };
                         r.starting_look(kind, Some(&p));
+                        if let Some(t) = recipe::class_texture(&p.id) {
+                            r.background.texture = t.into();
+                        }
                         i += 1;
                     }
                     "--name" => {
@@ -74,8 +77,11 @@ fn main() -> Result<()> {
                 if p.ends_with(".json") {
                     r = Recipe::from_json(&std::fs::read_to_string(p)?)?;
                 } else if let Some(pr) = recipe::palette_presets().into_iter().find(|x| &x.id == p) {
-                    let kind = if pr.group == "Neon" { "neon" } else { "classic" };
+                    let kind = match pr.group.as_str() { "Neon" => "neon", "Fantasy" => "fantasy", _ => "classic" };
                     r.starting_look(kind, Some(&pr));
+                    if let Some(t) = recipe::class_texture(&pr.id) {
+                        r.background.texture = t.into();
+                    }
                 } else {
                     r.starting_look(p, None);
                 }
@@ -157,7 +163,7 @@ fn main() -> Result<()> {
                 println!("{}  {}  {} files{}", s.id, s.label, s.files.len(), if s.automatic { "  (auto)" } else { "" });
             }
         }
-        _ => println!("usage: eqlforge detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|neon] | backup <game> [label] | backups <game>"),
+        _ => println!("usage: eqlforge detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|fantasy|neon] | backup <game> [label] | backups <game>"),
     }
     Ok(())
 }

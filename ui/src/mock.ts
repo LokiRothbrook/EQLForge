@@ -13,7 +13,7 @@ const recipe = {
   look: { frames: "stock", titles: "stock", buttons: "stock", scrollbars: "stock", icons: "stock", slots: "stock", gauges: "stock", chrome: "stock", text: "stock", tintStrength: 0.5 },
   palette: { preset: "neon-purple", main: "#a855ff", accent: "#ff46d6", lightBackground: false },
   background: { material: "stock", preset: "original", texture: "leather", colors: null, detailAmount: null, image: null, brightness: 1, seed: 1234 },
-  frames: { borderColor: null, pulse: false },
+  frames: { borderColor: null, pulse: false, metal: "" },
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   cursors: { set: "neon", fill: null, border: null, glow: null },
   targetRing: { style: "plasma" },
@@ -45,6 +45,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
       r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
       if (_args.kind === "classic") r.look.titles = "tinted";
+      if (_args.kind === "fantasy") { r.look.titles = "metal"; r.frames.metal = ""; }
       r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : _args.kind === "fantasy" ? "fantasy" : "nebula";
       if (_args.texture) r.background.texture = _args.texture;
       return r;

@@ -74,7 +74,8 @@ impl Default for Recipe {
 pub struct Look {
     /// Window borders (frames): stock | line (clean border in your color) | neon (glow)
     pub frames: String,
-    /// Title bars: stock | tinted (the game's own, in your accent color) | neon
+    /// Title bars: stock | tinted (the game's own, in your accent color) |
+    /// metal (Heraldry metal rims, scrollwork and a gem) | neon
     pub titles: String,
     /// Buttons, close/minimize, checkboxes, page arrows: stock | neon
     pub buttons: String,
@@ -230,6 +231,15 @@ impl Default for TextureColors {
 
 impl Recipe {
     /// The colors the fantasy texture is painted with.
+    /// The trim metal in use: your pick, else your Fantasy class's metal, else gold.
+    pub fn trim_metal(&self) -> String {
+        use crate::paint::heraldry as H;
+        if H::METALS.iter().any(|m| m.0 == self.frames.metal) {
+            return self.frames.metal.clone();
+        }
+        self.palette.preset.strip_prefix("fantasy-").and_then(H::class_metal).unwrap_or("gold").to_string()
+    }
+
     pub fn texture_colors(&self) -> crate::paint::fantasy::TexColors {
         use crate::paint::fantasy as Fz;
         let tex = Fz::texture(&self.background.texture).unwrap_or(&Fz::TEXTURES[0]);
@@ -256,11 +266,13 @@ pub struct Frames {
     pub border_color: Option<String>,
     /// Slow pulse on window borders.
     pub pulse: bool,
+    /// Trim metal for metal title bars ("" = match the Fantasy class, else gold).
+    pub metal: String,
 }
 
 impl Default for Frames {
     fn default() -> Self {
-        Frames { border_color: None, pulse: true }
+        Frames { border_color: None, pulse: true, metal: String::new() }
     }
 }
 
@@ -545,6 +557,8 @@ impl Recipe {
                 self.look = Look::stock();
                 self.look.frames = "line".into();
                 self.look.chrome = "tinted".into();
+                self.look.titles = "metal".into();
+                self.frames.metal = String::new();
                 self.background.material = "fantasy".into();
                 self.background.seed = 7;
                 self.background.colors = None;

@@ -173,6 +173,47 @@ function StepBtn(p: { n: number; label: string; sub: string; active: boolean; do
   );
 }
 
+const METALS: [string, string, string, string][] = [
+  ["gold", "Gold", "#966420", "#e2b65c"], ["silver", "Silver", "#808894", "#c8d0dc"], ["steel", "Steel", "#606872", "#a8b0bc"],
+  ["bronze", "Bronze", "#804e26", "#c88c4e"], ["copper", "Copper", "#964626", "#d87e50"], ["brass", "Brass", "#8c7230", "#d4ba64"],
+  ["darkiron", "Dark iron", "#38363c", "#6c6a72"], ["bone", "Bone", "#94866c", "#d4cab2"], ["rust", "Rust", "#6c381c", "#aa643a"],
+  ["verdigris", "Verdigris", "#427662", "#80b496"], ["gunmetal", "Gunmetal", "#464c56", "#808894"], ["moonsilver", "Moonsilver", "#6c6c96", "#beb4de"],
+];
+const CLASS_METAL: Record<string, string> = {
+  warrior: "steel", cleric: "gold", paladin: "silver", ranger: "bronze", shadowknight: "darkiron", druid: "verdigris", monk: "brass", bard: "gold",
+  rogue: "gunmetal", shaman: "bone", necromancer: "bone", wizard: "silver", magician: "copper", enchanter: "moonsilver", beastlord: "bone", berserker: "rust",
+};
+
+/** Trim metal for the metal title bars; "" follows the Fantasy class. */
+function MetalPicker(p: Props) {
+  const r = p.recipe;
+  const cls = r.palette.preset.startsWith("fantasy-") ? r.palette.preset.slice(8) : "";
+  const auto = CLASS_METAL[cls] ?? "gold";
+  const autoName = METALS.find((m) => m[0] === auto)![1];
+  const cur = r.frames.metal || "";
+  const swatch = (id: string) => { const m = METALS.find((x) => x[0] === id)!; return `linear-gradient(180deg, ${m[3]}, ${m[2]})`; };
+  const pick = (id: string) => p.setRecipe({ ...r, frames: { ...r.frames, metal: id } });
+  return (
+    <div className="card">
+      <h3>Metal</h3>
+      <p className="small muted">The rims and scrollwork. The gem and the thin line under the panel use your accent color; the panel is a dark piece of your window texture.</p>
+      <div className="presets" style={{ marginTop: 10 }}>
+        <button className={`preset ${cur === "" ? "active" : ""}`} onClick={() => pick("")}>
+          <div className="bar" style={{ background: swatch(auto) }} />
+          <div className="nm">Auto ({autoName})</div>
+        </button>
+        {METALS.map(([id, name]) => (
+          <button key={id} className={`preset ${cur === id ? "active" : ""}`} onClick={() => pick(id)}>
+            <div className="bar" style={{ background: swatch(id) }} />
+            <div className="nm">{name}</div>
+          </button>
+        ))}
+      </div>
+      <p className="hint" style={{ marginTop: 8 }}>{cls ? `Auto uses the metal your Fantasy class had in Heraldry.` : "Auto uses gold. Pick a Fantasy color set to match a class's metal."}</p>
+    </div>
+  );
+}
+
 function TintStrength({ L, setLook, note }: { L: Recipe["look"]; setLook: (p: Partial<Recipe["look"]>) => void; note?: string }) {
   return (
     <div className="card">
@@ -576,9 +617,11 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
               ["stock", "Game's own", "The game's plain dark title bars."],
               ["tinted", "Game's own, in your accent", "The game's flat title bars in a deep shade of your accent color (the second color in Colors)."],
+              ["metal", "Fantasy metal", "Shaded metal rims, a scrollwork panel and a slowly glowing gem in your accent color, from the Heraldry themes."],
               ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
             ]} />
             {L.titles === "tinted" && <TintStrength {...{ L, setLook }} note={L.chrome === "tinted" ? "Shared with the tinted window art." : undefined} />}
+            {L.titles === "metal" && <MetalPicker {...p} />}
           </>
         );
       case "buttons":
@@ -1079,7 +1122,7 @@ function FantasyCard(p: Props & { start: (kind: string, preset: string | null, t
   return (
     <div className="card">
       <h3>Fantasy</h3>
-      <p className="small muted">Textured window backgrounds from the Heraldry, Reliquary and Mythos themes, with simple borders. Pick a texture, then a color set.</p>
+      <p className="small muted">Textured window backgrounds from the Heraldry, Reliquary and Mythos themes, with simple borders and metal title bars set with a gem. Pick a texture, then a color set.</p>
       <div className="row" style={{ marginTop: 10, alignItems: "flex-start" }}>
         <div className="field" style={{ margin: 0 }}>
           <label>Background texture</label>

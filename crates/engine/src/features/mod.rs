@@ -6,6 +6,7 @@ use crate::recipe::Recipe;
 use anyhow::Result;
 
 pub mod bags;
+pub mod heraldry;
 pub mod cursors;
 pub mod layouts;
 pub mod liquid;
@@ -77,6 +78,7 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
             s.push(step("Drifting title bars", neon_extras::titles));
         }
         "tinted" => s.push(step("Tinting title bars", tinted::tint_titles)),
+        "metal" => s.push(step("Metal title bars", heraldry::metal_titles)),
         _ => {}
     }
     if neon(&l.buttons) {
