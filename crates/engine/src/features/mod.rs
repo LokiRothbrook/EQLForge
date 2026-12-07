@@ -21,6 +21,7 @@ pub mod sockets;
 pub mod spellbar;
 pub mod buff_layouts;
 pub mod group;
+pub mod orb;
 pub mod spellbook;
 pub mod window_looks;
 pub mod tinted;

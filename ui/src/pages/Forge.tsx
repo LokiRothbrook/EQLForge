@@ -1611,6 +1611,7 @@ function PlayerSection(p: Props) {
     playerBuffSize: r.playerWindow.playerBuffSize ?? 0,
     petBuffSize: r.playerWindow.petBuffSize ?? 0,
     buffLayouts: r.playerWindow.buffLayouts ?? true,
+    orb: r.playerWindow.orb ?? false,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
@@ -1734,6 +1735,14 @@ function PlayerSection(p: Props) {
               ))}
             </div>
           )}
+          <div className="card">
+            <h3>Health and mana orbs</h3>
+            <Check label="Make the first player window layout health and mana orbs" checked={pw.orb} onChange={(v) => setPw({ orb: v })} />
+            <p className="hint">
+              Two round globes that fill from the bottom up, with your name, level and an endurance bar. The game's bars only fill sideways, so each orb is built from thin rows
+              that each fill in turn. Your bars design stays in the other right-click layouts. Turn on "A row for yourself" in the group window to keep your stats and slots on screen.
+            </p>
+          </div>
           <div className="card">
             <h3>Target window</h3>
             <span className="lbl2">Buffs</span>

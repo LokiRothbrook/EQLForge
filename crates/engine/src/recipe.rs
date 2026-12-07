@@ -620,6 +620,9 @@ pub struct PlayerWindow {
     /// Our own compact list and icon strip layouts in the buff and song
     /// windows' right-click menus.
     pub buff_layouts: bool,
+    /// The first player window layout is health and mana orbs (the rest stay
+    /// variations of the bars design).
+    pub orb: bool,
 }
 
 impl PlayerWindow {
@@ -714,6 +717,7 @@ impl Default for PlayerWindow {
             pet_buffs: "top".into(),
             pet_buff_size: 0,
             buff_layouts: true,
+            orb: false,
         }
     }
 }

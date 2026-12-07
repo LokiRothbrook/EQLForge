@@ -663,7 +663,16 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
         let slots = Slots::from(&pw);
         let vs = variations(design);
-        for (i, d) in vs.iter().enumerate() {
+        // the orbs take the first slot, the bars designs follow
+        let first = if pw.orb {
+            crate::features::orb::orb_art(b)?;
+            write_slot(b, "PlayerWindow", 0, crate::features::orb::orb_layout(&stock[5 + pw.large_attack_border as usize]))?;
+            1
+        } else {
+            0
+        };
+        for (i, d) in vs.iter().enumerate().take(7 - first) {
+            let i = i + first;
             let large = pw.large_attack_border as usize;
             let base = match d.buffs {
                 "bottom" => &stock[1 + large],
@@ -673,7 +682,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let text = player_layout(base, d, &rows, &slots, pw.large_attack_border, pw.player_buff_size);
             write_slot(b, "PlayerWindow", i, text)?;
         }
-        b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), label(&vs[0]), rows.len()));
+        b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), if pw.orb { "EQL Forge - Health and mana orbs".to_string() } else { label(&vs[0]) }, rows.len()));
     } else {
         b.say("player window: the game's layout files are incomplete, left as they are");
     }
