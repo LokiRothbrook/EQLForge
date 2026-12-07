@@ -60,7 +60,7 @@ export default function Backups({ game, running, goForge }: Props) {
     return (
       <div className="welcome card">
         <h2>Settings &amp; Backups</h2>
-        <p className="lead">Choose your game folder first (in <b>Forge a UI</b>, step 1).</p>
+        <p className="lead">Choose your game folder first: click the game folder at the top right.</p>
         <button className="btn primary" onClick={goForge}>Choose game folder</button>
       </div>
     );

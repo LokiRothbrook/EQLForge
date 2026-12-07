@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
-import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, SharedFile, WindowLook, errText } from "../api";
+import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
 import { askUser, Check, ColorInput } from "../widgets";
 
-type Step = "game" | "look" | "customize" | "build";
+type Step = "look" | "customize" | "build";
 type Section =
   | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "gauges" | "art"
   | "cursors" | "ring" | "bags" | "compass" | "player" | "spellbook" | "layout" | "experimental";
@@ -34,18 +34,22 @@ interface Props {
   presets: PalettePreset[];
   game: string | null;
   install: InstallInfo | null;
-  chooseGame: (path: string) => Promise<InstallInfo>;
   recipe: Recipe;
   setRecipe: (r: Recipe) => void;
   refreshInstall: () => Promise<unknown>;
-  /** Edits not yet built or saved. */
+  /** Saved UI id (null = new, not saved yet). */
+  savedId: string | null;
+  /** Edits not saved yet. */
   dirty: boolean;
-  /** Load a whole recipe, asking first if unsaved edits would be lost. */
-  replaceRecipe: (r: Recipe, what: string) => Promise<boolean>;
-  /** The current recipe was built or saved. */
-  markSaved: () => void;
-  pendingFile?: string | null;
-  clearPendingFile?: () => void;
+  /** Saved, but the saved version isn't built yet. */
+  notBuilt: boolean;
+  neverBuilt: boolean;
+  /** Names of the player's other UIs (names must be unique). */
+  uiNames: string[];
+  /** Save the UI; false if it couldn't be saved. */
+  save: () => Promise<boolean>;
+  /** The current recipe was just built: save it as built. */
+  markBuilt: () => Promise<boolean>;
   myPresets?: PalettePreset[];
   reloadMyPresets?: () => void;
   missing?: string[];
@@ -61,16 +65,15 @@ export default function Forge(props: Props) {
     api.missingImages(props.recipe).then(setMissing).catch(() => setMissing([]));
   }, [imgKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const p: Props = { ...props, myPresets, reloadMyPresets, missing };
-  const [step, setStep] = useState<Step>(p.install?.ok ? "look" : "game");
-  useEffect(() => {
-    if (props.pendingFile && p.install?.ok) setStep("look");
-  }, [props.pendingFile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [step, setStep] = useState<Step>(props.savedId ? "customize" : "look");
+  const [autoBuild, setAutoBuild] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<Section>("colors");
   const ready = !!p.install?.ok;
   const impl = (k: string) => p.info.implemented.includes(k);
 
   const go = (s: Step) => {
-    if (!ready && s !== "game") return;
+    if (!ready) return;
     setStep(s);
   };
   const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem("eqlforge.previewOpen") !== "0");
@@ -85,11 +88,21 @@ export default function Forge(props: Props) {
         <div className="editing">
           <div className="faint small">Editing</div>
           <div className="ellipsis" title={p.recipe.name}>{p.recipe.name}</div>
-          <div className={`small ${p.dirty ? "warnc" : "faint"}`}>{p.dirty ? "● Unsaved changes" : "Saved"}</div>
+          <div className={`small ${p.dirty ? "warnc" : "faint"}`}>{p.dirty ? (p.savedId ? "● Unsaved changes" : "● New, not saved yet") : "Saved"}</div>
+          {!p.dirty && p.notBuilt && <div className="small warnc">● {p.neverBuilt ? "Not built yet" : "Saved changes not built yet"}</div>}
+          {!p.dirty && p.savedId && !p.notBuilt && <div className="small okc">● Built</div>}
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="btn small" disabled={!p.dirty || saving} onClick={async () => { setSaving(true); await p.save(); setSaving(false); }}>Save</button>
+            <button className="btn small primary" disabled={!ready || saving} title="Save, then build it into the game folder" onClick={async () => {
+              setSaving(true);
+              const ok = !p.dirty || (await p.save());
+              setSaving(false);
+              if (ok) { setStep("build"); setAutoBuild(Date.now()); }
+            }}>Build</button>
+          </div>
         </div>
-        <StepBtn n={1} label="Game folder" sub={ready ? "Found" : "Choose it first"} active={step === "game"} done={ready} onClick={() => go("game")} />
-        <StepBtn n={2} label="Starting look" sub="Pick a style" active={step === "look"} done={false} onClick={() => go("look")} />
-        <StepBtn n={3} label="Customize" sub="Colors & features" active={step === "customize"} done={false} onClick={() => go("customize")} />
+        <StepBtn n={1} label="Starting look" sub="Name and style" active={step === "look"} done={false} onClick={() => go("look")} />
+        <StepBtn n={2} label="Customize" sub="Colors & features" active={step === "customize"} done={false} onClick={() => go("customize")} />
         {step === "customize" && (
           <div className="substeps">
             {SECTIONS.map((s) => (
@@ -99,12 +112,12 @@ export default function Forge(props: Props) {
             ))}
           </div>
         )}
-        <StepBtn n={4} label="Build & install" sub="Write your UI" active={step === "build"} done={false} onClick={() => go("build")} />
+        <StepBtn n={3} label="Build & install" sub="Write your UI" active={step === "build"} done={false} onClick={() => go("build")} />
       </aside>
 
       <section className="content">
         <div className="section">
-          {ready && step !== "game" && missing.length > 0 && (
+          {ready && missing.length > 0 && (
             <div className="notice bad">
               Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.
               <div className="row" style={{ marginTop: 8 }}>
@@ -112,11 +125,10 @@ export default function Forge(props: Props) {
               </div>
             </div>
           )}
-          {step === "game" && <GameStep {...p} next={() => setStep("look")} />}
           {step === "look" && <LookStep {...p} next={() => setStep("customize")} />}
           {step === "customize" && <Customize {...p} section={section} impl={impl} />}
-          {step === "build" && <BuildStep {...p} />}
-          {step !== "game" && step !== "build" && (
+          {step === "build" && <BuildStep {...p} autoBuild={autoBuild} />}
+          {step !== "build" && (
             <div className="row" style={{ marginTop: 20 }}>
               {step === "customize" && SECTIONS.findIndex((x) => x.id === section) > 0 && (
                 <button className="btn" onClick={() => setSection(SECTIONS[SECTIONS.findIndex((x) => x.id === section) - 1].id)}>Back</button>
@@ -361,78 +373,6 @@ function Preview({ game, recipe }: { game: string | null; recipe: Recipe }) {
 }
 
 // ------------------------------------------------------------------ step 1
-function GameStep(p: Props & { next: () => void }) {
-  const [found, setFound] = useState<InstallInfo[] | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.detectInstalls().then(setFound).catch(() => setFound([]));
-  }, []);
-
-  const pick = async (path: string) => {
-    setChecking(true);
-    setProblem(null);
-    try {
-      const i = await p.chooseGame(path);
-      if (!i.ok) setProblem(i.problem);
-    } catch (e) {
-      setProblem(errText(e));
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const browse = async () => {
-    const d = await open({ directory: true, title: "Choose your EverQuest Legends folder (the one with eqgame.exe)" });
-    if (typeof d === "string") pick(d);
-  };
-
-  return (
-    <>
-      <h2>Where is EverQuest Legends?</h2>
-      <p className="lead">EQL Forge builds your UI from the game's own files, so it needs the game folder: the one that has <code>eqgame.exe</code> and a <code>uifiles</code> folder in it.</p>
-
-      {p.install?.ok && (
-        <div className="notice ok">
-          Using <b>{p.install.path}</b>. Found {p.install.skins.length} UI skins
-          {p.install.characters.length > 0 && <> and settings for {p.install.characters.join(", ")}</>}.
-        </div>
-      )}
-
-      <div className="card">
-        <h3>Found on this computer</h3>
-        {found === null ? (
-          <p className="muted">Looking…</p>
-        ) : found.length === 0 ? (
-          <p className="muted">Nothing found in the usual places. Use <b>Browse</b> below.</p>
-        ) : (
-          <div className="list">
-            {found.map((f) => (
-              <div className={`item ${p.game === f.path ? "sel" : ""}`} key={f.path}>
-                <span className={`dot ${f.ok ? "ok" : ""}`} />
-                <span className="grow ellipsis mono small" title={f.path}>{f.path}</span>
-                <button className="btn small" disabled={checking} onClick={() => pick(f.path)}>{p.game === f.path ? "In use" : "Use this"}</button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn" onClick={browse} disabled={checking}>Browse…</button>
-          <span className="hint">On Linux, the game is usually inside a Wine or Lutris folder, under <code>drive_c</code>.</span>
-        </div>
-        {problem && <div className="notice bad">{problem}</div>}
-      </div>
-
-      {p.install?.ok && (
-        <div className="row" style={{ marginTop: 16 }}>
-          <button className="btn primary" onClick={p.next}>Next: pick a starting look</button>
-        </div>
-      )}
-    </>
-  );
-}
-
 // ------------------------------------------------------------------ step 2
 function LookStep(p: Props & { next: () => void }) {
   const r = p.recipe;
@@ -447,85 +387,11 @@ function LookStep(p: Props & { next: () => void }) {
   const choose = (pr: PalettePreset) =>
     p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
 
-  const [opened, setOpened] = useState<string | null>(null);
-  const load = async (get: () => Promise<Recipe>, what: string) => {
-    try {
-      const r2 = await get();
-      if (await p.replaceRecipe(r2, what)) {
-        setOpened(r2.name);
-        p.next();
-      }
-    } catch (e) {
-      alert(errText(e));
-    }
-  };
-  const openForged = (skin: string) => p.game && load(() => api.loadForgedRecipe(p.game!, skin), `"${skin}"`);
-  const [incoming, setIncoming] = useState<SharedFile | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
-  const readShared = async (path: string) => {
-    setMsg(null);
-    try {
-      setIncoming(await api.readShare(path));
-    } catch (e) {
-      setMsg({ kind: "bad", text: errText(e) });
-    }
-  };
-  useEffect(() => {
-    if (p.pendingFile) {
-      readShared(p.pendingFile);
-      p.clearPendingFile?.();
-    }
-  }, [p.pendingFile]); // eslint-disable-line react-hooks/exhaustive-deps
-  const importFile = async () => {
-    const f = await open({ filters: [{ name: "EQL Forge recipe or UI zip", extensions: ["eqlforge", "zip", "json"] }] });
-    if (typeof f === "string") readShared(f);
-  };
-  const openFolder = async () => {
-    const d = await open({ directory: true, title: "Choose a UI folder made with EQL Forge (it has an EQLForge_recipe.json file)" });
-    if (typeof d === "string") readShared(d);
-  };
-  const useIncoming = async () => {
-    if (!incoming) return;
-    if (await p.replaceRecipe(incoming.recipe, `"${incoming.recipe.name}"`)) {
-      setIncoming(null);
-      setOpened(incoming.recipe.name);
-      p.next();
-    }
-  };
-  const shareSkin = async (skin: string) => {
-    if (!p.game) return;
-    const f = await save({ defaultPath: `${skin}.eqlforge`, filters: [{ name: "EQL Forge recipe", extensions: ["eqlforge"] }] });
-    if (!f) return;
-    setBusy(`Sharing ${skin}…`);
-    try {
-      await api.exportShareSkin(p.game, skin, f);
-      setMsg({ kind: "ok", text: `Saved ${f}. Anyone with EQL Forge can double-click it to open your UI.` });
-    } catch (e) {
-      setMsg({ kind: "bad", text: errText(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-  const zipSkin = async (skin: string) => {
-    if (!p.game) return;
-    const f = await save({ defaultPath: `${skin}.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] });
-    if (!f) return;
-    setBusy(`Packing ${skin}…`);
-    try {
-      const rep = await api.zipExistingUi(p.game, skin, f);
-      setMsg({ kind: "ok", text: `Saved ${f} (${rep.kept} files). Extract it into uifiles to install; no app needed.` });
-    } catch (e) {
-      setMsg({ kind: "bad", text: errText(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
   return (
     <>
-      <h2>Pick a starting look</h2>
-      <p className="lead">This is only a starting point. Every color and feature can be changed in the next step.</p>
+      <h2>Name and starting look</h2>
+      <NameCard {...p} />
+      <p className="lead">Pick a starting look. It's only a starting point: every color and feature can be changed in the next step.</p>
 
       <div className="card">
         <h3>Classic</h3>
@@ -576,48 +442,32 @@ function LookStep(p: Props & { next: () => void }) {
 
       <div className="notice small">Every part (borders, title bars, buttons, backgrounds, bars and more) can be switched on or off one by one in the next step, and every color can be changed there.</div>
 
-      <div className="card">
-        <h3>Start from something you made</h3>
-        {p.install && p.install.forged.length > 0 ? (
-          <div className="list">
-            {p.install.forged.map((s) => (
-              <div className={`item ${s === r.name ? "sel" : ""}`} key={s}>
-                <span className="grow">{s}{s === r.name && <span className="faint small"> (editing now)</span>}</span>
-                <button className="btn small" onClick={() => openForged(s)}>Open</button>
-                <button className="btn small" disabled={!!busy} title="Save a small .eqlforge file with this UI's settings and images to share" onClick={() => shareSkin(s)}>Share recipe…</button>
-                <button className="btn small" disabled={!!busy} title="Zip this UI as it is now, for players without EQL Forge" onClick={() => zipSkin(s)}>Export UI zip…</button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted small">UIs you build with EQL Forge show up here, so you can change them later or rebuild them after a game patch.</p>
-        )}
-        {opened && <div className="notice ok small">Opened {opened}.</div>}
-        {busy && <div className="notice small">{busy}</div>}
-        {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
-        {incoming && (
-          <div className="card" style={{ borderColor: "var(--gold)" }}>
-            <h3>Open "{incoming.recipe.name}"?</h3>
-            <p className="small muted">
-              {incoming.kind === "share" ? "A shared EQL Forge recipe." : incoming.kind === "ui zip" ? "A UI zip made with EQL Forge: it will be rebuilt from your own game files." : incoming.kind === "ui folder" ? "A UI folder made with EQL Forge." : "A recipe file."}
-              {" "}It only changes what you're editing; nothing is written to the game until you build.
-            </p>
-            {incoming.preview && <img src={incoming.preview} alt="Preview" style={{ width: "100%", borderRadius: 6, border: "1px solid var(--line)", margin: "8px 0" }} />}
-            <div className="row">
-              <button className="btn primary" onClick={useIncoming}>Open it</button>
-              <button className="btn" onClick={() => setIncoming(null)}>Cancel</button>
-            </div>
-          </div>
-        )}
-        <p className="small muted" style={{ marginTop: 10 }}>
-          Every UI made with EQL Forge keeps its settings inside its own folder (<code>EQLForge_recipe.json</code>, plus any of your own images), so it shows up here on a fresh install too. Someone shared a UI with you? Put its folder in your <code>uifiles</code> folder, or open it from wherever it is:
-        </p>
-        <div className="row" style={{ marginTop: 6 }}>
-          <button className="btn" onClick={openFolder}>Open a UI folder…</button>
-          <button className="btn" onClick={importFile}>Open a shared recipe or UI zip…</button>
-        </div>
-      </div>
     </>
+  );
+}
+
+/** The UI's name: also its folder in uifiles and what /loadskin takes. */
+function NameCard(p: Props) {
+  const r = p.recipe;
+  const name = r.name;
+  const problems: string[] = [];
+  if (!name) problems.push("Give your UI a name.");
+  else if (!/^[A-Za-z0-9_]+$/.test(name)) problems.push("Use only letters, numbers and _ (no spaces).");
+  if (["default", "default_modern", "default_light", "default_old"].includes(name.toLowerCase())) problems.push(`${name} is one of the game's own skins.`);
+  if (p.uiNames.some((n) => n.toLowerCase() === name.toLowerCase())) problems.push(`You already have a UI called ${name}.`);
+  const exists = p.install?.skins.some((s) => s.toLowerCase() === name.toLowerCase());
+  const forged = p.install?.forged.some((s) => s.toLowerCase() === name.toLowerCase());
+  if (exists && !forged) problems.push(`The game folder already has a UI called ${name} that wasn't made by EQL Forge.`);
+  return (
+    <div className="card">
+      <div className="field" style={{ margin: 0 }}>
+        <label>Name of your UI</label>
+        <input type="text" value={name} maxLength={40} onChange={(e) => p.setRecipe({ ...r, name: e.target.value.replace(/\s/g, "") })} style={{ maxWidth: 320 }} />
+        <span className="small faint">Letters, numbers and _ only. In game you'll load it with <code>/loadskin {name || "Name"} 1</code>.</span>
+      </div>
+      {problems.map((x) => <div className="notice bad small" key={x}>{x}</div>)}
+      {!problems.length && forged && p.savedId && <div className="notice small">Building replaces the {name} in your game folder.</div>}
+    </div>
   );
 }
 
@@ -1481,7 +1331,7 @@ function ExperimentalSection(p: Props) {
 }
 
 // ------------------------------------------------------------------ step 4
-function BuildStep(p: Props) {
+function BuildStep(p: Props & { autoBuild: number }) {
   const r = p.recipe;
   const [problems, setProblems] = useState<string[]>([]);
   const [progress, setProgress] = useState<{ fraction: number; message: string } | null>(null);
@@ -1491,8 +1341,10 @@ function BuildStep(p: Props) {
   const forged = p.install?.forged.some((s) => s.toLowerCase() === r.name.toLowerCase());
 
   useEffect(() => {
-    api.validateRecipe(r).then(setProblems).catch(() => {});
-  }, [r]);
+    api.validateRecipe(r)
+      .then((v) => setProblems(p.uiNames.some((n) => n.toLowerCase() === r.name.toLowerCase()) ? [...v, `You already have a UI called ${r.name}. Rename this one on the Starting look page.`] : v))
+      .catch(() => {});
+  }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const un = listen<{ fraction: number; message: string }>("build-progress", (e) => setProgress(e.payload));
@@ -1501,12 +1353,13 @@ function BuildStep(p: Props) {
 
   const build = async () => {
     if (!p.game) return;
+    if (p.dirty && !(await p.save())) return;
     setError(null);
     setReport(null);
     setProgress({ fraction: 0, message: "Starting" });
     try {
       setReport(await api.buildSkin(p.game, r));
-      p.markSaved();
+      await p.markBuilt();
       await p.refreshInstall();
     } catch (e) {
       setError(errText(e));
@@ -1514,6 +1367,17 @@ function BuildStep(p: Props) {
       setProgress(null);
     }
   };
+
+  // the Build button in the editing box: start once the checks are in
+  const autoRan = useRef(0);
+  useEffect(() => {
+    if (!p.autoBuild || autoRan.current === p.autoBuild || progress) return;
+    const t = setTimeout(() => {
+      autoRan.current = p.autoBuild;
+      if (problems.length === 0 && !(exists && !forged)) build();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [p.autoBuild, problems]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [shareMsg, setShareMsg] = useState<{ kind: string; text: string } | null>(null);
   const [zipProgress, setZipProgress] = useState<{ fraction: number; message: string } | null>(null);
@@ -1526,7 +1390,6 @@ function BuildStep(p: Props) {
     if (!f) return;
     try {
       await api.exportShare(p.game, r, f);
-      p.markSaved();
       setShareMsg({ kind: "ok", text: `Saved ${f}. Anyone with EQL Forge can double-click it to open your UI.` });
     } catch (e) {
       setShareMsg({ kind: "bad", text: errText(e) });
@@ -1553,10 +1416,7 @@ function BuildStep(p: Props) {
       <h2>Build &amp; install</h2>
       <p className="lead">Your UI is written as a new folder in the game's <code>uifiles</code> folder. The game's own UI files are never changed.</p>
       <div className="card">
-        <div className="field">
-          <label>Name of your UI (letters and numbers, no spaces)</label>
-          <input type="text" value={r.name} onChange={(e) => p.setRecipe({ ...r, name: e.target.value.replace(/\s/g, "") })} style={{ maxWidth: 320 }} />
-        </div>
+        <p>Building <b>{r.name}</b> <span className="small faint">(rename it on the Starting look page)</span>. It's saved to My UIs first.</p>
         {exists && !forged && <div className="notice bad">A UI called <b>{r.name}</b> already exists and wasn't made by EQL Forge. Pick another name so it isn't replaced.</div>}
         {forged && <div className="notice">This replaces the <b>{r.name}</b> you built before.</div>}
         {problems.map((x) => <div className="notice bad" key={x}>{x}</div>)}

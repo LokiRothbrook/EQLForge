@@ -265,3 +265,21 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .statsmock .sm-row b { color: #fff; font-weight: 600; }
 .statsmock .sm-slots { display: flex; justify-content: space-between; margin-top: auto; padding-top: 6px; }
 .statsmock .sm-slots i { width: 24px; height: 24px; border: 1px solid #555; border-radius: 3px; background: #1a1a24; }
+
+/* My UIs */
+.overview { max-width: 1180px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; overflow: auto; height: 100%; }
+.uigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.uicard { display: flex; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px; }
+.uicard .thumb { width: 96px; height: 162px; flex: none; border: 1px solid var(--line-soft); border-radius: 6px; overflow: hidden; background: #0d0c0a; }
+.uicard .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.uicard .thumb .ph { font-size: 11px; color: var(--faint); padding: 8px; text-align: center; }
+.uicard .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.uicard .body h3 { margin: 0; }
+.uicard .actions { flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.okc { color: var(--ok, #7fd47f); }
+.chipbtn { cursor: pointer; font: inherit; font-size: 12px; }
+.chipbtn:hover { color: var(--text); border-color: var(--gold-lo); }
+.modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { max-width: 520px; width: calc(100% - 40px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+.welcome .card + .card { margin-top: 14px; }
+.main > .welcome { max-height: 100%; overflow-y: auto; margin: 0 auto; padding: 32px 6px; box-sizing: border-box; }

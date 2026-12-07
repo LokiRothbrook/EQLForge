@@ -24,6 +24,8 @@ const recipe = {
   spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},
 };
 const myPresets: any[] = [];
+const uis: any[] = [];
+const stamp = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
 const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI", created: "2026-12-06 10:10:10", game: install.path, files: ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini", "userdata/AddressBook.txt"], bytes: 182000, automatic: true }];
 
@@ -32,7 +34,19 @@ const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="ht
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
-    case "get_config": return { gamePath: install.path, recipe: null, welcomed: new URLSearchParams(location.search).get("welcome") !== "1", baseline: null };
+    case "get_config": { const w = new URLSearchParams(location.search).get("welcome") === "1"; return { gamePath: w ? null : install.path, recipe: w ? null : { ...structuredClone(recipe), name: "MyFirstUI" }, welcomed: !w, baseline: null, editingId: null, migrated: false }; }
+    case "list_uis": return uis.map((u) => ({ ...structuredClone(u), name: u.recipe.name, needsBuild: JSON.stringify(u.built) !== JSON.stringify(u.recipe), preview: previewSvg }));
+    case "ui_name_problem": return uis.some((u) => u.id !== _args.id && u.recipe.name.toLowerCase() === _args.recipe.name.toLowerCase()) ? `You already have a UI called ${_args.recipe.name}.` : null;
+    case "save_ui": {
+      if (uis.some((u) => u.id !== _args.id && u.recipe.name.toLowerCase() === _args.recipe.name.toLowerCase())) throw `You already have a UI called ${_args.recipe.name}. Pick another name on the Starting look page.`;
+      let u = uis.find((x) => x.id === _args.id);
+      if (!u) { u = { id: "ui" + Math.random().toString(16).slice(2, 8), created: stamp(), built: null, builtAt: null }; uis.unshift(u); }
+      u.recipe = structuredClone(_args.recipe); u.modified = stamp();
+      if (_args.built) { u.built = structuredClone(_args.recipe); u.builtAt = stamp(); }
+      return structuredClone(u);
+    }
+    case "delete_ui": uis.splice(uis.findIndex((x) => x.id === _args.id), 1); return _args.removeSkin ? "~/.local/share/EQLForge/removed-uis/x" : null;
+    case "build_skin": return { folder: install.path + "/uifiles/" + _args.recipe.name, files: 1023, log: ["mock build"], warnings: [] };
     case "list_my_presets": return myPresets;
     case "save_my_preset": { const p = { id: "mine-" + _args.name.toLowerCase(), name: _args.name, group: "Mine", main: _args.main, accent: _args.accent, lightBackground: _args.lightBackground }; myPresets.push(p); return p; }
     case "delete_my_preset": myPresets.splice(myPresets.findIndex((x) => x.id === _args.id), 1); return null;
@@ -61,7 +75,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "set_config": return null;
     case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"], backupFolder: "~/.local/share/EQLForge/backups" };
     case "detect_installs": return [install];
-    case "inspect_install": return install;
+    case "inspect_install": return _args.path === install.path ? install : { ...install, path: _args.path, ok: false, problem: "No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it)." };
     case "palette_presets": return presets;
     case "default_recipe": return structuredClone(recipe);
     case "validate_recipe": return [];

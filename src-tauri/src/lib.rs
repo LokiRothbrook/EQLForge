@@ -23,6 +23,10 @@ struct AppConfig {
     welcomed: bool,
     /// The recipe as last opened / built / saved (to spot unsaved edits).
     baseline: Option<Recipe>,
+    /// Saved UI being edited (None = a new one not saved yet).
+    editing_id: Option<String>,
+    /// The old single recipe was moved into My UIs.
+    migrated: bool,
 }
 
 fn config_path(app: &tauri::AppHandle) -> Res<PathBuf> {
@@ -168,6 +172,79 @@ fn load_forged_recipe(app: tauri::AppHandle, game: PathBuf, skin: String) -> Res
 #[tauri::command]
 fn open_skin_folder(app: tauri::AppHandle, path: PathBuf) -> Res<Recipe> {
     Recipe::from_skin_folder(&path, &library(&app)?).map_err(err)
+}
+
+// ------------------------------------------------------------ My UIs
+
+fn uis_dir(app: &tauri::AppHandle) -> Res<PathBuf> {
+    Ok(app.path().app_data_dir().map_err(err)?.join("uis"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiSummary {
+    id: String,
+    name: String,
+    created: String,
+    modified: String,
+    built_at: Option<String>,
+    needs_build: bool,
+    preview: Option<String>,
+    recipe: Recipe,
+    built: Option<Recipe>,
+}
+
+#[tauri::command]
+fn list_uis(app: tauri::AppHandle) -> Res<Vec<UiSummary>> {
+    let root = uis_dir(&app)?;
+    Ok(eqlforge_engine::library::list(&root)
+        .into_iter()
+        .map(|u| {
+            let preview = eqlforge_engine::library::preview_path(&root, &u.id).ok().and_then(|p| std::fs::read(p).ok()).map(|b| png_data_url(&b));
+            UiSummary { needs_build: u.needs_build(), id: u.id, name: u.recipe.name.clone(), created: u.created, modified: u.modified, built_at: u.built_at, preview, recipe: u.recipe, built: u.built }
+        })
+        .collect())
+}
+
+/// Save a UI (new when `id` is None); `built` = this recipe was just built.
+/// A preview picture for My UIs is drawn in the background when the game
+/// folder is known.
+#[tauri::command]
+async fn save_ui(app: tauri::AppHandle, game: Option<PathBuf>, id: Option<String>, recipe: Recipe, built: bool) -> Res<eqlforge_engine::library::SavedUi> {
+    let root = uis_dir(&app)?;
+    let ui = eqlforge_engine::library::save(&root, id.as_deref(), &recipe, built).map_err(err)?;
+    if let Some(game) = game {
+        let (root, id) = (root.clone(), ui.id.clone());
+        std::thread::spawn(move || {
+            if let (Ok(png), Ok(p)) = (eqlforge_engine::preview_png(&game, &recipe), eqlforge_engine::library::preview_path(&root, &id)) {
+                let _ = std::fs::write(p, png);
+            }
+        });
+    }
+    Ok(ui)
+}
+
+#[tauri::command]
+fn ui_name_problem(app: tauri::AppHandle, id: Option<String>, recipe: Recipe) -> Res<Option<String>> {
+    Ok(eqlforge_engine::library::name_problem(&uis_dir(&app)?, id.as_deref(), &recipe))
+}
+
+/// Remove a saved UI; `remove_skin` also moves its built folder out of the
+/// game's uifiles (into EQL Forge's removed-uis folder). Returns where it went.
+#[tauri::command]
+fn delete_ui(app: tauri::AppHandle, id: String, game: Option<PathBuf>, remove_skin: bool) -> Res<Option<String>> {
+    let root = uis_dir(&app)?;
+    let ui = eqlforge_engine::library::get(&root, &id).map_err(err)?;
+    let mut moved = None;
+    if remove_skin {
+        if let Some(g) = game {
+            if install::uifiles(&g).join(&ui.recipe.name).is_dir() {
+                moved = Some(eqlforge_engine::library::remove_built_skin(&g, &ui.recipe.name).map_err(err)?.display().to_string());
+            }
+        }
+    }
+    eqlforge_engine::library::delete(&root, &id).map_err(err)?;
+    Ok(moved)
 }
 
 /// Copy a picked image into the app's library; returns the library path.
@@ -576,6 +653,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             get_config,
+            list_uis,
+            save_ui,
+            ui_name_problem,
+            delete_ui,
             set_config,
             app_info,
             detect_installs,

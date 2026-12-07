@@ -65,7 +65,9 @@ export interface InstallInfo {
 export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[] }
 export interface Snapshot { id: string; label: string; created: string; game: string; files: string[]; bytes: number; automatic: boolean }
 export interface IniEntry { section: string; key: string; value: string }
-export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
+export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null; editingId: string | null; migrated: boolean }
+export interface SavedUi { id: string; recipe: Recipe; created: string; modified: string; built: Recipe | null; builtAt: string | null }
+export interface UiSummary extends SavedUi { name: string; needsBuild: boolean; preview: string | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
 export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; thumb: string }
@@ -78,6 +80,10 @@ export const api = {
   getConfig: () => invoke<AppConfig>("get_config"),
   setConfig: (config: AppConfig) => invoke<void>("set_config", { config }),
   appInfo: () => invoke<AppInfo>("app_info"),
+  listUis: () => invoke<UiSummary[]>("list_uis"),
+  saveUi: (game: string | null, id: string | null, recipe: Recipe, built: boolean) => invoke<SavedUi>("save_ui", { game, id, recipe, built }),
+  uiNameProblem: (id: string | null, recipe: Recipe) => invoke<string | null>("ui_name_problem", { id, recipe }),
+  deleteUi: (id: string, game: string | null, removeSkin: boolean) => invoke<string | null>("delete_ui", { id, game, removeSkin }),
   detectInstalls: () => invoke<InstallInfo[]>("detect_installs"),
   inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
   palettePresets: () => invoke<PalettePreset[]>("palette_presets"),
