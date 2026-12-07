@@ -16,7 +16,30 @@ const CON_COLORS: [(&str, (u8, u8, u8)); 7] = [
     ("Difficult", (255, 214, 40)),
     ("Deadly", (255, 34, 84)),
 ];
-const RING_SETTINGS: [(&str, &str); 5] = [("FrameCount", "0"), ("Duration", "0"), ("TextureScale", "0.35"), ("TextureSpeed", "0.0012"), ("Alpha", "255")];
+const RING_SETTINGS: [(&str, &str); 3] = [("FrameCount", "0"), ("Duration", "0"), ("Alpha", "255")];
+
+/// Where a ring sits on the ground. The game maps the texture's width along
+/// the distance from the target, `TextureScale` widths per unit, starting
+/// at the target (so the stock ring, 0.1 over distances 1 to 20, shows the
+/// texture twice; DEUI's 0.28 over 0 to 4 wraps once so its rim art lands
+/// on the outer edge). A band from `inner` to `outer` with
+/// `inner / (outer - inner)` a whole number shows our texture exactly once,
+/// x = 0 at the inner edge. The texture's height runs once around.
+pub const BAND: (f32, f32) = (3.0, 4.5);
+/// The halo: a disc out to the band's outer edge.
+pub const DISC: (f32, f32) = (0.0, 4.5);
+
+fn band_settings((inner, outer): (f32, f32), speed: f32) -> Vec<(&'static str, String)> {
+    let soft = if inner > 0.0 { 0.1 } else { 0.3 };
+    vec![
+        ("TextureScale", format!("{:.4}", 1.0 / (outer - inner))),
+        ("TextureSpeed", format!("{speed}")),
+        ("OpaqueStart", format!("{inner}")),
+        ("OpaqueEnd", format!("{}", inner + soft)),
+        ("FadeStart", format!("{}", outer - 0.1)),
+        ("FadeEnd", format!("{outer}")),
+    ]
+}
 
 fn norm(v: &[f32]) -> Vec<f32> {
     let (mn, mx) = v.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
@@ -47,6 +70,9 @@ pub fn target_ring(b: &mut Builder) -> Result<()> {
     let style = b.recipe.target_ring.style.clone();
     if let Some(key) = style.strip_prefix("class:") {
         return class_ring(b, key);
+    }
+    if style == "halo" {
+        return halo_ring(b);
     }
     if style != "plasma" {
         return Ok(());
@@ -79,6 +105,9 @@ pub fn target_ring(b: &mut Builder) -> Result<()> {
                         _ => {}
                     }
                     if let Some((_, v)) = RING_SETTINGS.iter().find(|(k, _)| *k == key) {
+                        return format!("{key}={v}");
+                    }
+                    if let Some((_, v)) = band_settings(BAND, 0.0004).iter().find(|(k, _)| *k == key) {
                         return format!("{key}={v}");
                     }
                 }
@@ -341,7 +370,8 @@ pub fn class_ring(b: &mut Builder, key: &str) -> Result<()> {
     if let Some(real) = b.fs.real_name("TargetIndicator.ini") {
         let t = crate::xml::latin1(&b.fs.read_raw(&real)?);
         let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
-        let settings = [("Duration", FRAME_MS.to_string()), ("TextureScale", "4.0".into()), ("TextureSpeed", "0".into()), ("TwistFactor", "0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
+        let mut settings = vec![("Duration", FRAME_MS.to_string()), ("TwistFactor", "0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
+        settings.extend(band_settings(BAND, 0.0));
         let mut sec = String::new();
         let out: Vec<String> = t
             .split(nl)
@@ -386,20 +416,102 @@ pub fn class_ring(b: &mut Builder, key: &str) -> Result<()> {
 
 /// How a ring looks on the ground (for the app's preview), tinted `tint`.
 pub fn ring_preview(tex: &RgbaImage, size: u32, tint: (u8, u8, u8)) -> RgbaImage {
+    ring_preview_in(tex, size, tint, BAND)
+}
+
+/// The ring as the game lays it out (see `BAND`): x from the inner edge out.
+pub fn ring_preview_in(tex: &RgbaImage, size: u32, tint: (u8, u8, u8), (inner, outer): (f32, f32)) -> RgbaImage {
     let (cx, cy) = (size as f32 / 2.0, size as f32 / 2.0);
     let r_out = size as f32 * 0.46;
-    let r_in = r_out * 0.62;
+    let r_in = r_out * inner / outer;
     let (tw, th) = tex.dimensions();
     RgbaImage::from_fn(size, size, |x, y| {
         let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
         let r = (dx * dx + dy * dy).sqrt();
-        if r < r_in || r > r_out {
+        if r < r_in || r > r_out || r < 0.5 {
             return Rgba([0, 0, 0, 0]);
         }
         let ang = dy.atan2(dx).rem_euclid(std::f32::consts::TAU);
         let ty = ((ang / std::f32::consts::TAU) * th as f32) as u32 % th;
         let tx = (((r - r_in) / (r_out - r_in)) * (tw - 1) as f32) as u32;
-        let p = tex.get_pixel(tw - 1 - tx.min(tw - 1), ty);
+        let p = tex.get_pixel(tx.min(tw - 1), ty);
         Rgba([(p[0] as u32 * tint.0 as u32 / 255) as u8, (p[1] as u32 * tint.1 as u32 / 255) as u8, (p[2] as u32 * tint.2 as u32 / 255) as u8, p[3]])
     })
+}
+
+// ---------------------------------------------------------------- halo ring
+
+/// The halo (after DEUI's rings): a soft disc in the con color with a
+/// beaded metal rim. Gray so the con color tints it; alpha blended.
+pub fn halo_frame() -> RgbaImage {
+    let s = 256u32;
+    let beads = 28.0;
+    RgbaImage::from_fn(s, s, |x, y| {
+        let u = (x as f32 + 0.5) / s as f32; // 0 center .. 1 rim
+        let v = (y as f32 + 0.5) / s as f32; // once around
+        // inside: a faint glow, brighter toward the rim
+        let glow = 0.10 + 0.55 * u.powf(3.0);
+        let mut lum = 0.55 + 0.35 * u;
+        let mut a = glow;
+        // a thin bright line inside the rim
+        let line = (-((u - 0.80) / 0.008).powi(2)).exp();
+        lum = lum.max(0.95 * line + lum * (1.0 - line));
+        a = a.max(0.9 * line);
+        // the rim: a raised band with beads around it
+        if u > 0.86 {
+            let t = (u - 0.86) / 0.14;
+            let ridge = (std::f32::consts::PI * t).sin();
+            let ph = (v * beads).fract() - 0.5;
+            let bead = (1.0 - ((ph / 0.22).powi(2) + ((t - 0.5) / 0.42).powi(2))).max(0.0).sqrt();
+            let band = 0.55 + 0.35 * ridge;
+            lum = band.max(0.6 + 0.4 * bead);
+            a = (0.75 + 0.25 * ridge.max(bead)).min(1.0) * (1.0 - ((t - 0.5).abs() * 2.0).powi(8));
+        }
+        let l = (lum.clamp(0.0, 1.0) * 255.0) as u8;
+        Rgba([l, l, l, (a.clamp(0.0, 1.0) * 255.0) as u8])
+    })
+}
+
+/// Halo ring into the skin: one texture, disc settings, con colors.
+pub fn halo_ring(b: &mut Builder) -> Result<()> {
+    let name = b.fs.real_name("TargetIndicator.tga").unwrap_or_else(|| "TargetIndicator.tga".into());
+    b.fs.add_file(&name, crate::img::io::encode_tga(&halo_frame()));
+    if let Some(real) = b.fs.real_name("TargetIndicator.ini") {
+        let t = crate::xml::latin1(&b.fs.read_raw(&real)?);
+        let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
+        let mut settings = vec![("FrameCount", "0".to_string()), ("Duration", "0".into()), ("TwistFactor", "1.0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
+        settings.extend(band_settings(DISC, 0.0));
+        let mut sec = String::new();
+        let out: Vec<String> = t
+            .split(nl)
+            .map(|line| {
+                let tr = line.trim();
+                if tr.starts_with('[') && tr.ends_with(']') {
+                    sec = tr[1..tr.len() - 1].to_string();
+                    return line.to_string();
+                }
+                if line.starts_with('\t') || line.starts_with(' ') || !line.contains('=') {
+                    return line.to_string();
+                }
+                let key = line.split('=').next().unwrap().trim();
+                if sec == "TargetIndicator" {
+                    return if key == "Additive" { "Additive=0".into() } else { line.to_string() };
+                }
+                let Some((_, c)) = EQ_CON.iter().find(|(n, _)| *n == sec) else { return line.to_string() };
+                match key {
+                    "Red" => return format!("Red={}", c.0),
+                    "Green" => return format!("Green={}", c.1),
+                    "Blue" => return format!("Blue={}", c.2),
+                    _ => {}
+                }
+                if let Some((_, v)) = settings.iter().find(|(k, _)| *k == key) {
+                    return format!("{key}={v}");
+                }
+                line.to_string()
+            })
+            .collect();
+        b.fs.add_file(&real, crate::xml::to_latin1(&out.join(nl)));
+    }
+    b.say("target ring: halo (con-colored disc with a beaded rim)");
+    Ok(())
 }

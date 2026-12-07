@@ -504,7 +504,7 @@ struct RingInfo {
 
 #[tauri::command]
 fn ring_list() -> Vec<RingInfo> {
-    let mut v = vec![RingInfo { id: "stock".into(), label: "Game's own".into() }, RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() }];
+    let mut v = vec![RingInfo { id: "stock".into(), label: "Game's own".into() }, RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() }, RingInfo { id: "halo".into(), label: "Halo (con-colored disc, beaded rim)".into() }];
     for (k, l, _, _) in eqlforge_engine::features::ring::CLASS_RINGS {
         v.push(RingInfo { id: format!("class:{k}"), label: l.into() });
     }
@@ -516,6 +516,12 @@ fn ring_list() -> Vec<RingInfo> {
 async fn ring_preview(style: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
         use eqlforge_engine::features::ring as R;
+        if style == "halo" {
+            let img = R::ring_preview_in(&R::halo_frame(), 160, (255, 214, 40), R::DISC);
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok()?;
+            return Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())));
+        }
         let tex = if let Some(k) = style.strip_prefix("class:") {
             R::class_ring_frames(k, Some(1)).into_iter().next()?
         } else if style == "plasma" {

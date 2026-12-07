@@ -109,9 +109,14 @@ fn main() -> Result<()> {
             let key = args.get(1).context("give a class key")?;
             let out = args.get(2).context("give an output .png")?;
             let t = std::time::Instant::now();
-            let frames = ring::class_ring_frames(key, None);
+            let frames = match key.as_str() {
+                "halo" => vec![ring::halo_frame()],
+                "plasma" => vec![ring::plasma_frame(0, 1)],
+                k => ring::class_ring_frames(k, None),
+            };
             eprintln!("{} frames in {} ms", frames.len(), t.elapsed().as_millis());
-            let pv = ring::ring_preview(&frames[0], 256, (255, 220, 40));
+            let band = if key == "halo" { ring::DISC } else { ring::BAND };
+            let pv = ring::ring_preview_in(&frames[0], 256, (255, 220, 40), band);
             let mut sheet = image::RgbaImage::new(512, 256);
             image::imageops::overlay(&mut sheet, &frames[0], 0, 0);
             image::imageops::overlay(&mut sheet, &pv, 256, 0);
