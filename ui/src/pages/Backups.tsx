@@ -6,7 +6,6 @@ import About from "./About";
 interface Props {
   version: string;
   game: string | null;
-  running: boolean;
   goForge: () => void;
 }
 
@@ -35,7 +34,7 @@ function describe(rel: string): string {
   return "";
 }
 
-export default function Backups({ version, game, running, goForge }: Props) {
+export default function Backups({ version, game, goForge }: Props) {
   const [snaps, setSnaps] = useState<Snapshot[]>([]);
   const [sel, setSel] = useState<Snapshot | null>(null);
   const [label, setLabel] = useState("");
@@ -156,7 +155,7 @@ export default function Backups({ version, game, running, goForge }: Props) {
           {tabs}
         </div>
         <p className="lead">A backup is a copy of all the game's settings files: options, window positions, hotkeys and chat setup. EQL Forge makes one automatically before it changes anything.</p>
-        {running && <div className="notice warn">EverQuest Legends is running. You can make backups now, but restoring and changing settings wait until the game is closed: it rewrites its settings files when it exits.</div>}
+        <p className="small muted">Restoring and changing settings need the game closed: it rewrites its settings files when it exits. EQL Forge checks when you press the button.</p>
         {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
 
         {view === "backups" ? (
@@ -191,7 +190,7 @@ export default function Backups({ version, game, running, goForge }: Props) {
             <p className="hint" style={{ marginTop: 6 }}>EQL Forge makes an automatic backup before every build, settings change and restore; older ones are removed past this number. Backups you make yourself are never removed.</p>
           </>
         ) : (
-          <SettingsEditor game={game} running={running} onSaved={(t) => { setMsg({ kind: "ok", text: t }); reload(); }} />
+          <SettingsEditor game={game} onSaved={(t) => { setMsg({ kind: "ok", text: t }); reload(); }} />
         )}
       </div>
 
@@ -203,7 +202,7 @@ export default function Backups({ version, game, running, goForge }: Props) {
                 <h3>{sel.label}</h3>
                 <div className="small faint">{sel.created}</div>
               </div>
-              <button className="btn primary" disabled={running} onClick={() => restore(sel)}>Restore all</button>
+              <button className="btn primary" onClick={() => restore(sel)}>Restore all</button>
               <button className="btn danger" onClick={() => remove(sel)}>Delete</button>
             </div>
             <div className="list" style={{ marginTop: 12, maxHeight: 520, overflow: "auto" }}>
@@ -213,7 +212,7 @@ export default function Backups({ version, game, running, goForge }: Props) {
                     <div className="mono small ellipsis">{f}</div>
                     <div className="small faint">{describe(f)}</div>
                   </div>
-                  <button className="btn small" disabled={running} onClick={() => restore(sel, [f])}>Restore this file</button>
+                  <button className="btn small" onClick={() => restore(sel, [f])}>Restore this file</button>
                 </div>
               ))}
             </div>
@@ -226,7 +225,7 @@ export default function Backups({ version, game, running, goForge }: Props) {
   );
 }
 
-function SettingsEditor({ game, running, onSaved }: { game: string; running: boolean; onSaved: (t: string) => void }) {
+function SettingsEditor({ game, onSaved }: { game: string; onSaved: (t: string) => void }) {
   const [files, setFiles] = useState<string[]>([]);
   const [file, setFile] = useState<string>("");
   const [entries, setEntries] = useState<IniEntry[]>([]);
@@ -290,7 +289,7 @@ function SettingsEditor({ game, running, onSaved }: { game: string; running: boo
       </div>
       <div className="row" style={{ marginTop: 10 }}>
         <input type="text" placeholder="Search settings…" value={filter} onChange={(e) => setFilter(e.target.value)} className="grow" />
-        <button className="btn primary" disabled={running || changed.length === 0} onClick={saveAll}>
+        <button className="btn primary" disabled={changed.length === 0} onClick={saveAll}>
           Save {changed.length > 0 ? `${changed.length} change${changed.length === 1 ? "" : "s"}` : ""}
         </button>
         {changed.length > 0 && <button className="btn" onClick={() => setEdits({})}>Undo</button>}
@@ -308,7 +307,7 @@ function SettingsEditor({ game, running, onSaved }: { game: string; running: boo
                 <tr key={key} className={v !== e.value ? "changed" : ""}>
                   <td className="faint small">{e.section}</td>
                   <td className="mono small">{e.key}</td>
-                  <td><input type="text" value={v} disabled={running} onChange={(ev) => setEdits({ ...edits, [key]: ev.target.value })} /></td>
+                  <td><input type="text" value={v} onChange={(ev) => setEdits({ ...edits, [key]: ev.target.value })} /></td>
                 </tr>
               );
             })}

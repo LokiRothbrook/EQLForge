@@ -36,7 +36,6 @@ export default function App() {
   const [started, setStarted] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [uis, setUis] = useState<UiSummary[]>([]);
-  const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<{ to: Screen; then?: () => void } | null>(null);
@@ -113,17 +112,6 @@ export default function App() {
     );
     return () => un?.();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The game rewrites its settings files when it exits, which only matters on Settings & Backups.
-  // Check when that page opens and when the player comes back to EQL Forge (say, after closing
-  // the game), not on a timer. Restores and settings edits check again before they run.
-  useEffect(() => {
-    if (screen !== "backups") return;
-    const check = () => api.gameRunning().then(setRunning).catch(() => {});
-    check();
-    window.addEventListener("focus", check);
-    return () => window.removeEventListener("focus", check);
-  }, [screen]);
 
   const chooseGame = async (path: string) => {
     const i = await api.inspectInstall(path);
@@ -236,11 +224,6 @@ export default function App() {
           </nav>
         )}
         <div className="spacer" />
-        {!welcome && screen === "backups" && running && (
-          <span className="chip" title="Settings can't be changed while the game runs">
-            <span className="dot warn" /> Game is running
-          </span>
-        )}
         {!welcome && DONATE_URL && (
           <button className="chip chipbtn coffee" title="Support EQL Forge" aria-label="Support EQL Forge" onClick={() => openLink(DONATE_URL)}>
             <CoffeeIcon />
@@ -281,7 +264,7 @@ export default function App() {
             done={() => requestScreen("overview")}
           />
         ) : screen === "backups" ? (
-          <Backups version={info.version} game={install?.ok ? game : null} running={running} goForge={() => (session ? setScreen("forge") : setScreen("overview"))} />
+          <Backups version={info.version} game={install?.ok ? game : null} goForge={() => (session ? setScreen("forge") : setScreen("overview"))} />
         ) : screen === "help" ? (
           <Help version={info.version} backupFolder={info.backupFolder} />
         ) : (
