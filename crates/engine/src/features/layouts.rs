@@ -17,10 +17,10 @@ fn bank_window_width(n: i64) -> i64 {
     6 * 2 + (n - 1) * 41 + 36 + 4 + 12
 }
 
-fn hud_plan(sw: i64, sh: i64, inv_w: i64, bank_w: Option<i64>, bigbank_w: i64) -> Plan {
+fn hud_plan(sw: i64, sh: i64, inv_w: i64, bank_w: Option<i64>, bigbank_w: i64, player: (i64, i64)) -> Plan {
     let (hb_w, hb_h) = (525, 52);
-    let pw = 336;
-    let ph = 193;
+    // the player window's real size (EQL Forge layouts can be wider or taller)
+    let (pw, ph) = player;
     let gap = 8;
     let mut p: Plan = vec![];
     let mut add = |k: String, v| p.push((k, v));
@@ -34,11 +34,11 @@ fn hud_plan(sw: i64, sh: i64, inv_w: i64, bank_w: Option<i64>, bigbank_w: i64) -
     let bar_top = st_y + st_h + 6;
     for v in std::iter::once(String::new()).chain((1..7).map(|i| format!("_{i}"))) {
         add(format!("PlayerWindow{v}"), ("center", "bottom", -(pw / 2 + 14), bar_top, None, None, None));
-        add(format!("TargetWindow{v}"), ("center", "bottom", pw / 2 + 14, bar_top, None, None, None));
+        add(format!("TargetWindow{v}"), ("center", "bottom", 336 / 2 + 14, bar_top, None, None, None));
     }
     for v in ["", "_1"] {
         add(format!("CastingWindow{v}"), ("center", "bottom", 0, bar_top + ph + 12, None, None, None));
-        add(format!("TargetOfTargetWindow{v}"), ("center", "bottom", pw + 140, bar_top + 40, None, None, None));
+        add(format!("TargetOfTargetWindow{v}"), ("center", "bottom", 336 + 140, bar_top + 40, None, None, None));
     }
     add("MainChat".into(), ("left", "bottom", 0, 0, Some(540), Some(250), None));
     add("CastSpellWnd".into(), ("left", "center", 0, -40, Some(52), Some(624), Some(1)));
@@ -145,7 +145,7 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
         let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
         let mut lines: Vec<String> = t.split(nl).map(|s| s.to_string()).collect();
         let sz = |sec: &str| section_size(&ours, sec).map(|s| s.0);
-        let plan = hud_plan(sw, sh, sz("InventoryWindow").unwrap_or(632), sz("BankWnd"), sz("BigBankWnd").unwrap_or(1007));
+        let plan = hud_plan(sw, sh, sz("InventoryWindow").unwrap_or(632), sz("BankWnd"), sz("BigBankWnd").unwrap_or(1007), section_size(&ours, "PlayerWindow").unwrap_or((336, 193)));
         let index = |lines: &Vec<String>| {
             let mut s: Vec<(String, usize, usize)> = vec![];
             for (i, l) in lines.iter().enumerate() {

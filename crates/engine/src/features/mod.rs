@@ -14,6 +14,7 @@ pub mod materials;
 pub mod neon_base;
 pub mod neon_extras;
 pub mod neon_ui;
+pub mod player_layouts;
 pub mod ring;
 pub mod spellbook;
 pub mod window_looks;
@@ -183,7 +184,7 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
         s.push(step("Compass", windows::compass));
     }
     if r.player_window.stats_layout {
-        s.push(step("Player window stats layouts", windows::stats_layouts));
+        s.push(step("Player, target and pet window layouts", player_layouts::own_layouts));
     }
     if r.player_window.wide_pet_window {
         s.push(step("Pet window width", windows::pet_window_width));

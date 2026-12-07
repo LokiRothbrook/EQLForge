@@ -371,6 +371,25 @@ async fn build_skin(app: tauri::AppHandle, game: PathBuf, recipe: Recipe) -> Res
     .map_err(err)
 }
 
+#[derive(Serialize)]
+struct UiFile {
+    label: String,
+    file: String,
+}
+
+/// The per-character UI settings files in the game folder.
+#[tauri::command]
+fn ui_files(game: PathBuf) -> Vec<UiFile> {
+    settings::ui_files(&game).into_iter().map(|(label, file)| UiFile { label, file }).collect()
+}
+
+/// Forget saved player/target/pet window sizes and pick the skin's first
+/// layout, for the chosen characters (snapshot first; refuses while the game runs).
+#[tauri::command]
+fn reset_window_layouts(game: PathBuf, skin: String, files: Vec<String>) -> Res<usize> {
+    settings::reset_window_layouts(&game, &skin, &files).map_err(err)
+}
+
 #[tauri::command]
 fn list_snapshots(game: PathBuf) -> Res<Vec<settings::Snapshot>> {
     settings::list_snapshots(&game).map_err(err)
@@ -430,6 +449,16 @@ fn find_outputfiles(game: PathBuf) -> Vec<eqlforge_engine::features::bags::Outpu
 fn cursor_preview(recipe: Recipe) -> String {
     use eqlforge_engine::features::cursors as C;
     let c = &recipe.cursors;
+    let png = |img: image::RgbaImage| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png);
+        format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
+    };
+    if c.set == "fantasy" {
+        let metal = recipe.metal_tones(&recipe.trim_metal());
+        let gem = eqlforge_engine::color::parse_hex(&recipe.palette.accent).unwrap_or((220, 36, 36));
+        return png(C::sheet_of(&C::fantasy_set(&metal, gem, &recipe.cursor_weapon())));
+    }
     let hex = |v: &Option<String>, d: (u8, u8, u8)| v.as_deref().and_then(eqlforge_engine::color::parse_hex).unwrap_or(d);
     let (colors, themed) = match c.set.as_str() {
         "custom" => {
@@ -445,9 +474,7 @@ fn cursor_preview(recipe: Recipe) -> String {
     if themed {
         recipe.palette.remap().remap_image(&mut img, |_, _| true);
     }
-    let mut out = std::io::Cursor::new(Vec::new());
-    let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png);
-    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
+    png(img)
 }
 
 #[derive(Serialize)]
@@ -681,6 +708,8 @@ pub fn run() {
             fantasy_tiles,
             texture_colors,
             metal_tones,
+            ui_files,
+            reset_window_layouts,
             load_forged_recipe,
             open_skin_folder,
             import_image,

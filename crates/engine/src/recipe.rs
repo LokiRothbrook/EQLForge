@@ -64,7 +64,7 @@ impl Default for Recipe {
             target_ring: TargetRing { style: "stock".into() },
             bags: Bags { mode: "classic".into(), ..Bags::default() },
             compass: Compass { mode: "stock".into(), ..Compass::default() },
-            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false },
+            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false, ..PlayerWindow::default() },
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
             hud_layouts: false,
             windows: BTreeMap::new(),
@@ -282,6 +282,16 @@ impl Recipe {
         }
     }
 
+    /// The Fantasy attack cursor's weapon: the chosen one, else the class
+    /// preset's, else a sword.
+    pub fn cursor_weapon(&self) -> String {
+        use crate::features::cursors as C;
+        if C::WEAPONS.iter().any(|w| w.0 == self.cursors.weapon) {
+            return self.cursors.weapon.clone();
+        }
+        self.palette.preset.strip_prefix("fantasy-").and_then(C::class_weapon).unwrap_or("sword").to_string()
+    }
+
     /// The grimoire sigil: the chosen one, else the class preset's, else a star.
     pub fn spellbook_sigil(&self) -> String {
         use crate::paint::sigils as S;
@@ -370,8 +380,11 @@ impl Default for Gauges {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Cursors {
-    /// "stock", "neon" or "custom" (built from the colors below).
+    /// "stock", "neon", "fantasy" (raised metal, see `frames.metal`) or
+    /// "custom" (built from the colors below).
     pub set: String,
+    /// Fantasy attack cursor weapon (see `cursors::WEAPONS`); "" = the class's.
+    pub weapon: String,
     pub fill: Option<String>,
     pub border: Option<String>,
     pub glow: Option<String>,
@@ -381,7 +394,7 @@ pub struct Cursors {
 
 impl Default for Cursors {
     fn default() -> Self {
-        Cursors { set: "neon".into(), fill: None, border: None, glow: None, glow_on: true }
+        Cursors { set: "neon".into(), weapon: String::new(), fill: None, border: None, glow: None, glow_on: true }
     }
 }
 
@@ -453,16 +466,50 @@ pub struct PlayerWindow {
     pub percent_labels: bool,
     pub pet_hp_numbers: bool,
     pub wide_pet_window: bool,
-    /// Extra right-click layouts with a stats panel beside the bars.
+    /// EQL Forge's own right-click layouts for the player, target and pet
+    /// windows: every slot is replaced (the game's own ones are gone), the
+    /// first being the design below. All resizable.
     pub stats_layout: bool,
     /// Rows shown in the stats panel, in order (see `STAT_ROWS`).
     pub stats: Vec<String>,
-    /// Also add a layout whose stats panel holds the weapon slots.
+    /// The stats panel also holds the primary, secondary and range slots.
     pub weapon_slots: bool,
+    /// Where the stats panel sits: "right", "left" (beside the bars),
+    /// "below", "above" (a large panel) or "none".
+    pub stats_panel: String,
+    /// Player window buffs: "top", "bottom" or "off".
+    pub buffs: String,
+    /// Target window buffs: "top", "bottom" or "off".
+    pub target_buffs: String,
+    /// Target window with the large con indicator.
+    pub target_large_con: bool,
+    /// Pet window buffs: "top", "bottom" or "off".
+    pub pet_buffs: String,
+}
+
+impl PlayerWindow {
+    /// The player window design with impossible combinations fixed: a panel
+    /// below needs the buffs on top (or off), a panel above needs them below.
+    pub fn design(&self) -> (String, String) {
+        let panel = match self.stats_panel.as_str() {
+            p @ ("right" | "left" | "below" | "above" | "none") => p,
+            _ => "right",
+        };
+        let buffs = match self.buffs.as_str() {
+            b @ ("top" | "bottom" | "off") => b,
+            _ => "top",
+        };
+        let buffs = match (panel, buffs) {
+            ("below", "bottom") => "top",
+            ("above", "top") => "bottom",
+            (_, b) => b,
+        };
+        (panel.to_string(), buffs.to_string())
+    }
 }
 
 /// Stats panel rows: id, caption, EQType(s).
-pub const STAT_ROWS: [(&str, &str, &[u32]); 10] = [
+pub const STAT_ROWS: [(&str, &str, &[u32]); 35] = [
     ("ac", "AC", &[22]),
     ("atk", "ATK", &[23]),
     ("haste", "Haste", &[211]),
@@ -473,6 +520,31 @@ pub const STAT_ROWS: [(&str, &str, &[u32]); 10] = [
     ("avoidance", "Avoid", &[403]),
     ("accuracy", "Accur", &[402]),
     ("luck", "Luck", &[416]),
+    ("hp", "HP", &[17, 18]),
+    ("mana", "MP", &[124, 125]),
+    ("endurance", "EN", &[126, 127]),
+    ("speed", "Speed", &[401]),
+    ("exp", "Exp", &[26]),
+    ("aaExp", "AA Exp", &[27]),
+    ("str", "STR", &[238]),
+    ("sta", "STA", &[239]),
+    ("agi", "AGI", &[241]),
+    ("dex", "DEX", &[240]),
+    ("wis", "WIS", &[242]),
+    ("int", "INT", &[243]),
+    ("cha", "CHA", &[244]),
+    ("magic", "Magic", &[249]),
+    ("fire", "Fire", &[247]),
+    ("cold", "Cold", &[248]),
+    ("disease", "Disease", &[246]),
+    ("poison", "Poison", &[245]),
+    ("corruption", "Corrupt", &[250]),
+    ("heal", "Heal", &[225]),
+    ("spellDamage", "Sp Dmg", &[226]),
+    ("spellShield", "Sp Shld", &[215]),
+    ("shielding", "Shield", &[217]),
+    ("damageShield", "Dmg Shd", &[218]),
+    ("strikethrough", "Strike", &[224]),
 ];
 
 pub fn default_stats() -> Vec<String> {
@@ -481,7 +553,19 @@ pub fn default_stats() -> Vec<String> {
 
 impl Default for PlayerWindow {
     fn default() -> Self {
-        PlayerWindow { percent_labels: true, pet_hp_numbers: true, wide_pet_window: true, stats_layout: true, stats: default_stats(), weapon_slots: true }
+        PlayerWindow {
+            percent_labels: true,
+            pet_hp_numbers: true,
+            wide_pet_window: true,
+            stats_layout: true,
+            stats: default_stats(),
+            weapon_slots: true,
+            stats_panel: "right".into(),
+            buffs: "top".into(),
+            target_buffs: "top".into(),
+            target_large_con: false,
+            pet_buffs: "top".into(),
+        }
     }
 }
 
@@ -711,7 +795,7 @@ impl Recipe {
                 self.background.color_mode = String::new();
                 self.background.detail_amount = None;
                 self.gauges.liquid = false;
-                self.cursors.set = "stock".into();
+                self.cursors.set = "fantasy".into();
                 self.target_ring.style = "stock".into();
                 self.spellbook.style = "grimoire".into();
                 self.spellbook.sigil = String::new();

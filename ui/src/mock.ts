@@ -66,6 +66,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       if (_args.texture) r.background.texture = _args.texture;
       return r;
     }
+    case "ui_files": return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }, { label: "Alt (qeynos)", file: "UI_Alt_qeynos.ini" }];
+    case "reset_window_layouts": return (_args.files as string[]).length;
     case "metal_tones": return (_args.choices as string[]).map((c) => { const h = c.startsWith("#") ? c : c === "follow-accent" ? _args.recipe.palette.accent : c === "follow" ? _args.recipe.palette.main : "#c89640"; return ["#1a1208", h, h, "#fff4d0"]; });
     case "fantasy_tiles": return ["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((id) => ({ id, label: id, desc: "", detailName: "Detail", hasDetail2: id === "hide", natural: ["bark", "fur", "hide"].includes(id), best: id === "bark" ? ["fantasy-druid"] : id === "leather" ? ["fantasy-warrior", "fantasy-ranger", "fantasy-rogue"] : [], thumb: previewSvg }));
     case "texture_colors": return { base: "#482a1c", dark: "#160c08", detail: "#dc2424", detail2: "#96361e", detailAmount: 1 };

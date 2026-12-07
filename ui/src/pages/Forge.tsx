@@ -524,6 +524,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
   const set = (patch: Partial<Recipe>) => p.setRecipe({ ...r, ...patch });
   const sec = SECTIONS.find((s) => s.id === p.section)!;
   const L = r.look;
+  const autoWeapon = CLASS_WEAPON[r.palette.preset.startsWith("fantasy-") ? r.palette.preset.slice(8) : ""] ?? "sword";
   const setLook = (patch: Partial<Recipe["look"]>) => set({ look: { ...L, ...patch } });
   const allStock = Object.entries(L).every(([k, v]) => k === "tintStrength" || v === "stock");
 
@@ -686,10 +687,22 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           <div className="card">
             <h3>Cursors</h3>
             <div className="row">
-              {["stock", "neon", "custom"].map((s) => (
-                <label key={s} className="check"><input type="radio" checked={r.cursors.set === s} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{s === "stock" ? "Game's own" : s === "neon" ? "Neon set" : "Build my own"}</label>
+              {[["stock", "Game's own"], ["neon", "Neon set"], ["fantasy", "Fantasy set"], ["custom", "Build my own"]].map(([s, l]) => (
+                <label key={s} className="check"><input type="radio" checked={r.cursors.set === s} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{l}</label>
               ))}
             </div>
+            {r.cursors.set === "fantasy" && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Attack cursor weapon</label>
+                  <select value={r.cursors.weapon ?? ""} onChange={(e) => set({ cursors: { ...r.cursors, weapon: e.target.value } })} style={{ minWidth: 200 }}>
+                    <option value="">Auto ({CURSOR_WEAPONS.find((w) => w[0] === autoWeapon)?.[1]})</option>
+                    {CURSOR_WEAPONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </div>
+                <span className="hint">Raised metal from your Metal choice (Title bars), with a gem in your accent color. Auto uses your Fantasy class's weapon from Heraldry.</span>
+              </div>
+            )}
             {r.cursors.set === "custom" && (
               <div className="row" style={{ marginTop: 12 }}>
                 <ColorInput label="Fill" value={r.cursors.fill ?? "#a855ff"} onChange={(v) => set({ cursors: { ...r.cursors, fill: v } })} />
@@ -1204,19 +1217,60 @@ function OutputFileReader({ game, onPick }: { game: string | null; onPick: (inv:
   );
 }
 
-const STAT_ROWS: [string, string, string][] = [
-  ["ac", "AC", "Armor class (mitigation)"],
-  ["atk", "ATK", "Attack (offense)"],
-  ["haste", "Haste", "Melee haste %"],
-  ["hpRegen", "HP Reg", "Health regen per tick"],
-  ["manaRegen", "MP Reg", "Mana regen per tick"],
-  ["endRegen", "EN Reg", "Endurance regen per tick"],
-  ["weight", "Wt", "Weight / max weight"],
-  ["avoidance", "Avoid", "Avoidance (evasion)"],
-  ["accuracy", "Accur", "Accuracy"],
-  ["luck", "Luck", "Luck"],
+// id, caption, description, group (ids and order match the engine's STAT_ROWS)
+const STAT_ROWS: [string, string, string, string][] = [
+  ["ac", "AC", "Armor class (mitigation)", "Combat"],
+  ["atk", "ATK", "Attack (offense)", "Combat"],
+  ["haste", "Haste", "Melee haste %", "Combat"],
+  ["hpRegen", "HP Reg", "Health regen per tick", "Health and regen"],
+  ["manaRegen", "MP Reg", "Mana regen per tick", "Health and regen"],
+  ["endRegen", "EN Reg", "Endurance regen per tick", "Health and regen"],
+  ["weight", "Wt", "Weight / max weight", "Other"],
+  ["avoidance", "Avoid", "Avoidance (evasion)", "Combat"],
+  ["accuracy", "Accur", "Accuracy", "Combat"],
+  ["luck", "Luck", "Luck", "Other"],
+  ["hp", "HP", "Health / max health", "Health and regen"],
+  ["mana", "MP", "Mana / max mana", "Health and regen"],
+  ["endurance", "EN", "Endurance / max endurance", "Health and regen"],
+  ["speed", "Speed", "Movement speed", "Other"],
+  ["exp", "Exp", "Experience %", "Other"],
+  ["aaExp", "AA Exp", "AA experience %", "Other"],
+  ["str", "STR", "Strength", "Attributes"],
+  ["sta", "STA", "Stamina", "Attributes"],
+  ["agi", "AGI", "Agility", "Attributes"],
+  ["dex", "DEX", "Dexterity", "Attributes"],
+  ["wis", "WIS", "Wisdom", "Attributes"],
+  ["int", "INT", "Intelligence", "Attributes"],
+  ["cha", "CHA", "Charisma", "Attributes"],
+  ["magic", "Magic", "Magic resist", "Resists"],
+  ["fire", "Fire", "Fire resist", "Resists"],
+  ["cold", "Cold", "Cold resist", "Resists"],
+  ["disease", "Disease", "Disease resist", "Resists"],
+  ["poison", "Poison", "Poison resist", "Resists"],
+  ["corruption", "Corrupt", "Corruption resist", "Resists"],
+  ["heal", "Heal", "Heal amount", "Spells and shielding"],
+  ["spellDamage", "Sp Dmg", "Spell damage", "Spells and shielding"],
+  ["spellShield", "Sp Shld", "Spell shielding", "Spells and shielding"],
+  ["shielding", "Shield", "Shielding", "Spells and shielding"],
+  ["damageShield", "Dmg Shd", "Damage shield", "Spells and shielding"],
+  ["strikethrough", "Strike", "Strikethrough", "Spells and shielding"],
 ];
-const STAT_SAMPLE: Record<string, string> = { ac: "1240", atk: "986", haste: "45%", hpRegen: "38", manaRegen: "22", endRegen: "15", weight: "88/212", avoidance: "312", accuracy: "275", luck: "40" };
+const STAT_GROUPS = ["Combat", "Health and regen", "Attributes", "Resists", "Spells and shielding", "Other"];
+const STAT_SAMPLE: Record<string, string> = {
+  ac: "1240", atk: "986", haste: "45%", hpRegen: "38", manaRegen: "22", endRegen: "15", weight: "88/212", avoidance: "312", accuracy: "275", luck: "40",
+  hp: "9812/9812", mana: "7420/8100", endurance: "3100/3100", speed: "38", exp: "42.5", aaExp: "8.1", str: "255", sta: "248", agi: "190", dex: "201",
+  wis: "180", int: "255", cha: "120", magic: "210", fire: "195", cold: "188", disease: "160", poison: "170", corruption: "90", heal: "120", spellDamage: "85",
+  spellShield: "12", shielding: "15", damageShield: "40", strikethrough: "8",
+};
+
+const CURSOR_WEAPONS: [string, string][] = [
+  ["sword", "Sword"], ["rapier", "Rapier"], ["greatsword", "Greatsword"], ["dagger", "Dagger"], ["mace", "Mace"], ["axe", "Axe"], ["staff", "Staff"],
+  ["wand", "Wand"], ["arrow", "Arrow"], ["scimitar", "Scimitar"], ["scythe", "Scythe"], ["spear", "Spear"], ["fist", "Fist"], ["claw", "Claws"],
+];
+const CLASS_WEAPON: Record<string, string> = {
+  warrior: "sword", cleric: "mace", paladin: "sword", ranger: "arrow", shadowknight: "greatsword", druid: "scimitar", monk: "fist", bard: "rapier",
+  rogue: "dagger", shaman: "spear", necromancer: "scythe", wizard: "staff", magician: "staff", enchanter: "wand", beastlord: "claw", berserker: "axe",
+};
 
 const SIGILS: [string, string][] = [
   ["swords", "Crossed swords"], ["sun", "Sun"], ["shield", "Shield"], ["bow", "Bow"],
@@ -1269,59 +1323,159 @@ function SpellbookSection(p: Props) {
   );
 }
 
+const PANEL_OPTS: [string, string, string][] = [
+  ["right", "Small, on the right", "Beside the bars"],
+  ["left", "Small, on the left", "Beside the bars"],
+  ["below", "Large, below", "Two columns, room for every stat"],
+  ["above", "Large, above", "Two columns, room for every stat"],
+  ["none", "No stats panel", "Just the bars"],
+];
+const BUFF_OPTS: [string, string][] = [["top", "On top"], ["bottom", "On the bottom"], ["off", "Off"]];
+
+/** Buff placements that work with a stats panel: below needs them on top, above needs them below. */
+function buffAllowed(panel: string, buffs: string) {
+  return !(panel === "below" && buffs === "bottom") && !(panel === "above" && buffs === "top");
+}
+
 function PlayerSection(p: Props) {
   const r = p.recipe;
-  const pw = { ...r.playerWindow, stats: r.playerWindow.stats ?? ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"] };
+  const pw = {
+    ...r.playerWindow,
+    stats: r.playerWindow.stats ?? ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"],
+    statsPanel: r.playerWindow.statsPanel ?? "right",
+    buffs: r.playerWindow.buffs ?? "top",
+    targetBuffs: r.playerWindow.targetBuffs ?? "top",
+    targetLargeCon: r.playerWindow.targetLargeCon ?? false,
+    petBuffs: r.playerWindow.petBuffs ?? "top",
+  };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
   const toggle = (id: string, on: boolean) => {
     const keep = STAT_ROWS.map((s) => s[0]).filter((k) => (k === id ? on : pw.stats.includes(k)));
     setPw({ stats: keep });
   };
-  const maxRows = pw.weaponSlots ? 6 : 8;
+  const pickPanel = (panel: string) => {
+    // moving the panel can push the buffs to the other side
+    const buffs = buffAllowed(panel, pw.buffs) ? pw.buffs : panel === "below" ? "top" : "bottom";
+    setPw({ statsPanel: panel, buffs });
+  };
+  const side = pw.statsPanel === "right" || pw.statsPanel === "left";
+  const maxRows = side ? (pw.weaponSlots ? 5 : 7) : 99;
+  const shown = pw.stats.slice(0, maxRows);
+  const radios = (cur: string, opts: [string, string][], set: (v: string) => void, allowed: (v: string) => boolean = () => true) => (
+    <div className="row">
+      {opts.map(([v, l]) => (
+        <label key={v} className={`check ${allowed(v) ? "" : "faint"}`} title={allowed(v) ? undefined : pw.statsPanel === "below" ? "A large panel below needs the buffs on top (or off)" : "A large panel above needs the buffs on the bottom (or off)"}>
+          <input type="radio" disabled={!allowed(v)} checked={cur === v} onChange={() => set(v)} />{l}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <>
       <div className="card">
         <h3>Player window <span className="small muted">(your health, mana and endurance)</span></h3>
         <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
-        <Check label="Add stats layouts" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
-        {pw.statsLayout && (
-          <>
-            <p className="small muted">Adds a stats panel beside the bars. In game, right-click the player window and pick <b>EQL Forge - Stats</b>{pw.weaponSlots && <> or <b>EQL Forge - Stats + Weapons</b></>}. The game's own layouts stay as they were.</p>
-            <div className="statpick">
-              {STAT_ROWS.map(([id, cap, desc]) => (
-                <Check key={id} label={`${cap} — ${desc}`} checked={pw.stats.includes(id)} onChange={(v) => toggle(id, v)} />
+        <Check label="EQL Forge layouts for the player, target and pet windows" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
+        {!pw.statsLayout && <p className="small muted">The game's own layouts stay as they are.</p>}
+      </div>
+      {pw.statsLayout && (
+        <>
+          <div className="card">
+            <h3>Stats panel</h3>
+            <div className="presets" style={{ marginTop: 6 }}>
+              {PANEL_OPTS.map(([v, l, d]) => (
+                <button key={v} className={`preset ${pw.statsPanel === v ? "active" : ""}`} onClick={() => pickPanel(v)} title={d}>
+                  <div className="nm">{l}</div>
+                </button>
               ))}
             </div>
-            <Check label="Also a layout with your primary, secondary and range weapon slots" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
-            {pw.stats.length > maxRows && <div className="notice warn small">Only the first {maxRows} rows fit{pw.weaponSlots ? " above the weapon slots" : ""}; the rest are left out.</div>}
-            <StatsMock stats={pw.stats.slice(0, maxRows)} weapons={pw.weaponSlots} />
-            <div className="notice warn small">New: the stats layouts haven't been tried in game yet. Weapon slots work like the inventory's: clicking one picks the weapon up.</div>
-          </>
-        )}
-      </div>
-      <div className="card">
-        <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
-        <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
-        <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
-      </div>
+            <h3 style={{ marginTop: 14 }}>Buffs</h3>
+            {radios(pw.buffs, BUFF_OPTS, (v) => setPw({ buffs: v }), (v) => buffAllowed(pw.statsPanel, v))}
+            {!buffAllowed(pw.statsPanel, "bottom") && <p className="hint">A large panel below takes the bottom, so buffs go on top or off.</p>}
+            {!buffAllowed(pw.statsPanel, "top") && <p className="hint">A large panel above takes the top, so buffs go on the bottom or off.</p>}
+            {pw.statsPanel !== "none" && (
+              <Check label="Weapon slots in the panel (primary, secondary, range)" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
+            )}
+            <StatsMock stats={shown} weapons={pw.weaponSlots} panel={pw.statsPanel} buffs={pw.buffs} />
+          </div>
+          {pw.statsPanel !== "none" && (
+            <div className="card">
+              <h3>Stats to show <span className="small muted">({pw.stats.length} picked)</span></h3>
+              {side && pw.stats.length > maxRows && <div className="notice warn small">The small panel fits {maxRows} rows{pw.weaponSlots ? " above the weapon slots" : ""}; the first {maxRows} you picked are shown. The large panels fit them all.</div>}
+              {STAT_GROUPS.map((g) => (
+                <div key={g} style={{ marginTop: 8 }}>
+                  <div className="small faint">{g}</div>
+                  <div className="statpick">
+                    {STAT_ROWS.filter((s) => s[3] === g).map(([id, cap, desc]) => (
+                      <Check key={id} label={`${cap} — ${desc}`} checked={pw.stats.includes(id)} onChange={(v) => toggle(id, v)} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="card">
+            <h3>Target window</h3>
+            <span className="lbl2">Buffs</span>
+            {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
+            <Check label="Large con indicator" checked={pw.targetLargeCon} onChange={(v) => setPw({ targetLargeCon: v })} />
+          </div>
+          <div className="card">
+            <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
+            <span className="lbl2">Buffs</span>
+            {radios(pw.petBuffs, BUFF_OPTS, (v) => setPw({ petBuffs: v }))}
+            <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
+            <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
+          </div>
+          <div className="notice small">
+            Every entry in the right-click menus of these three windows becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If a window opens at an odd size, use <b>Reset window sizes</b> after building.
+          </div>
+          <div className="notice warn small">New: these layouts haven't been tried in game yet. Weapon slots work like the inventory's: clicking one picks the weapon up.</div>
+        </>
+      )}
+      {!pw.statsLayout && (
+        <div className="card">
+          <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
+          <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
+          <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
+        </div>
+      )}
     </>
   );
 }
 
-function StatsMock({ stats, weapons }: { stats: string[]; weapons: boolean }) {
+function StatsMock({ stats, weapons, panel, buffs }: { stats: string[]; weapons: boolean; panel: string; buffs: string }) {
+  const row = (id: string) => {
+    const s = STAT_ROWS.find((x) => x[0] === id);
+    return <div key={id} className="sm-row"><span>{s?.[1]}</span><b>{STAT_SAMPLE[id]}</b></div>;
+  };
+  const slots = weapons && <div className="sm-slots"><i title="Primary" /><i title="Secondary" /><i title="Range" /></div>;
+  const buffRow = <div className="sm-buffs">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>;
+  const bars = (
+    <div className="sm-bars">
+      <div className="sm-bar hp" /><div className="sm-bar mp" /><div className="sm-bar en" />
+      <div className="sm-cap">Health, mana and endurance bars</div>
+    </div>
+  );
+  const small = <div className="sm-panel">{stats.map(row)}{slots}</div>;
+  const half = Math.ceil(stats.length / 2);
+  const big = (
+    <div className="sm-big">
+      <div className="sm-cols"><div>{stats.slice(0, half).map(row)}</div><div>{stats.slice(half).map(row)}</div></div>
+      {slots}
+    </div>
+  );
   return (
-    <div className="statsmock" aria-label="Stats layout sketch">
-      <div className="sm-bars">
-        <div className="sm-bar hp" /><div className="sm-bar mp" /><div className="sm-bar en" />
-        <div className="sm-cap">Health, mana and endurance bars (unchanged)</div>
+    <div className="statsmock" aria-label="Player window sketch">
+      {buffs === "top" && buffRow}
+      {panel === "above" && big}
+      <div className="sm-mid">
+        {panel === "left" && small}
+        {bars}
+        {panel === "right" && small}
       </div>
-      <div className="sm-panel">
-        {stats.map((id) => {
-          const row = STAT_ROWS.find((s) => s[0] === id);
-          return <div key={id} className="sm-row"><span>{row?.[1]}</span><b>{STAT_SAMPLE[id]}</b></div>;
-        })}
-        {weapons && <div className="sm-slots"><i title="Primary" /><i title="Secondary" /><i title="Range" /></div>}
-      </div>
+      {panel === "below" && big}
+      {buffs === "bottom" && buffRow}
     </div>
   );
 }
@@ -1401,6 +1555,49 @@ function ExperimentalSection(p: Props) {
 }
 
 // ------------------------------------------------------------------ step 4
+/** Forget the old saved sizes of the player, target and pet windows. */
+function WindowSizes(p: { game: string; skin: string }) {
+  const [files, setFiles] = useState<{ label: string; file: string }[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.uiFiles(p.game).then((f) => { setFiles(f); setPicked(f.map((x) => x.file)); }).catch(() => setFiles([]));
+  }, [p.game]);
+  const run = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (await api.gameRunning()) {
+        setMsg({ kind: "bad", text: "Close EverQuest Legends first: the game rewrites these settings when it exits, which would undo the reset." });
+        return;
+      }
+      const n = await api.resetWindowLayouts(p.game, p.skin, picked);
+      setMsg({ kind: "ok", text: n ? `Done for ${n} character file${n === 1 ? "" : "s"}. Your settings were backed up first (Settings & Backups).` : "Nothing needed changing." });
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!files.length) return null;
+  return (
+    <div className="card">
+      <h3>Reset window sizes</h3>
+      <p className="small muted">The game remembers the size of each resizable window, and that saved size wins over the one in your UI. Resetting forgets the saved sizes of the player, target and pet windows (window positions are kept) and picks your design as their layout for <b>{p.skin}</b>, so they open the way you set them up. Do this with the game closed.</p>
+      <div className="statpick">
+        {files.map((f) => (
+          <Check key={f.file} label={f.label} checked={picked.includes(f.file)} onChange={(v) => setPicked(v ? [...picked, f.file] : picked.filter((x) => x !== f.file))} />
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn" disabled={busy || !picked.length} onClick={run}>{busy ? "Resetting…" : "Reset window sizes"}</button>
+      </div>
+      {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
+    </div>
+  );
+}
+
 function BuildStep(p: Props & { autoBuild: number }) {
   const r = p.recipe;
   const [problems, setProblems] = useState<string[]>([]);
@@ -1503,6 +1700,8 @@ function BuildStep(p: Props & { autoBuild: number }) {
         )}
         {error && <div className="notice bad">{error}</div>}
       </div>
+
+      {r.playerWindow.statsLayout && p.game && <WindowSizes game={p.game} skin={r.name} />}
 
       <div className="card">
         <h3>Share</h3>

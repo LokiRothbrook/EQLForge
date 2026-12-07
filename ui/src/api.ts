@@ -18,11 +18,11 @@ export interface Background { material: string; preset: string; texture: string;
 export interface TitleBars { color: string | null; brightness: number }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
-export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean }
+export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean }
 export interface TargetRing { style: string }
 export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetLargeCon?: boolean; petBuffs?: string }
 export interface Spellbook { style: string; sigil: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }
@@ -116,6 +116,8 @@ export const api = {
   readIni: (game: string, rel: string) => invoke<IniEntry[]>("read_ini", { game, rel }),
   editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
   gameRunning: () => invoke<boolean>("game_running"),
+  uiFiles: (game: string) => invoke<{ label: string; file: string }[]>("ui_files", { game }),
+  resetWindowLayouts: (game: string, skin: string, files: string[]) => invoke<number>("reset_window_layouts", { game, skin, files }),
   analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
   exportShare: (game: string | null, recipe: Recipe, path: string) => invoke<void>("export_share", { game, recipe, path }),
   exportShareSkin: (game: string, skin: string, path: string) => invoke<void>("export_share_skin", { game, skin, path }),

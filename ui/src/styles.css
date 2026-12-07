@@ -257,7 +257,13 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .bgtile .nm { font-size: 12px; margin-top: 4px; }
 
 .statpick { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; }
-.statsmock { display: flex; gap: 4px; margin: 10px 0; padding: 6px; background: #0b0b12; border: 1px solid #333; border-radius: 6px; width: fit-content; }
+.statsmock { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; padding: 6px; background: #0b0b12; border: 1px solid #333; border-radius: 6px; width: fit-content; }
+.statsmock .sm-mid { display: flex; gap: 4px; }
+.statsmock .sm-buffs { display: flex; gap: 3px; padding: 4px; border: 1px dashed #3a3a4a; border-radius: 5px; }
+.statsmock .sm-buffs i { width: 14px; height: 14px; border-radius: 2px; background: linear-gradient(135deg, #3d6b4a, #2a4a7a); }
+.statsmock .sm-big { padding: 4px 6px; border: 1px solid #3a3a4a; border-radius: 5px; font-size: 11px; }
+.statsmock .sm-cols { display: flex; justify-content: space-between; gap: 18px; }
+.statsmock .sm-cols > div { width: 100px; }
 .statsmock .sm-bars { width: 220px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #3a3a4a; border-radius: 5px; }
 .statsmock .sm-bar { height: 10px; border-radius: 3px; }
 .statsmock .sm-bar.hp { background: #c0392b; } .statsmock .sm-bar.mp { background: #2f6fd6; } .statsmock .sm-bar.en { background: #c9a227; }
@@ -287,3 +293,4 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 /* full-width scroller (scrollbar at the window edge), content centered */
 .main > .welcome { max-width: none; height: 100%; overflow-y: auto; margin: 0; padding: 32px 24px; box-sizing: border-box; }
 .main > .welcome > * { max-width: 680px; margin-left: auto; margin-right: auto; }
+.statsmock .sm-big .sm-slots { justify-content: flex-start; gap: 4px; }

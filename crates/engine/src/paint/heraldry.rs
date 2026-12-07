@@ -143,6 +143,29 @@ fn down(buf: &[[f32; 4]], bw: usize, bh: usize, k: usize) -> RgbaImage {
     ops::box_down_premul(&pm, bw, bh, k)
 }
 
+/// A shape mask (0..1 at k x the final size) as raised metal with a dark
+/// outline around it: the Heraldry cursors.
+pub fn metal_shape(mask: &[f32], w: u32, h: u32, k: usize, m: &Metal) -> RgbaImage {
+    let (bw, bh) = (w as usize * k, h as usize * k);
+    let kf = k as f32;
+    let hg = ops::blur_plane(mask, bw, bh, kf * 0.6, false);
+    let (diff, spec) = shade(&hg, bw, bh, 3.0);
+    // outline: the mask grown by about one final pixel
+    let grown = ops::blur_plane(mask, bw, bh, kf * 0.9, false);
+    let out: Vec<[f32; 4]> = (0..bw * bh)
+        .map(|i| {
+            let ol = (grown[i] * 4.0).clamp(0.0, 1.0);
+            if mask[i] > 0.5 {
+                let c = metal_rgb(diff[i], spec[i], m);
+                [c[0], c[1], c[2], 255.0]
+            } else {
+                [8.0, 6.0, 5.0, ol.max(mask[i]) * 255.0]
+            }
+        })
+        .collect();
+    down(&out, bw, bh, k)
+}
+
 /// A round cabochon (optionally in a metal bezel), size x size.
 pub fn gem(size: u32, color: C3, glow: f32, m: &Metal, bezel: bool) -> RgbaImage {
     let k = 4usize;

@@ -283,6 +283,88 @@ pub fn edit_ini(game: &Path, rel: &str, changes: &[IniEntry]) -> Result<Snapshot
     Ok(snap)
 }
 
+/// Remove keys from the given sections, keeping every other line as it was.
+pub fn remove_ini_keys(text: &str, sections: &[String], keys: &[&str]) -> (String, usize) {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut sec = String::new();
+    let mut removed = 0;
+    let mut out: Vec<&str> = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') && l.ends_with(']') {
+            sec = l[1..l.len() - 1].to_string();
+        } else if sections.iter().any(|s| s.eq_ignore_ascii_case(&sec)) {
+            if let Some((k, _)) = l.split_once('=') {
+                if keys.iter().any(|x| x.eq_ignore_ascii_case(k.trim())) {
+                    removed += 1;
+                    continue;
+                }
+            }
+        }
+        out.push(line);
+    }
+    let mut s = out.join(nl);
+    if text.ends_with('\n') {
+        s.push_str(nl);
+    }
+    (s, removed)
+}
+
+/// The per-character UI files ("Name (server)", file name).
+pub fn ui_files(game: &Path) -> Vec<(String, String)> {
+    let mut out = vec![];
+    if let Ok(rd) = std::fs::read_dir(game) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            let low = n.to_ascii_lowercase();
+            if low.starts_with("ui_") && low.ends_with(".ini") {
+                if let Some((name, server)) = n[3..n.len() - 4].split_once('_') {
+                    out.push((format!("{name} ({server})"), n.clone()));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The windows whose layouts EQL Forge replaces, with their layout count.
+pub const LAYOUT_WINDOWS: [(&str, usize); 3] = [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3)];
+
+/// For the given UI files: forget the saved sizes of the player, target and
+/// pet windows (every layout), so they open at the size the skin gives them,
+/// and pick the skin's first layout for each. Refuses while the game runs;
+/// snapshots first. Returns how many files were changed.
+pub fn reset_window_layouts(game: &Path, skin: &str, files: &[String]) -> Result<usize> {
+    if game_running() {
+        bail!("Close EverQuest Legends first: the game rewrites its settings files when it exits, which would undo these changes.");
+    }
+    let known: Vec<String> = ui_files(game).into_iter().map(|(_, f)| f).collect();
+    let files: Vec<&String> = files.iter().filter(|f| known.contains(f)).collect();
+    if files.is_empty() {
+        return Ok(0);
+    }
+    create_snapshot(game, &format!("Before resetting window sizes for {skin}"), true)?;
+    let sections: Vec<String> = LAYOUT_WINDOWS
+        .iter()
+        .flat_map(|(w, n)| (0..*n).map(move |i| if i == 0 { w.to_string() } else { format!("{w}_{i}") }))
+        .collect();
+    let picks: Vec<IniEntry> = LAYOUT_WINDOWS.iter().map(|(w, _)| IniEntry { section: skin.to_string(), key: w.to_string(), value: "0".into() }).collect();
+    let mut changed = 0;
+    for f in files {
+        let p = game.join(f);
+        let raw = std::fs::read(&p).with_context(|| format!("reading {f}"))?;
+        let text: String = raw.iter().map(|&c| c as char).collect();
+        let (t, _) = remove_ini_keys(&text, &sections, &["Width", "Height"]);
+        let t = set_ini_values(&t, &picks);
+        if t != text {
+            std::fs::write(&p, crate::xml::to_latin1(&t))?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
 pub fn read_ini(game: &Path, rel: &str) -> Result<Vec<IniEntry>> {
     if rel.contains("..") {
         bail!("bad path");
@@ -332,6 +414,15 @@ pub fn game_running() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn window_sizes_forgotten() {
+        let t = "[PlayerWindow]\r\nXPos=1%\r\nWidth=400\r\nHeight=300\r\n[PlayerWindow_3]\r\nWidth=5\r\n[CompassWindow]\r\nWidth=190\r\n";
+        let secs: Vec<String> = vec!["PlayerWindow".into(), "PlayerWindow_3".into()];
+        let (o, n) = super::remove_ini_keys(t, &secs, &["Width", "Height"]);
+        assert_eq!(n, 3);
+        assert_eq!(o, "[PlayerWindow]\r\nXPos=1%\r\n[PlayerWindow_3]\r\n[CompassWindow]\r\nWidth=190\r\n");
+    }
+
     use super::*;
 
     #[test]
