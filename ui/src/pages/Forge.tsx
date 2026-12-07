@@ -842,7 +842,8 @@ function FantasyTextures(p: Props) {
             {cur?.hasDetail2 && <ColorInput label="Second paint" value={colors.detail2} onChange={(v) => setColor("detail2", v)} />}
           </div>
         )}
-        {!bg.colors && <p className="hint">Changing a color here switches to your own texture colors.</p>}
+        {!bg.colors && cur?.natural && <p className="hint">{cur.label} keeps its natural colors; only the {cur.detailName.toLowerCase()} follows your colors. Change any color here to make your own.</p>}
+        {!bg.colors && !cur?.natural && <p className="hint">Changing a color here switches to your own texture colors.</p>}
         <div className="row" style={{ marginTop: 10 }}>
           <span className="lbl2">{cur?.detailName ?? "Detail"} strength</span>
           <input type="range" min={0} max={2} step={0.05} value={bg.detailAmount ?? resolved?.detailAmount ?? 1} onChange={(e) => set({ detailAmount: parseFloat(e.target.value) })} />

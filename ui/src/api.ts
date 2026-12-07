@@ -64,7 +64,7 @@ export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
-export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; thumb: string }
+export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; thumb: string }
 export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
 export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
 export interface ZipReport { kept: number; skipped: number }

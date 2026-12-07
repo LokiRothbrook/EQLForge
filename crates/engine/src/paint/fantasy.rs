@@ -32,6 +32,9 @@ pub struct Texture {
     pub has_detail2: bool,
     /// Detail defaults to a lighter shade of the surface (not the accent).
     pub detail_is_lighter: bool,
+    /// Natural material: the surface keeps its own colors when following a
+    /// palette (blue fur or purple bark looks fake); details still follow.
+    pub natural: bool,
     /// The original class colors (thumbnails, and the Fantasy presets).
     pub original: TexColors,
 }
@@ -41,16 +44,16 @@ const fn tc(base: Rgb, dark: Rgb, detail: Rgb) -> TexColors {
 }
 
 pub const TEXTURES: [Texture; 10] = [
-    Texture { id: "leather", label: "Worn leather", desc: "Pebbled leather with creases and scuffs", detail_name: "Scuffs", has_detail2: false, detail_is_lighter: true, original: tc((72, 40, 28), (26, 13, 9), (110, 66, 44)) },
-    Texture { id: "marble", label: "Veined marble", desc: "Polished marble with metal veins", detail_name: "Veins", has_detail2: false, detail_is_lighter: false, original: tc((46, 50, 64), (18, 20, 28), (214, 176, 92)) },
-    Texture { id: "plate", label: "Hammered plate", desc: "Riveted armor plates, with optional rust", detail_name: "Rust / cloth", has_detail2: false, detail_is_lighter: false, original: TexColors { base: (62, 68, 80), dark: (22, 25, 32), detail: (120, 54, 24), detail2: (0, 0, 0), detail_amount: 0.0 } },
-    Texture { id: "stone", label: "Cracked stone", desc: "Dark stone with glowing cracks", detail_name: "Glowing cracks", has_detail2: false, detail_is_lighter: false, original: tc((26, 22, 26), (6, 5, 7), (220, 24, 30)) },
-    Texture { id: "bark", label: "Mossy bark", desc: "Furrowed bark with moss in the grooves", detail_name: "Moss", has_detail2: false, detail_is_lighter: false, original: tc((58, 44, 30), (18, 13, 8), (70, 104, 40)) },
-    Texture { id: "wood", label: "Lacquered wood", desc: "Glossy planks", detail_name: "Highlights", has_detail2: false, detail_is_lighter: true, original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)) },
-    Texture { id: "damask", label: "Damask cloth", desc: "Woven cloth with a lily pattern", detail_name: "Pattern", has_detail2: false, detail_is_lighter: false, original: tc((74, 18, 34), (26, 5, 12), (150, 60, 84)) },
-    Texture { id: "hide", label: "Painted hide", desc: "Hide with worn tribal paint", detail_name: "Paint", has_detail2: true, detail_is_lighter: false, original: TexColors { base: (86, 62, 40), dark: (32, 22, 14), detail: (40, 150, 150), detail2: (150, 54, 30), detail_amount: 1.0 } },
-    Texture { id: "starchart", label: "Star chart", desc: "Night sky with arcane circles and constellations", detail_name: "Lines", has_detail2: false, detail_is_lighter: false, original: tc((16, 24, 56), (4, 6, 18), (150, 190, 255)) },
-    Texture { id: "fur", label: "Striped fur", desc: "Flowing fur with soft stripes", detail_name: "Light fur", has_detail2: false, detail_is_lighter: true, original: tc((76, 52, 30), (22, 14, 8), (140, 104, 62)) },
+    Texture { id: "leather", label: "Worn leather", desc: "Pebbled leather with creases and scuffs", detail_name: "Scuffs", has_detail2: false, natural: false, detail_is_lighter: true, original: tc((72, 40, 28), (26, 13, 9), (110, 66, 44)) },
+    Texture { id: "marble", label: "Veined marble", desc: "Polished marble with metal veins", detail_name: "Veins", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((46, 50, 64), (18, 20, 28), (214, 176, 92)) },
+    Texture { id: "plate", label: "Hammered plate", desc: "Riveted armor plates, with optional rust", detail_name: "Rust / cloth", has_detail2: false, natural: false, detail_is_lighter: false, original: TexColors { base: (62, 68, 80), dark: (22, 25, 32), detail: (120, 54, 24), detail2: (0, 0, 0), detail_amount: 0.0 } },
+    Texture { id: "stone", label: "Cracked stone", desc: "Dark stone with glowing cracks", detail_name: "Glowing cracks", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((26, 22, 26), (6, 5, 7), (220, 24, 30)) },
+    Texture { id: "bark", label: "Mossy bark", desc: "Furrowed bark with moss in the grooves", detail_name: "Moss", has_detail2: false, natural: true, detail_is_lighter: false, original: tc((58, 44, 30), (18, 13, 8), (70, 104, 40)) },
+    Texture { id: "wood", label: "Lacquered wood", desc: "Glossy planks", detail_name: "Highlights", has_detail2: false, natural: true, detail_is_lighter: true, original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)) },
+    Texture { id: "damask", label: "Damask cloth", desc: "Woven cloth with a lily pattern", detail_name: "Pattern", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((74, 18, 34), (26, 5, 12), (150, 60, 84)) },
+    Texture { id: "hide", label: "Painted hide", desc: "Hide with worn tribal paint", detail_name: "Paint", has_detail2: true, natural: true, detail_is_lighter: false, original: TexColors { base: (86, 62, 40), dark: (32, 22, 14), detail: (40, 150, 150), detail2: (150, 54, 30), detail_amount: 1.0 } },
+    Texture { id: "starchart", label: "Star chart", desc: "Night sky with arcane circles and constellations", detail_name: "Lines", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((16, 24, 56), (4, 6, 18), (150, 190, 255)) },
+    Texture { id: "fur", label: "Striped fur", desc: "Flowing fur with soft stripes", detail_name: "Light fur", has_detail2: false, natural: true, detail_is_lighter: true, original: tc((76, 52, 30), (22, 14, 8), (140, 104, 62)) },
 ];
 
 pub fn texture(id: &str) -> Option<&'static Texture> {
@@ -689,6 +692,16 @@ pub fn background(rgb: &[C3], n: usize, variant: u8, brightness: f32) -> image::
 /// (kept dark enough for text), details from the accent (or a lighter
 /// shade of the surface for leather, wood and fur).
 pub fn colors_from_palette(tex: &Texture, main: Rgb, accent: Rgb) -> TexColors {
+    if tex.natural {
+        let o = tex.original;
+        return TexColors {
+            base: o.base,
+            dark: o.dark,
+            detail: if tex.detail_is_lighter { o.detail } else { accent },
+            detail2: if tex.has_detail2 { o.detail2 } else { o.detail2 },
+            detail_amount: 1.0,
+        };
+    }
     let lum = |c: Rgb| 0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32;
     let fit = |c: Rgb, target: f32| -> Rgb {
         let l = lum(c).max(1.0);

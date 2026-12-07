@@ -98,6 +98,7 @@ struct TextureTile {
     desc: String,
     detail_name: String,
     has_detail2: bool,
+    natural: bool,
     thumb: String,
 }
 
@@ -121,7 +122,7 @@ async fn fantasy_tiles(recipe: Recipe) -> Vec<TextureTile> {
                 let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
                 let mut out = std::io::Cursor::new(Vec::new());
                 let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
-                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, thumb: png_data_url(&out.into_inner()) }
+                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, natural: t.natural, thumb: png_data_url(&out.into_inner()) }
             })
             .collect()
     })

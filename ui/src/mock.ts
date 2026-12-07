@@ -48,7 +48,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       if (_args.texture) r.background.texture = _args.texture;
       return r;
     }
-    case "fantasy_tiles": return ["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((id) => ({ id, label: id, desc: "", detailName: "Detail", hasDetail2: id === "hide", thumb: previewSvg }));
+    case "fantasy_tiles": return ["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((id) => ({ id, label: id, desc: "", detailName: "Detail", hasDetail2: id === "hide", natural: ["bark", "wood", "fur", "hide"].includes(id), thumb: previewSvg }));
     case "texture_colors": return { base: "#482a1c", dark: "#160c08", detail: "#dc2424", detail2: "#96361e", detailAmount: 1 };
     case "background_tiles": return ["plain", "original", "void", "dense", "starfield", "lanes", "haze"].map((id, i) => ({ id, label: id, desc: "", seed: 1000 + i, thumb: previewSvg }));
     case "startup_file": return null;
