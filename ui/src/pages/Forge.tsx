@@ -67,13 +67,22 @@ export default function Forge(props: Props) {
   const p: Props = { ...props, myPresets, reloadMyPresets, missing };
   const [step, setStep] = useState<Step>(props.savedId ? "customize" : "look");
   const [autoBuild, setAutoBuild] = useState(0);
+  // A new UI must have a starting look picked (and a good name) before moving on.
+  const [lookPicked, setLookPicked] = useState(!!props.savedId);
+  const picked = lookPicked || !!p.savedId;
+  const nameBad = nameProblems(p).length > 0;
+  const canGo = picked && !nameBad;
+  const gateHint = !picked ? "Pick a starting look to continue. Default keeps the game's own look." : nameBad ? "Fix the name of your UI to continue." : "";
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<Section>("colors");
   const ready = !!p.install?.ok;
+  // a new UI counts as unsaved even before it's changed
+  const unsaved = p.dirty || !p.savedId;
   const impl = (k: string) => p.info.implemented.includes(k);
 
   const go = (s: Step) => {
     if (!ready) return;
+    if (s !== "look" && !canGo) return;
     setStep(s);
   };
   const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem("eqlforge.previewOpen") !== "0");
@@ -88,21 +97,21 @@ export default function Forge(props: Props) {
         <div className="editing">
           <div className="faint small">Editing</div>
           <div className="ellipsis" title={p.recipe.name}>{p.recipe.name}</div>
-          <div className={`small ${p.dirty ? "warnc" : "faint"}`}>{p.dirty ? (p.savedId ? "● Unsaved changes" : "● New, not saved yet") : "Saved"}</div>
+          <div className={`small ${unsaved ? "warnc" : "faint"}`}>{unsaved ? (p.savedId ? "● Unsaved changes" : "● New, not saved yet") : "Saved"}</div>
           {!p.dirty && p.notBuilt && <div className="small warnc">● {p.neverBuilt ? "Not built yet" : "Saved changes not built yet"}</div>}
           {!p.dirty && p.savedId && !p.notBuilt && <div className="small okc">● Built</div>}
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
-            <button className="btn small" disabled={!p.dirty || saving} onClick={async () => { setSaving(true); await p.save(); setSaving(false); }}>Save</button>
-            <button className="btn small primary" disabled={!ready || saving} title="Save, then build it into the game folder" onClick={async () => {
+            <button className="btn small" disabled={!unsaved || saving || nameBad} title={nameBad ? "Fix the name of your UI first" : undefined} onClick={async () => { setSaving(true); await p.save(); setSaving(false); }}>Save</button>
+            <button className="btn small primary" disabled={!ready || saving || !canGo} title={canGo ? "Save, then build it into the game folder" : gateHint} onClick={async () => {
               setSaving(true);
-              const ok = !p.dirty || (await p.save());
+              const ok = !unsaved || (await p.save());
               setSaving(false);
               if (ok) { setStep("build"); setAutoBuild(Date.now()); }
             }}>Build</button>
           </div>
         </div>
         <StepBtn n={1} label="Starting look" sub="Name and style" active={step === "look"} done={false} onClick={() => go("look")} />
-        <StepBtn n={2} label="Customize" sub="Colors & features" active={step === "customize"} done={false} onClick={() => go("customize")} />
+        <StepBtn n={2} label="Customize" sub="Colors & features" active={step === "customize"} done={false} disabled={!canGo} onClick={() => go("customize")} />
         {step === "customize" && (
           <div className="substeps">
             {SECTIONS.map((s) => (
@@ -112,7 +121,7 @@ export default function Forge(props: Props) {
             ))}
           </div>
         )}
-        <StepBtn n={3} label="Build & install" sub="Write your UI" active={step === "build"} done={false} onClick={() => go("build")} />
+        <StepBtn n={3} label="Build & install" sub="Write your UI" active={step === "build"} done={false} disabled={!canGo} onClick={() => go("build")} />
       </aside>
 
       <section className="content">
@@ -125,7 +134,7 @@ export default function Forge(props: Props) {
               </div>
             </div>
           )}
-          {step === "look" && <LookStep {...p} next={() => setStep("customize")} />}
+          {step === "look" && <LookStep {...p} picked={picked} onPicked={() => setLookPicked(true)} />}
           {step === "customize" && <Customize {...p} section={section} impl={impl} />}
           {step === "build" && <BuildStep {...p} autoBuild={autoBuild} />}
           {step !== "build" && (
@@ -141,7 +150,7 @@ export default function Forge(props: Props) {
                 const top = () => document.querySelector(".content")?.scrollTo({ top: 0 });
                 return (
                   <>
-                    <button className="btn primary" onClick={() => {
+                    <button className="btn primary" disabled={step === "look" && !canGo} onClick={() => {
                       if (step === "look") {
                         setSection(SECTIONS[0].id);
                         setStep("customize");
@@ -157,6 +166,7 @@ export default function Forge(props: Props) {
                   </>
                 );
               })()}
+              {step === "look" && !canGo && <span className="hint">{gateHint}</span>}
               {step === "customize" && <span className="hint">Section {SECTIONS.findIndex((x) => x.id === section) + 1} of {SECTIONS.length}</span>}
             </div>
           )}
@@ -181,9 +191,9 @@ export default function Forge(props: Props) {
   );
 }
 
-function StepBtn(p: { n: number; label: string; sub: string; active: boolean; done: boolean; onClick: () => void }) {
+function StepBtn(p: { n: number; label: string; sub: string; active: boolean; done: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button className={`step ${p.active ? "active" : ""} ${p.done ? "done" : ""}`} onClick={p.onClick}>
+    <button className={`step ${p.active ? "active" : ""} ${p.done ? "done" : ""}`} disabled={p.disabled} title={p.disabled ? "Pick a starting look and a good name first" : undefined} onClick={p.onClick}>
       <span className="num">{p.done ? "✓" : p.n}</span>
       <span>
         <div className="lbl">{p.label}</div>
@@ -374,7 +384,7 @@ function Preview({ game, recipe }: { game: string | null; recipe: Recipe }) {
 
 // ------------------------------------------------------------------ step 1
 // ------------------------------------------------------------------ step 2
-function LookStep(p: Props & { next: () => void }) {
+function LookStep(p: Props & { picked: boolean; onPicked: () => void }) {
   const r = p.recipe;
   const groups = useMemo(() => {
     const g: Record<string, PalettePreset[]> = {};
@@ -383,9 +393,11 @@ function LookStep(p: Props & { next: () => void }) {
   }, [p.presets]);
 
   const isDefault = Object.entries(r.look).every(([k, v]) => k === "tintStrength" || v === "stock");
-  const start = async (kind: string, preset: string | null, texture?: string) => p.setRecipe(await api.startingLook(r, kind, preset, texture));
-  const choose = (pr: PalettePreset) =>
+  const start = async (kind: string, preset: string | null, texture?: string) => { p.setRecipe(await api.startingLook(r, kind, preset, texture)); p.onPicked(); };
+  const choose = (pr: PalettePreset) => {
+    p.onPicked();
     p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
+  };
 
   return (
     <>
@@ -397,12 +409,12 @@ function LookStep(p: Props & { next: () => void }) {
         <h3>Classic</h3>
         <p className="small muted">Default is the game's own interface, untouched. The others add clean borders, buttons and slots in calm colors on a plain background.</p>
         <div className="presets" style={{ marginTop: 10 }}>
-          <button className={`preset ${isDefault ? "active" : ""}`} onClick={() => start("default", null)}>
+          <button className={`preset ${p.picked && isDefault ? "active" : ""}`} onClick={() => start("default", null)}>
             <div className="bar" style={{ background: "linear-gradient(90deg,#2b2b2b,#555,#2b2b2b)" }} />
             <div className="nm">Default</div>
           </button>
           {(groups["Classic"] ?? []).map((pr) => (
-            <button key={pr.id} className={`preset ${!isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("classic", pr.id)}>
+            <button key={pr.id} className={`preset ${p.picked && !isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("classic", pr.id)}>
               <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
               <div className="nm">{pr.name}</div>
             </button>
@@ -410,14 +422,14 @@ function LookStep(p: Props & { next: () => void }) {
         </div>
       </div>
 
-      <FantasyCard {...p} start={start} groups={groups} isDefault={isDefault} />
+      <FantasyCard {...p} start={start} groups={groups} isDefault={isDefault} picked={p.picked} />
 
       <div className="card">
         <h3>Neon</h3>
         <p className="small muted">NeonNorrath: glowing borders, glass buttons, a nebula background, liquid bars, neon cursors and target ring.</p>
         <div className="presets" style={{ marginTop: 10 }}>
           {(groups["Neon"] ?? []).map((pr) => (
-            <button key={pr.id} className={`preset ${!isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("neon", pr.id)}>
+            <button key={pr.id} className={`preset ${p.picked && !isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("neon", pr.id)}>
               <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
               <div className="nm">{pr.name}</div>
             </button>
@@ -431,7 +443,7 @@ function LookStep(p: Props & { next: () => void }) {
           <p className="small muted">Your saved colors. They change the colors only and keep the parts you've picked.</p>
           <div className="presets" style={{ marginTop: 10 }}>
             {p.myPresets!.map((pr) => (
-              <button key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
+              <button key={pr.id} className={`preset ${p.picked && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
                 <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
                 <div className="nm">{pr.name}</div>
               </button>
@@ -447,9 +459,8 @@ function LookStep(p: Props & { next: () => void }) {
 }
 
 /** The UI's name: also its folder in uifiles and what /loadskin takes. */
-function NameCard(p: Props) {
-  const r = p.recipe;
-  const name = r.name;
+function nameProblems(p: Props): string[] {
+  const name = p.recipe.name;
   const problems: string[] = [];
   if (!name) problems.push("Give your UI a name.");
   else if (!/^[A-Za-z0-9_]+$/.test(name)) problems.push("Use only letters, numbers and _ (no spaces).");
@@ -458,6 +469,14 @@ function NameCard(p: Props) {
   const exists = p.install?.skins.some((s) => s.toLowerCase() === name.toLowerCase());
   const forged = p.install?.forged.some((s) => s.toLowerCase() === name.toLowerCase());
   if (exists && !forged) problems.push(`The game folder already has a UI called ${name} that wasn't made by EQL Forge.`);
+  return problems;
+}
+
+function NameCard(p: Props) {
+  const r = p.recipe;
+  const name = r.name;
+  const problems = nameProblems(p);
+  const forged = p.install?.forged.some((s) => s.toLowerCase() === name.toLowerCase());
   return (
     <div className="card">
       <div className="field" style={{ margin: 0 }}>
@@ -1062,9 +1081,9 @@ function BagsSection(p: Props) {
   );
 }
 
-function FantasyCard(p: Props & { start: (kind: string, preset: string | null, texture?: string) => Promise<void>; groups: Record<string, PalettePreset[]>; isDefault: boolean }) {
+function FantasyCard(p: Props & { start: (kind: string, preset: string | null, texture?: string) => Promise<void>; groups: Record<string, PalettePreset[]>; isDefault: boolean; picked: boolean }) {
   const r = p.recipe;
-  const isFantasy = r.background.material === "fantasy";
+  const isFantasy = p.picked && r.background.material === "fantasy";
   const [texture, setTexture] = useState(isFantasy ? r.background.texture : "leather");
   const [tiles, setTiles] = useState<import("../api").TextureTile[]>([]);
   const key = JSON.stringify([r.palette, r.background.colors, r.background.brightness]);
@@ -1353,7 +1372,7 @@ function BuildStep(p: Props & { autoBuild: number }) {
 
   const build = async () => {
     if (!p.game) return;
-    if (p.dirty && !(await p.save())) return;
+    if ((p.dirty || !p.savedId) && !(await p.save())) return;
     setError(null);
     setReport(null);
     setProgress({ fraction: 0, message: "Starting" });

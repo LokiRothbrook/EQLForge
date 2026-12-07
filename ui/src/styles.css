@@ -96,6 +96,8 @@ code { background: #0e0c0a; border: 1px solid var(--line-soft); padding: 1px 6px
   background: none; color: var(--muted); text-align: left; cursor: pointer; font: inherit;
 }
 .step:hover { background: rgba(255, 255, 255, 0.02); color: var(--text); }
+.step:disabled { opacity: 0.45; cursor: not-allowed; }
+.step:disabled:hover { background: none; color: var(--muted); }
 .step.active { border-color: var(--line); background: var(--panel); color: var(--text); }
 .step .num {
   flex: none; width: 24px; height: 24px; border-radius: 50%;
