@@ -423,6 +423,11 @@ pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
 /// Thickest auto attack / con border the player can pick, in px.
 pub const MAX_BORDER: u32 = 16;
 
+/// Size of the border images' frames. The game won't draw a band thicker than its frame
+/// (8 px frames capped the bands at 8 px while the room made for them kept growing), so the
+/// frames are as big as the thickest band.
+const EDGE_PX: u32 = MAX_BORDER;
+
 /// How long the auto-attack band keeps flashing after auto attack turns on, in ms.
 const FLASH_FOR_MS: u32 = 120_000;
 /// Fastest and slowest flash the player can pick (one on + off), in ms.
@@ -436,15 +441,16 @@ pub const FLASH_MS_RANGE: (u32, u32) = (300, 2000);
 fn attack_frames(flash_ms: u32) -> Vec<(String, u32, u32, u32, u32, u32)> {
     let ms = flash_ms.clamp(FLASH_MS_RANGE.0, FLASH_MS_RANGE.1);
     let on_ms = ms * 3 / 5;
-    let on = ("eqlf_attack.tga".to_string(), 0, 0, 8, 8, on_ms);
-    let off = ("eqlf_attack.tga".to_string(), 8, 0, 8, 8, ms - on_ms);
+    let e = EDGE_PX;
+    let on = ("eqlf_attack.tga".to_string(), 0, 0, e, e, on_ms);
+    let off = ("eqlf_attack.tga".to_string(), e, 0, e, e, ms - on_ms);
     let pairs = (FLASH_FOR_MS / ms) as usize;
     let mut f = Vec::with_capacity(pairs * 2 + 1);
     for _ in 0..pairs {
         f.push(on.clone());
         f.push(off.clone());
     }
-    f.push(("eqlf_attack.tga".to_string(), 0, 0, 8, 8, 1000));
+    f.push(("eqlf_attack.tga".to_string(), 0, 0, e, e, 1000));
     f
 }
 
@@ -518,15 +524,16 @@ fn edge_band(x: &mut XFile, top: &str, item: &str, a: (i64, i64, i64, i64, bool,
 }
 
 fn con_edge(b: &mut Builder) -> Result<()> {
-    b.register_texture("eqlf_conedge.tga", image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 255, 255, 255])), false)?;
-    b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, 8, 8, 1000)])
+    let e = EDGE_PX;
+    b.register_texture("eqlf_conedge.tga", image::RgbaImage::from_pixel(e, e, image::Rgba([255, 255, 255, 255])), false)?;
+    b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, e, e, 1000)])
 }
 
 /// Texture and animation for the auto-attack band (see `attack_frames`).
 fn attack_flash(b: &mut Builder) -> Result<()> {
-    let mut img = image::RgbaImage::new(16, 8);
+    let mut img = image::RgbaImage::new(2 * EDGE_PX, EDGE_PX);
     for (px, _, p) in img.enumerate_pixels_mut() {
-        *p = if px < 8 { image::Rgba([255, 40, 40, 255]) } else { image::Rgba([0, 0, 0, 0]) };
+        *p = if px < EDGE_PX { image::Rgba([255, 40, 40, 255]) } else { image::Rgba([0, 0, 0, 0]) };
     }
     b.register_texture("eqlf_attack.tga", img, false)?;
     let ms = b.recipe.player_window.attack_flash_ms;
