@@ -303,3 +303,9 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .backups.about-page { grid-template-columns: minmax(360px, 760px); }
 .about-head { display: flex; align-items: center; gap: 16px; }
 .about-head img { width: 64px; height: 64px; }
+.chip.coffee { padding: 5px 8px; color: var(--faint); }
+.chip.coffee:hover { color: var(--gold-hi); }
+.btn svg { vertical-align: -3px; margin-right: 6px; }
+/* list buttons that only show while the row is hovered (or reached with the keyboard) */
+.list .item .hover-only { opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.list .item:hover .hover-only, .list .item:focus-within .hover-only { opacity: 1; pointer-events: auto; }

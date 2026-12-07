@@ -1,13 +1,42 @@
 // Browser-only stand-ins for the Tauri commands, so the interface can be
 // checked in a normal browser (`pnpm dev`). Never used inside the app.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const presets = [
+// the engine's full preset list (from `eqlforge presets --json`)
+const presets = ([
   ["default", "Default", "Game", "#8787a6", "#e3c318"],
-  ["neon-purple", "Neon Purple", "Neon", "#a855ff", "#ff46d6"], ["neon-cyan", "Neon Cyan", "Neon", "#55f0ff", "#468cff"],
-  ["neon-toxic", "Neon Toxic", "Neon", "#6eff55", "#e2ff46"], ["neon-crimson", "Neon Crimson", "Neon", "#f24956", "#ffa046"],
-  ["classic-leather", "Leather", "Classic", "#9e7a5d", "#e6c97e"], ["classic-stone", "Stone", "Classic", "#91979e", "#d9c997"],
-  ["fantasy-warrior", "Warrior", "Fantasy", "#905038", "#dc2424"], ["fantasy-wizard", "Wizard", "Fantasy", "#4060c8", "#96beff"],
-].map(([id, name, group, main, accent]) => ({ id, name, group, main, accent, lightBackground: false }));
+  ["neon-purple", "Neon Purple", "Neon", "#a855ff", "#ff46d6"],
+  ["neon-cyan", "Neon Cyan", "Neon", "#55f0ff", "#468cff"],
+  ["neon-toxic", "Neon Toxic", "Neon", "#6eff55", "#e2ff46"],
+  ["neon-crimson", "Neon Crimson", "Neon", "#f24956", "#ffa046"],
+  ["neon-gold", "Neon Gold", "Neon", "#ffc455", "#fff3be"],
+  ["neon-frost", "Neon Frost", "Neon", "#66ceff", "#d1f5ff"],
+  ["neon-black", "Neon Black", "Neon", "#9e9e9e", "#ffffff"],
+  ["neon-white", "Neon White", "Neon", "#ffffff", "#d9d9d9", true],
+  ["classic-leather", "Leather", "Classic", "#9e7a5d", "#e6c97e"],
+  ["classic-stone", "Stone", "Classic", "#91979e", "#d9c997"],
+  ["classic-iron", "Iron", "Classic", "#abb2b8", "#cce3f2"],
+  ["classic-forest", "Forest", "Classic", "#619e68", "#c7e07b"],
+  ["classic-deepsea", "Deep Sea", "Classic", "#5891b8", "#81e8eb"],
+  ["classic-ember", "Ember", "Classic", "#d17454", "#ffd567"],
+  ["classic-velvet", "Royal Velvet", "Classic", "#824599", "#f2da74"],
+  ["classic-bone", "Bone", "Classic", "#dbd1be", "#f2d7ba"],
+  ["fantasy-warrior", "Warrior", "Fantasy", "#905038", "#dc2424"],
+  ["fantasy-cleric", "Cleric", "Fantasy", "#7882a6", "#d6b05c"],
+  ["fantasy-paladin", "Paladin", "Fantasy", "#96a4c0", "#4696ff"],
+  ["fantasy-ranger", "Ranger", "Fantasy", "#78824d", "#6ed246"],
+  ["fantasy-shadowknight", "Shadow Knight", "Fantasy", "#5a4e5a", "#dc181e"],
+  ["fantasy-druid", "Druid", "Fantasy", "#8c6a48", "#5a963c"],
+  ["fantasy-monk", "Monk", "Fantasy", "#aa3428", "#ffb828"],
+  ["fantasy-bard", "Bard", "Fantasy", "#a0284a", "#ff5a96"],
+  ["fantasy-rogue", "Rogue", "Fantasy", "#60606c", "#96aac8"],
+  ["fantasy-shaman", "Shaman", "Fantasy", "#ac7c50", "#289696"],
+  ["fantasy-necromancer", "Necromancer", "Fantasy", "#5c625c", "#78ff46"],
+  ["fantasy-wizard", "Wizard", "Fantasy", "#4060c8", "#96beff"],
+  ["fantasy-magician", "Magician", "Fantasy", "#826254", "#ff781e"],
+  ["fantasy-enchanter", "Enchanter", "Fantasy", "#783ab4", "#dc5aff"],
+  ["fantasy-beastlord", "Beastlord", "Fantasy", "#a06e40", "#ffaa28"],
+  ["fantasy-berserker", "Berserker", "Fantasy", "#967668", "#ff4614"],
+] as [string, string, string, string, string, boolean?][]).map(([id, name, group, main, accent, light]) => ({ id, name, group, main, accent, lightBackground: !!light }));
 
 const recipe = {
   version: 2, name: "MyForgedUI", base: "default_modern",
@@ -33,10 +62,10 @@ const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI",
 const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="606"><rect width="360" height="606" fill="#24302b"/><rect x="16" y="16" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="118" width="328" height="56" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="184" width="328" height="236" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="180" y="202" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text><rect x="16" y="430" width="328" height="160" rx="6" fill="#120a1f" stroke="#9648fa"/></svg>')}`;
 
 // Real renders can be handed in for screenshots (scripts/screenshots.mjs):
-// window.__eqlfMock = { preview: dataUrl, closeup: { icons: dataUrl, ... } }
-const realShot = (kind?: string): string | undefined => {
+// window.__eqlfMock = { preview, closeup: { icons, ... }, tiles: { leather, ... }, bg: { plain, ... } } (data URLs)
+const realShot = (key?: string, group: "closeup" | "tiles" | "bg" = "closeup"): string | undefined => {
   const m = (globalThis as any).__eqlfMock;
-  return kind ? m?.closeup?.[kind] : m?.preview;
+  return key ? m?.[group]?.[key] : m?.preview;
 };
 
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
@@ -76,15 +105,15 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "ui_files": return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }, { label: "Alt (qeynos)", file: "UI_Alt_qeynos.ini" }];
     case "reset_window_layouts": return (_args.files as string[]).length;
     case "metal_tones": return (_args.choices as string[]).map((c) => { const h = c.startsWith("#") ? c : c === "follow-accent" ? _args.recipe.palette.accent : c === "follow" ? _args.recipe.palette.main : "#c89640"; return ["#1a1208", h, h, "#fff4d0"]; });
-    case "fantasy_tiles": return ["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((id) => ({ id, label: id, desc: "", detailName: "Detail", hasDetail2: id === "hide", natural: ["bark", "fur", "hide"].includes(id), best: id === "bark" ? ["fantasy-druid"] : id === "leather" ? ["fantasy-warrior", "fantasy-ranger", "fantasy-rogue"] : [], thumb: previewSvg }));
+    case "fantasy_tiles": return ([["leather", "Worn leather"], ["marble", "Veined marble"], ["plate", "Hammered plate"], ["stone", "Cracked stone"], ["bark", "Mossy bark"], ["wood", "Lacquered wood"], ["damask", "Damask cloth"], ["hide", "Painted hide"], ["starchart", "Star chart"], ["fur", "Striped fur"]] as const).map(([id, label]) => ({ id, label, desc: "", detailName: "Detail", hasDetail2: id === "hide", natural: ["bark", "fur", "hide"].includes(id), best: id === "bark" ? ["fantasy-druid"] : id === "leather" ? ["fantasy-warrior", "fantasy-ranger", "fantasy-rogue"] : [], thumb: realShot(id, "tiles") ?? previewSvg }));
     case "texture_colors": return { base: "#482a1c", dark: "#160c08", detail: "#dc2424", detail2: "#96361e", detailAmount: 1 };
-    case "background_tiles": return ["plain", "original", "void", "dense", "starfield", "lanes", "haze"].map((id, i) => ({ id, label: id, desc: "", seed: 1000 + i, thumb: previewSvg }));
+    case "background_tiles": return ([["plain", "Plain"], ["original", "Original nebula"], ["void", "Deep void"], ["dense", "Dense nebula"], ["starfield", "Starfield"], ["lanes", "Dust lanes"], ["haze", "Soft haze"]] as const).map(([id, label], i) => ({ id, label, desc: "", seed: 1000 + i, thumb: realShot(id, "bg") ?? previewSvg }));
     case "startup_file": return null;
     case "read_share": return { recipe: { ...structuredClone(recipe), name: "FriendsUI", palette: { preset: "custom", main: "#e05050", accent: "#ffd060", lightBackground: false } }, preview: previewSvg, kind: "share", path: _args.path };
     case "export_share": case "export_share_skin": return null;
     case "export_ui_zip": case "zip_existing_ui": return { kept: 412, skipped: 590 };
     case "set_config": return null;
-    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"], backupFolder: "~/.local/share/EQLForge/backups" };
+    case "app_info": return { version: "0.1.0-mock", implemented: ["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"], backupFolder: "~/.local/share/EQLForge/backups", selfUpdate: false };
     case "detect_installs": return [install];
     case "inspect_install": return _args.path === install.path ? install : { ...install, path: _args.path, ok: false, problem: "No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it)." };
     case "palette_presets": return presets;
@@ -94,6 +123,9 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "closeup": return realShot(_args?.kind) ?? realShot() ?? previewSvg;
     case "liquid_frames": return [previewSvg];
     case "list_snapshots": return snaps;
+    case "backup_limit": return 30;
+    case "set_backup_limit": return 0;
+    case "delete_snapshot": { const i = snaps.findIndex((s) => s.id === _args.id); if (i >= 0) snaps.splice(i, 1); return null; }
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
     case "game_running": return false;

@@ -501,10 +501,12 @@ pub struct PlayerWindow {
     pub target_buffs: String,
     /// Target window border in the target's con color.
     pub target_con_border: bool,
-    /// Thickness of the con border, 1..8 px.
+    /// Thickness of the con border, 1..16 px.
     pub con_border_size: u32,
-    /// Thickness of the flashing auto-attack border, 1..8 px.
+    /// Thickness of the flashing auto-attack border, 1..16 px.
     pub attack_border_size: u32,
+    /// One on + off flash of the auto-attack border, 300..2000 ms.
+    pub attack_flash_ms: u32,
     /// Pet window buffs: "top", "bottom" or "off".
     pub pet_buffs: String,
 }
@@ -593,6 +595,7 @@ impl Default for PlayerWindow {
             target_con_border: true,
             con_border_size: 3,
             attack_border_size: 3,
+            attack_flash_ms: 750,
             pet_buffs: "top".into(),
         }
     }

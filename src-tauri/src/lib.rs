@@ -52,6 +52,9 @@ struct AppInfo {
     version: String,
     implemented: Vec<&'static str>,
     backup_folder: PathBuf,
+    /// Whether this copy can update itself: installers on Windows and macOS and the AppImage
+    /// on Linux can; .deb and .rpm installs belong to the system package manager.
+    self_update: bool,
 }
 
 #[tauri::command]
@@ -60,6 +63,7 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         implemented: features::implemented(),
         backup_folder: settings::backup_root(),
+        self_update: cfg!(any(target_os = "windows", target_os = "macos")) || std::env::var_os("APPIMAGE").is_some(),
     }
 }
 
@@ -396,6 +400,16 @@ fn list_snapshots(game: PathBuf) -> Res<Vec<settings::Snapshot>> {
 }
 
 #[tauri::command]
+fn backup_limit() -> usize {
+    settings::keep_automatic()
+}
+
+#[tauri::command]
+fn set_backup_limit(game: Option<PathBuf>, keep: usize) -> Res<usize> {
+    settings::set_keep_automatic(game.as_deref(), keep).map_err(err)
+}
+
+#[tauri::command]
 fn create_snapshot(game: PathBuf, label: String) -> Res<settings::Snapshot> {
     settings::create_snapshot(&game, &label, false).map_err(err)
 }
@@ -668,6 +682,8 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             get_config,
             list_uis,
@@ -701,6 +717,8 @@ pub fn run() {
             liquid_frames,
             build_skin,
             list_snapshots,
+            backup_limit,
+            set_backup_limit,
             create_snapshot,
             restore_snapshot,
             delete_snapshot,

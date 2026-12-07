@@ -41,6 +41,11 @@ export default function Backups({ version, game, running, goForge }: Props) {
   const [label, setLabel] = useState("");
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [view, setView] = useState<"backups" | "edit" | "about">("backups");
+  const [keep, setKeep] = useState<number | null>(null);
+
+  useEffect(() => {
+    api.backupLimit().then(setKeep).catch(() => setKeep(30));
+  }, []);
 
   const reload = async () => {
     if (!game) return;
@@ -118,11 +123,28 @@ export default function Backups({ version, game, running, goForge }: Props) {
     }
   };
 
+  const changeKeep = async (n: number) => {
+    const autos = snaps.filter((s) => s.automatic).length;
+    const goes = n > 0 ? Math.max(0, autos - n) : 0;
+    if (goes > 0) {
+      const ok = await ask(`Keep only the ${n} newest automatic backups?\n\nThis deletes the ${goes} older automatic backup${goes === 1 ? "" : "s"} now. Backups you made yourself are kept.`, { title: "Fewer backups", kind: "warning", okLabel: "Delete older backups", cancelLabel: "Cancel" });
+      if (!ok) return;
+    }
+    try {
+      const removed = await api.setBackupLimit(game, n);
+      setKeep(n);
+      if (removed > 0) setMsg({ kind: "ok", text: `Removed ${removed} older automatic backup${removed === 1 ? "" : "s"}.` });
+      await reload();
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+
   const remove = async (s: Snapshot) => {
     const ok = await ask(`Delete the backup "${s.label}" (${s.created})? This can't be undone.`, { title: "Delete backup", kind: "warning", okLabel: "Delete", cancelLabel: "Keep it" });
     if (!ok) return;
     await api.deleteSnapshot(game, s.id).catch((e) => setMsg({ kind: "bad", text: errText(e) }));
-    setSel(null);
+    if (sel?.id === s.id) setSel(null);
     reload();
   };
 
@@ -154,11 +176,19 @@ export default function Backups({ version, game, running, goForge }: Props) {
                     <div className="ellipsis">{s.label}</div>
                     <div className="small faint">{s.created} · {s.files.length} files · {size(s.bytes)}</div>
                   </div>
+                  <button className="btn small danger hover-only" title="Delete this backup" onClick={(e) => { e.stopPropagation(); remove(s); }}>Delete</button>
                   {s.automatic ? <span className="badge">auto</span> : <span className="badge" style={{ color: "var(--gold)" }}>saved</span>}
                 </div>
               ))}
             </div>
-            <p className="hint" style={{ marginTop: 8 }}>The 30 newest automatic backups are kept. Backups you make yourself are never removed.</p>
+            <div className="row" style={{ marginTop: 10, gap: 8 }}>
+              <span className="small">Automatic backups to keep:</span>
+              <select value={keep ?? 30} disabled={keep === null} onChange={(e) => changeKeep(parseInt(e.target.value))}>
+                {[5, 10, 20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} newest</option>)}
+                <option value={0}>All of them</option>
+              </select>
+            </div>
+            <p className="hint" style={{ marginTop: 6 }}>EQL Forge makes an automatic backup before every build, settings change and restore; older ones are removed past this number. Backups you make yourself are never removed.</p>
           </>
         ) : (
           <SettingsEditor game={game} running={running} onSaved={(t) => { setMsg({ kind: "ok", text: t }); reload(); }} />

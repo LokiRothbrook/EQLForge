@@ -5,7 +5,8 @@
 //
 //   node scripts/screenshots.mjs <renders-dir> <out-dir> [chrome-binary]
 //
-// <renders-dir> holds preview.png and closeup-<kind>.png (icons, slots, art, spellbook).
+// <renders-dir> holds preview.png, closeup-<kind>.png (icons, slots, art, spellbook),
+// tile-<texture>.png (fantasy textures) and bg-<id>.png (backgrounds).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,8 @@ const dataUrl = (f) => (existsSync(f) ? `data:image/png;base64,${readFileSync(f)
 const mock = {
   preview: dataUrl(join(renders, "preview.png")),
   closeup: Object.fromEntries(["icons", "slots", "art", "spellbook"].map((k) => [k, dataUrl(join(renders, `closeup-${k}.png`))])),
+  tiles: Object.fromEntries(["leather", "marble", "plate", "stone", "bark", "wood", "damask", "hide", "starchart", "fur"].map((k) => [k, dataUrl(join(renders, `tile-${k}.png`))])),
+  bg: Object.fromEntries(["plain", "original", "void", "dense", "starfield", "lanes", "haze"].map((k) => [k, dataUrl(join(renders, `bg-${k}.png`))])),
 };
 
 const chrome = spawn(chromeBin, [
@@ -94,11 +97,19 @@ try {
   await click("Starting look");
   await top();
   await shot("forge-start");
+  await scrollTo("Fantasy");
+  await shot("forge-fantasy");
 
   await click("Customize");
   await click("Colors");
   await top();
+  await scrollTo("Presets");
   await shot("forge-colors");
+
+  await click("Backgrounds");
+  await click("Plain or nebula");
+  await top();
+  await shot("forge-backgrounds");
 
   await click("Buttons & icons");
   for (const o of ["Glass buttons", "Rounded", "Neon line icons"]) await click(o);

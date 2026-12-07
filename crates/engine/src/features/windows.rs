@@ -103,7 +103,9 @@ fn big_clock(b: &mut Builder) -> Result<()> {
     let c = b.recipe.compass.clone();
     let x = b.fs.xml("EQUI_CompassWindow.xml")?;
     let nl = x.nl;
-    let w = 200;
+    // the clock alone ("12:34:56 PM" in the big font, Norrath time under it) needs about 140 px;
+    // zone names can be long, so the zone row gets the full width
+    let w = if c.show_zone { 200 } else { 150 };
     let big_h = 34;
     for it in ["CMPW_Strip1", "CMPW_Strip2", "CMPW_Overlay"] {
         x.set_size(it, 0, 0);

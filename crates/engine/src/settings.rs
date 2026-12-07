@@ -112,17 +112,56 @@ pub fn create_snapshot(game: &Path, label: &str, automatic: bool) -> Result<Snap
         automatic,
     };
     std::fs::write(dir.join("snapshot.json"), serde_json::to_string_pretty(&s)?)?;
-    prune_automatic(game, 30)?;
+    prune_automatic(game, keep_automatic())?;
     Ok(s)
 }
 
-/// Keep at most `keep` automatic snapshots (manual ones are never pruned).
-fn prune_automatic(game: &Path, keep: usize) -> Result<()> {
-    let autos: Vec<Snapshot> = list_snapshots(game)?.into_iter().filter(|s| s.automatic).collect();
-    for s in autos.iter().skip(keep) {
-        let _ = std::fs::remove_dir_all(snap_dir(game).join(&s.id));
+/// How many automatic backups are kept when nothing was chosen.
+pub const DEFAULT_KEEP_AUTOMATIC: usize = 30;
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct BackupPrefs {
+    keep_automatic: Option<usize>,
+}
+
+fn prefs_path() -> PathBuf {
+    backup_root().join("settings.json")
+}
+
+/// How many automatic backups to keep (0 = keep them all). Manual backups are never removed.
+pub fn keep_automatic() -> usize {
+    std::fs::read_to_string(prefs_path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<BackupPrefs>(&t).ok())
+        .and_then(|p| p.keep_automatic)
+        .unwrap_or(DEFAULT_KEEP_AUTOMATIC)
+}
+
+/// Save the limit and apply it to `game`'s backups now; returns how many were removed.
+pub fn set_keep_automatic(game: Option<&Path>, keep: usize) -> Result<usize> {
+    std::fs::create_dir_all(backup_root())?;
+    std::fs::write(prefs_path(), serde_json::to_string_pretty(&BackupPrefs { keep_automatic: Some(keep) })?)?;
+    match game {
+        Some(g) => prune_automatic(g, keep),
+        None => Ok(0),
     }
-    Ok(())
+}
+
+/// Keep at most `keep` automatic snapshots (0 = all; manual ones are never pruned).
+/// Returns how many were removed.
+fn prune_automatic(game: &Path, keep: usize) -> Result<usize> {
+    if keep == 0 {
+        return Ok(0);
+    }
+    let autos: Vec<Snapshot> = list_snapshots(game)?.into_iter().filter(|s| s.automatic).collect();
+    let mut removed = 0;
+    for s in autos.iter().skip(keep) {
+        if std::fs::remove_dir_all(snap_dir(game).join(&s.id)).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// Newest first.

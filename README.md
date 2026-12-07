@@ -35,22 +35,38 @@ Pick a starting look (Classic, Neon or one of 16 Fantasy class themes) and chang
 
 ![Picking a starting look](docs/screenshots/forge-start.png)
 
-![Colors and presets](docs/screenshots/forge-colors.png)
+Each of the 16 Fantasy class themes comes with its own colors and a textured background:
 
-- **Colors:** a main and an accent color for the whole UI, ready-made presets, and your own saved color sets.
-- **Backgrounds:** nebula and starfield backgrounds, or ten recolorable fantasy textures (leather, marble, plate, stone, bark, wood, damask, hide, star chart, fur), each with your own colors or their natural ones.
+![Fantasy class themes](docs/screenshots/forge-fantasy.png)
+
+### Colors and backgrounds
+
+33 ready-made color presets (Neon, Classic and one for every class), any main and accent color you like, and your own saved color sets.
+
+![All the color presets](docs/screenshots/forge-colors.png)
+
+Nebula and starfield backgrounds, ten recolorable fantasy textures, each with your own colors or their natural ones, or any picture of your own made into a seamless tile.
+
+![Backgrounds](docs/screenshots/forge-backgrounds.png)
+
+![Ten fantasy textures](docs/screenshots/textures.png)
+
+### Borders, title bars and every other part
+
 - **Borders and title bars:** glowing neon borders, simple line borders, tinted or metal title bars with a pulsing gem, or the game's own. Pick your own color for the close, minimize and help buttons, or let EQL Forge choose one that stands out from the bar.
 - **Every part is its own choice:** buttons, scrollbars, icons, item slots, health and mana bars, window art and text can each use the game's own art or a new style.
 
 ### Buttons, icons, slots and window art
 
-Neon line icons or engraved fantasy metal medallions for the toolbar, menu bar and difficulty selector, glass buttons, rounded scrollbars, and item slots, hotbuttons and spell gems to match. Close-ups show each part before you build.
+Neon line icons or engraved fantasy metal medallions for the toolbar, the EQL and store buttons and the difficulty selector, glass buttons, rounded scrollbars, and item slots, hotbuttons and spell gems to match. Close-ups show each part before you build.
 
 ![Buttons and icons, with a close-up](docs/screenshots/forge-icons.png)
 
-![Icon styles](docs/screenshots/icons.png)
+![Neon and fantasy icons: toolbar, EQL and store buttons, difficulty selector](docs/screenshots/icons.png)
 
-![Item slots and window art](docs/screenshots/slots-art.png)
+![Neon item slots and window art](docs/screenshots/slots-art.png)
+
+![Fantasy item slots and window art](docs/screenshots/fantasy-parts.png)
 
 ### All your bags in one window
 
@@ -62,15 +78,20 @@ Every inventory bag in one window, color-coded so you always know which bag an i
 
 - A stats panel on your player window (small on either side, or large above or below) with the stats you pick, including **unspent AA points**.
 - **Item slots on your player window:** primary, secondary and range by default, or any worn slot or bag slot you choose. Pick their size and line them up left, centered or right.
-- **Auto attack and con borders** around the health bars that flash red while auto attack is on and show the target's con color. You choose how thick each one is.
+- **Auto attack and con borders:** a red border around your bars flashes while auto attack is on, and the target window's border shows the target's con color. You choose how thick each one is (up to 16 px) and how fast the attack border flashes.
 - Buffs on top, on the bottom or off, % next to your health, mana and endurance, a wider pet window with HP numbers.
 
 ![Player window options](docs/screenshots/forge-player.png)
 
+### Target rings
+
+Neon plasma rings, or a ring for every class from the fantasy themes, always in your target's con color.
+
+![Class target rings in con colors](docs/screenshots/rings.png)
+
 ### And more
 
 - **Cursors:** neon or fantasy cursor sets.
-- **Target ring:** neon plasma rings in your target's con color, or class rings from the fantasy themes.
 - **Compass and clock:** a compass with only the info rows you want (zone, location, Norrath time, local time), or a big digital clock.
 - **Spellbook:** galaxy or grimoire spellbook styles.
 - **Animated health and mana bars** with a liquid look.
@@ -84,7 +105,7 @@ Keep as many UIs as you like. Edit, rebuild, duplicate, or share them: a shared 
 
 ### Settings backups and updates
 
-Back up and restore your game's settings files (`eqclient.ini`, your character's UI and window settings), and edit common settings safely. EQL Forge checks for new versions when it starts and tells you when one is ready to download (you can turn this off in **Settings & Backups → About**).
+Back up and restore your game's settings files (`eqclient.ini`, your character's UI and window settings), choose how many automatic backups to keep, and edit common settings safely. EQL Forge checks for new versions when it starts and can install them for you with one click (you can turn the check off in **Settings & Backups → About**).
 
 ![Settings and backups](docs/screenshots/settings-backups.png)
 
@@ -102,7 +123,7 @@ Get the newest version from the [Releases page](https://github.com/LokiRothbrook
 
 The first time you open EQL Forge, point it at your EverQuest Legends folder (the one with `eqgame.exe` in it). It looks for the game on its own first, including Steam, the game's launcher and Lutris or Wine installs on Linux.
 
-Windows may show a SmartScreen notice the first time, because the installer isn't code-signed. Choose **More info → Run anyway**.
+Windows may show a SmartScreen notice the first time, because the installer isn't code-signed yet. Choose **More info → Run anyway**. See the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Using your UI in game
 
@@ -153,11 +174,19 @@ A recipe is a small JSON file with your choices. Recipes never contain game file
 
 ### Releases
 
-Push a `v*` tag and `.github/workflows/release.yml` builds the Windows, Linux (on Ubuntu 22.04, so it runs on older distros too) and macOS installers into a draft release. Publish the draft and every copy of EQL Forge will offer the new version the next time it starts.
+Push a `v*` tag and `.github/workflows/release.yml` builds the Windows, Linux (on Ubuntu 22.04, so it runs on older distros too) and macOS installers into a draft release. The update files are signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret. Publish the draft and every copy of EQL Forge offers the new version the next time it starts, and installs it with one click.
 
 ## Contributing
 
 Bug reports and ideas are welcome in [Issues](https://github.com/LokiRothbrook/EQLForge/issues). Please include your EQL Forge version (Settings & Backups → About) and, for skin problems, the recipe file (it has no game files in it).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application pending: Windows releases aren't signed yet). Who builds, reviews and approves releases, and what EQL Forge sends over the internet (only the update check, which you can turn off), are in the [code signing policy](CODE_SIGNING_POLICY.md).
+
+## Support
+
+EQL Forge is free and always will be. If it made your UI better and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/lokisoft). Totally optional.
 
 ## License
 

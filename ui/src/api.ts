@@ -22,7 +22,7 @@ export interface Cursors { set: string; weapon?: string; fill: string | null; bo
 export interface TargetRing { style: string }
 export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; conBorderSize?: number; attackBorderSize?: number }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; conBorderSize?: number; attackBorderSize?: number; attackFlashMs?: number }
 export interface Spellbook { style: string; sigil: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }
@@ -68,7 +68,7 @@ export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null; editingId: string | null; migrated: boolean }
 export interface SavedUi { id: string; recipe: Recipe; created: string; modified: string; built: Recipe | null; builtAt: string | null }
 export interface UiSummary extends SavedUi { name: string; needsBuild: boolean; preview: string | null }
-export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
+export interface AppInfo { version: string; implemented: string[]; backupFolder: string; selfUpdate: boolean }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
 export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; best?: string[]; thumb: string }
 export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
@@ -108,6 +108,8 @@ export const api = {
   liquidFrames: (recipe: Recipe) => invoke<string[]>("liquid_frames", { recipe }),
   buildSkin: (game: string, recipe: Recipe) => invoke<BuildReport>("build_skin", { game, recipe }),
   listSnapshots: (game: string) => invoke<Snapshot[]>("list_snapshots", { game }),
+  backupLimit: () => invoke<number>("backup_limit"),
+  setBackupLimit: (game: string | null, keep: number) => invoke<number>("set_backup_limit", { game, keep }),
   createSnapshot: (game: string, label: string) => invoke<Snapshot>("create_snapshot", { game, label }),
   restoreSnapshot: (game: string, id: string, only?: string[]) => invoke<number>("restore_snapshot", { game, id, only: only ?? null }),
   deleteSnapshot: (game: string, id: string) => invoke<void>("delete_snapshot", { game, id }),

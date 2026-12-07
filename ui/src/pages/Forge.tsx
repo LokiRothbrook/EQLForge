@@ -1444,6 +1444,7 @@ function PlayerSection(p: Props) {
     slotAlign: r.playerWindow.slotAlign ?? "left",
     conBorderSize: r.playerWindow.conBorderSize ?? 3,
     attackBorderSize: r.playerWindow.attackBorderSize ?? 3,
+    attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
   };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
   const toggle = (id: string, on: boolean) => {
@@ -1484,8 +1485,14 @@ function PlayerSection(p: Props) {
             <p className="hint">While auto attack is on, the border around the health, mana and endurance bars flashes red.</p>
             <div className="row" style={{ marginTop: 6 }}>
               <span className="lbl2">Attack border</span>
-              <input type="range" min={1} max={8} step={1} value={pw.attackBorderSize} onChange={(e) => setPw({ attackBorderSize: parseInt(e.target.value) })} />
+              <input type="range" min={1} max={16} step={1} value={pw.attackBorderSize} onChange={(e) => setPw({ attackBorderSize: parseInt(e.target.value) })} />
               <span className="small muted">{pw.attackBorderSize} px</span>
+            </div>
+            <div className="row" style={{ marginTop: 6 }}>
+              <span className="lbl2">Flash speed</span>
+              {/* the slider runs slow to fast; the recipe keeps the time for one flash */}
+              <input type="range" min={300} max={2000} step={50} value={2300 - pw.attackFlashMs} onChange={(e) => setPw({ attackFlashMs: 2300 - parseInt(e.target.value) })} />
+              <span className="small muted">{(1000 / pw.attackFlashMs).toFixed(1)} flashes a second</span>
             </div>
           </>
         )}
@@ -1563,7 +1570,7 @@ function PlayerSection(p: Props) {
             {pw.targetConBorder && (
               <div className="row" style={{ marginTop: 6 }}>
                 <span className="lbl2">Border size</span>
-                <input type="range" min={1} max={8} step={1} value={pw.conBorderSize} onChange={(e) => setPw({ conBorderSize: parseInt(e.target.value) })} />
+                <input type="range" min={1} max={16} step={1} value={pw.conBorderSize} onChange={(e) => setPw({ conBorderSize: parseInt(e.target.value) })} />
                 <span className="small muted">{pw.conBorderSize} px</span>
               </div>
             )}

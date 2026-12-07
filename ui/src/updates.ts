@@ -1,11 +1,21 @@
 // Update check: looks at the newest GitHub release and tells the player when it is newer than
-// this build. Works however EQL Forge was installed (installer, AppImage, portable): it only
-// points to the download page, it never replaces files itself.
+// this build. Installing is done by the Tauri updater (UpdateDialog); copies that can't update
+// themselves (.deb / .rpm installs) get the download page instead.
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export const REPO = "LokiRothbrook/EQLForge";
 export const REPO_URL = `https://github.com/${REPO}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
+
+/** Donation page (Ko-fi / Buy Me a Coffee). The support buttons stay hidden while this is empty. */
+export const DONATE_URL = "https://ko-fi.com/lokisoft";
+
+let selfUpdate = false;
+/** Whether this copy can install updates itself (set from app_info at startup). */
+export const canSelfUpdate = () => selfUpdate;
+export const setSelfUpdate = (on: boolean) => {
+  selfUpdate = on;
+};
 
 export interface Release { version: string; url: string; notes: string; published: string }
 

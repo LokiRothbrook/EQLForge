@@ -384,12 +384,69 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     for (tag, v) in [("MinHSize", minh), ("MaxHSize", maxh), ("MinVSize", minv), ("MaxVSize", maxv)] {
         x.set(top, tag, v);
     }
+    inset_for_border(&mut x, top, sub, &["EF_PWStats"], attack_t);
     attack_border(&mut x, top, attack_t);
     x.t
 }
 
+/// Borders up to this thick fit the stock spacing; thicker ones get room of their own.
+const ROOMY_BORDER: i64 = 3;
+
+/// A border band thicker than ROOMY_BORDER would cover the bars and labels, so everything inside
+/// the `sub` box (plus `extra` items laid over it) moves inward by the difference, and the window
+/// grows by the same on every side. The box itself stretches with the window, so the bars keep
+/// their size and the band sits in the new margin.
+fn inset_for_border(x: &mut XFile, top: &str, sub: &str, extra: &[&str], t: i64) {
+    let e = t - ROOMY_BORDER;
+    if e <= 0 || !x.has(sub) {
+        return;
+    }
+    let mut items = pieces(x, sub);
+    items.extend(extra.iter().filter(|i| x.has(i)).map(|i| i.to_string()));
+    for k in &items {
+        for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+            grow(x, k, side, e);
+        }
+    }
+    let (w, h) = size(x, top);
+    x.set_size(top, w + 2 * e, h + 2 * e);
+    for tag in ["MinHSize", "MaxHSize", "MinVSize", "MaxVSize"] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
+            x.set(top, tag, v + 2 * e);
+        }
+    }
+}
+
 /// The flashing auto-attack band (see `own_layouts`).
 pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
+
+/// Thickest auto attack / con border the player can pick, in px.
+pub const MAX_BORDER: u32 = 16;
+
+/// How long the auto-attack band keeps flashing after auto attack turns on, in ms.
+const FLASH_FOR_MS: u32 = 120_000;
+/// Fastest and slowest flash the player can pick (one on + off), in ms.
+pub const FLASH_MS_RANGE: (u32, u32) = (300, 2000);
+
+/// The auto-attack flash: bright red, then off, many times over, ending on bright red.
+/// In game these pieces play their animation once each time auto attack turns on and then
+/// hold the last frame (the loop setting is ignored for them), so a long run of on/off frames
+/// is what makes the band flash, and ending on red keeps it visible after that.
+/// `flash_ms` is one on + off flash; the band is red for 60% of it.
+fn attack_frames(flash_ms: u32) -> Vec<(String, u32, u32, u32, u32, u32)> {
+    let ms = flash_ms.clamp(FLASH_MS_RANGE.0, FLASH_MS_RANGE.1);
+    let on_ms = ms * 3 / 5;
+    let on = ("eqlf_attack.tga".to_string(), 0, 0, 8, 8, on_ms);
+    let off = ("eqlf_attack.tga".to_string(), 8, 0, 8, 8, ms - on_ms);
+    let pairs = (FLASH_FOR_MS / ms) as usize;
+    let mut f = Vec::with_capacity(pairs * 2 + 1);
+    for _ in 0..pairs {
+        f.push(on.clone());
+        f.push(off.clone());
+    }
+    f.push(("eqlf_attack.tga".to_string(), 0, 0, 8, 8, 1000));
+    f
+}
 
 /// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on. They become
 /// a flashing band along the edge of the bars box (not the buffs), drawn over everything else, so the
@@ -431,6 +488,7 @@ pub const CON_ANIM: &str = "A_EFConEdge";
 /// The game tints the four A_TargetBoxStaticAnim edges to the target's con color. They become a
 /// band along the edge of the bars box (not the buffs), drawn on top; the con square's fill is dropped.
 fn con_border(x: &mut XFile, top: &str, t: i64) {
+    inset_for_border(x, top, "TargetSubWindow", &[], t);
     edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", CON_ANIM, t);
     drop_piece(x, top, "A_TargetBoxStaticAnimFill");
 }
@@ -464,14 +522,15 @@ fn con_edge(b: &mut Builder) -> Result<()> {
     b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, 8, 8, 1000)])
 }
 
-/// Texture and animation for the auto-attack band: bright red, then dim, twice a second.
+/// Texture and animation for the auto-attack band (see `attack_frames`).
 fn attack_flash(b: &mut Builder) -> Result<()> {
     let mut img = image::RgbaImage::new(16, 8);
     for (px, _, p) in img.enumerate_pixels_mut() {
-        *p = if px < 8 { image::Rgba([255, 44, 44, 255]) } else { image::Rgba([150, 20, 20, 90]) };
+        *p = if px < 8 { image::Rgba([255, 40, 40, 255]) } else { image::Rgba([0, 0, 0, 0]) };
     }
     b.register_texture("eqlf_attack.tga", img, false)?;
-    b.add_anim(ATTACK_ANIM, &[("eqlf_attack.tga".into(), 0, 0, 8, 8, 280), ("eqlf_attack.tga".into(), 8, 0, 8, 8, 220)])
+    let ms = b.recipe.player_window.attack_flash_ms;
+    b.add_anim(ATTACK_ANIM, &attack_frames(ms))
 }
 
 fn slot_name(base: &str, i: usize) -> String {
@@ -510,7 +569,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
                 "off" => &stock[5],
                 _ => &stock[3],
             };
-            let text = player_layout(base, d, &rows, &slots, pw.attack_border_size.clamp(1, 8) as i64);
+            let text = player_layout(base, d, &rows, &slots, pw.attack_border_size.clamp(1, MAX_BORDER) as i64);
             write_slot(b, "PlayerWindow", i, text)?;
         }
         b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), label(&vs[0]), rows.len()));
@@ -539,7 +598,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let mut x = XFile::new("t", text.to_vec());
             x.set_field("TargetWindow", "MenuName", name);
             if border {
-                con_border(&mut x, "TargetWindow", pw.con_border_size.clamp(1, 8) as i64);
+                con_border(&mut x, "TargetWindow", pw.con_border_size.clamp(1, MAX_BORDER) as i64);
             }
             x.t
         };

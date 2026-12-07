@@ -6,8 +6,9 @@ import Help from "./pages/Help";
 import Overview, { uniqueName } from "./pages/Overview";
 import Welcome, { GameChooser } from "./pages/Welcome";
 import icon from "./icon.png";
-import { checkOnStart, findUpdate, Release, skippedVersion } from "./updates";
+import { checkOnStart, DONATE_URL, findUpdate, openLink, Release, setSelfUpdate, skippedVersion } from "./updates";
 import UpdateDialog from "./UpdateDialog";
+import CoffeeIcon from "./CoffeeIcon";
 
 type Screen = "overview" | "forge" | "backups" | "help" | "game";
 
@@ -51,6 +52,7 @@ export default function App() {
         const [cfg, inf, pre, d, list] = await Promise.all([api.getConfig(), api.appInfo(), api.palettePresets(), api.defaultRecipe(), api.listUis()]);
         def.current = d;
         setInfo(inf);
+        setSelfUpdate(!!inf.selfUpdate);
         // a newer release on GitHub: tell the player (unless they skipped that version)
         if (checkOnStart()) {
           findUpdate(inf.version).then((rel) => {
@@ -234,6 +236,11 @@ export default function App() {
           <span className="chip" title="Settings can't be changed while the game runs">
             <span className="dot warn" /> Game is running
           </span>
+        )}
+        {!welcome && DONATE_URL && (
+          <button className="chip chipbtn coffee" title="Support EQL Forge" aria-label="Support EQL Forge" onClick={() => openLink(DONATE_URL)}>
+            <CoffeeIcon />
+          </button>
         )}
         {!welcome && (
           <button className="chip chipbtn" title="Change the game folder" onClick={() => setScreen("game")}>

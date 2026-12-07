@@ -21,6 +21,7 @@ fn main() -> Result<()> {
             }
         }
         "recipe" => println!("{}", Recipe::default().to_json()),
+        "presets" if args.get(1).is_some_and(|a| a == "--json") => println!("{}", serde_json::to_string_pretty(&recipe::palette_presets())?),
         "presets" => {
             for p in recipe::palette_presets() {
                 println!("{:18} {:14} {:8} main {} accent {}", p.id, p.name, p.group, p.main, p.accent);
