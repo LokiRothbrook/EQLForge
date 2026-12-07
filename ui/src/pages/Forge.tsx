@@ -1578,6 +1578,8 @@ function PlayerSection(p: Props) {
     // older recipes picked a thickness: anything above 3 px is the large border now
     targetBuffSize: r.playerWindow.targetBuffSize ?? 0,
     playerBuffSize: r.playerWindow.playerBuffSize ?? 0,
+    petBuffSize: r.playerWindow.petBuffSize ?? 0,
+    buffLayouts: r.playerWindow.buffLayouts ?? true,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
@@ -1725,6 +1727,12 @@ function PlayerSection(p: Props) {
             <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
             <span className="lbl2">Buffs</span>
             {radios(pw.petBuffs, BUFF_OPTS, (v) => setPw({ petBuffs: v }))}
+            {pw.petBuffs !== "off" && (
+              <>
+                <span className="lbl2">Buff icon size</span>
+                {radios(String(pw.petBuffSize), BUFF_SIZE_OPTS, (v) => setPw({ petBuffSize: parseInt(v) }))}
+              </>
+            )}
             <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
             <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
           </div>
@@ -1740,6 +1748,15 @@ function PlayerSection(p: Props) {
           <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
         </div>
       )}
+      <div className="card">
+        <h3>Buff and song windows</h3>
+        <Check label="Add our compact lists and icon strips to their right-click menus" checked={pw.buffLayouts} onChange={(v) => setPw({ buffLayouts: v })} />
+        <p className="hint">
+          Compact list: small icons with the spell names beside them, icons on the right or the left. It wraps into more columns when you make the window shorter.
+          Icon strip: bigger icons in rows. They take the places of the game's "Static List, Full Numbering" (left and right) and "LEFT - Static List, No Numbering" layouts.
+          Spell names can only go in these two windows: the game doesn't give the target or pet windows the names of their buffs, so those keep icons (which you can make bigger).
+        </p>
+      </div>
     </>
   );
 }

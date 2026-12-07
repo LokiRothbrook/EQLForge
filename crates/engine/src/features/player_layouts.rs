@@ -530,6 +530,64 @@ fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
     }
 }
 
+/// Bigger buff icons in the pet window. The buffs sit in the pet panel (a
+/// fixed-size screen the game copies for each pet), tied to the panel's
+/// bottom even when they're near its top, so rather than growing a side the
+/// panel gets taller at the buff area's bottom edge: everything below that
+/// edge moves down, everything above stays. The window grows to match.
+fn bigger_pet_buffs(x: &mut XFile, s: i64) {
+    let (top, panel, area, template) = ("PetInfoWindow", "PIW_PetPanel", "PIW_PetBuffArea", "PIW_PetBuff_Template");
+    if s <= STOCK_BUFF || !x.has(area) || !x.has(template) || !x.has(panel) || !pieces(x, panel).iter().any(|p| p == area) {
+        return;
+    }
+    x.set_size(template, s, s);
+    x.set_field(template, "DecalSize/CX", s - 2);
+    x.set_field(template, "DecalSize/CY", s - 2);
+    let (w, h) = size(x, panel);
+    // edges in panel coordinates
+    let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
+        let o = int(x, item, off, 0);
+        if flag(x, item, to_top) { o } else { h - o }
+    };
+    let a_top = edge(x, area, "TopAnchorToTop", "TopAnchorOffset");
+    let a_bot = edge(x, area, "BottomAnchorToTop", "BottomAnchorOffset");
+    let h0 = a_bot - a_top;
+    if h0 < STOCK_BUFF {
+        return; // the "No buffs" layout
+    }
+    let avail = w - int(x, area, "LeftAnchorOffset", 0) - int(x, area, "RightAnchorOffset", 0);
+    let stock_count = (avail / STOCK_BUFF) * (h0 / STOCK_BUFF);
+    let per_row = (avail / s).max(1);
+    let rows = ((stock_count + per_row - 1) / per_row).clamp(1, MAX_BUFF_ROWS);
+    let dh = rows * s - h0;
+    if dh <= 0 {
+        return;
+    }
+    for k in pieces(x, panel) {
+        if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            for (to_top, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
+                let y = edge(x, &k, to_top, off);
+                // the area's own bottom edge goes down with what's below it
+                let below = if k == area { off == "BottomAnchorOffset" } else { y >= a_bot };
+                if below == flag(x, &k, to_top) {
+                    bump(x, &k, off, dh);
+                }
+            }
+        } else if int(x, &k, "Y", 0) >= a_bot {
+            let v = int(x, &k, "Y", 0);
+            x.set_field(&k, "Location/Y", v + dh);
+        }
+    }
+    x.set_size(panel, w, h + dh);
+    let (ww, wh) = size(x, top);
+    x.set_size(top, ww, wh + dh);
+    for tag in ["MinVSize", "MaxVSize"] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
+            x.set(top, tag, v + dh);
+        }
+    }
+}
+
 /// Remove `<Pieces>item</Pieces>` from a screen's list; true when it was there.
 fn drop_piece(x: &mut XFile, _top: &str, item: &str) -> bool {
     let piece = crate::xml::rx(&format!(r"[ \t]*<Pieces>\s*{}\s*</Pieces>[ \t]*\r?\n?", crate::xml::esc(item)));
@@ -580,11 +638,11 @@ fn slot_name(base: &str, i: usize) -> String {
 }
 
 /// Current text of every stock slot, or None when one is missing.
-fn read_slots(b: &mut Builder, base: &str, n: usize) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn read_slots(b: &mut Builder, base: &str, n: usize) -> Option<Vec<Vec<u8>>> {
     (0..n).map(|i| b.fs.xml(&slot_name(base, i)).ok().map(|x| x.t.clone())).collect()
 }
 
-fn write_slot(b: &mut Builder, base: &str, i: usize, text: Vec<u8>) -> Result<()> {
+pub(crate) fn write_slot(b: &mut Builder, base: &str, i: usize, text: Vec<u8>) -> Result<()> {
     let x = b.fs.xml(&slot_name(base, i))?;
     x.t = text;
     x.touch();
@@ -677,6 +735,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let mut x = XFile::new("p", stock[src].clone());
             let first = cap_first(buffs_text(b_));
             x.set_field("PetInfoWindow", "MenuName", format!("EQL Forge - {first}"));
+            bigger_pet_buffs(&mut x, pw.pet_buff_size as i64);
             write_slot(b, "PetInfoWindow", i, x.t)?;
         }
     }
@@ -685,6 +744,9 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
         if pw.target_con_border { ", con border" } else { "" },
         if pw.target_buff_size > STOCK_BUFF as u32 { format!(", {} px buff icons", pw.target_buff_size) } else { String::new() }
     ));
+    if pw.pet_buff_size > STOCK_BUFF as u32 {
+        b.say(format!("pet window: {} px buff icons", pw.pet_buff_size));
+    }
     if pw.player_buff_size > STOCK_BUFF as u32 {
         b.say(format!("player window: {} px buff icons", pw.player_buff_size));
     }

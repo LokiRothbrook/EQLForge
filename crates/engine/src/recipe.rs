@@ -582,6 +582,11 @@ pub struct PlayerWindow {
     pub attack_flash_ms: u32,
     /// Pet window buffs: "top", "bottom" or "off".
     pub pet_buffs: String,
+    /// Pet buff icon size in px; 0 = the game's (23).
+    pub pet_buff_size: u32,
+    /// Our own compact list and icon strip layouts in the buff and song
+    /// windows' right-click menus.
+    pub buff_layouts: bool,
 }
 
 impl PlayerWindow {
@@ -674,6 +679,8 @@ impl Default for PlayerWindow {
             attack_border_size: 3,
             attack_flash_ms: 750,
             pet_buffs: "top".into(),
+            pet_buff_size: 0,
+            buff_layouts: true,
         }
     }
 }
