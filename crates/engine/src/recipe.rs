@@ -38,6 +38,7 @@ pub struct Recipe {
     pub compass: Compass,
     pub player_window: PlayerWindow,
     pub spellbook: Spellbook,
+    pub hotbuttons: Hotbuttons,
     /// Designed HUD layouts (default*.ini) for 720p..4K.
     pub hud_layouts: bool,
     /// Experimental: a background of their own for groups of windows
@@ -66,6 +67,7 @@ impl Default for Recipe {
             compass: Compass { mode: "stock".into(), ..Compass::default() },
             player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false, ..PlayerWindow::default() },
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
+            hotbuttons: Hotbuttons::default(),
             hud_layouts: false,
             windows: BTreeMap::new(),
             parts: BTreeMap::new(),
@@ -369,6 +371,8 @@ impl Default for TitleBars {
 pub struct Gauges {
     /// Liquid fill with sloshing surface and rising bubbles.
     pub liquid: bool,
+    /// End caps on every bar: "" none, "metal", "rounded".
+    pub end_caps: String,
     pub hp: String,
     pub mana: String,
     pub endurance: String,
@@ -376,8 +380,15 @@ pub struct Gauges {
 
 impl Default for Gauges {
     fn default() -> Self {
-        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into() }
+        Gauges { liquid: true, end_caps: String::new(), hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into() }
     }
+}
+
+/// Hotbutton shape: "" square (the game's), "round" (round metal sockets).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hotbuttons {
+    pub shape: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
