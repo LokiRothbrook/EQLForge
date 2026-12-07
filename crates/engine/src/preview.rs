@@ -215,7 +215,11 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     let hp = parse_hex(&g.hp).unwrap_or((200, 40, 40));
     let mana = parse_hex(&g.mana).unwrap_or((28, 118, 236));
     let end = parse_hex(&g.endurance).unwrap_or((228, 138, 22));
-    let hp_t = if b.recipe.style == crate::recipe::Style::Stock && g.hp == crate::recipe::Gauges::default().hp { (220, 0, 0) } else { hp };
+    let stock_bars = b.recipe.look.gauges != "neon";
+    let d = crate::recipe::Gauges::default();
+    let hp_t = if stock_bars && g.hp == d.hp { (220, 0, 0) } else { hp };
+    let mana = if stock_bars && g.mana == d.mana { (0, 100, 200) } else { mana };
+    let end = if stock_bars && g.endurance == d.endurance { (100, 100, 0) } else { end };
 
     // player window
     let (mut pw, c) = window(b, "WDT_RoundedNoTitle", 240, 92, false, "");

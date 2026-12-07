@@ -6,11 +6,15 @@ const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
   inTauri ? tauriInvoke<T>(cmd, args) : (mockInvoke(cmd, args) as Promise<T>);
 
-export type Style = "stock" | "neon";
+/** Art per part: "stock" = the game's own, "line" (borders only), "tinted" (window art only), "neon". */
+export interface Look {
+  frames: string; titles: string; buttons: string; scrollbars: string; icons: string;
+  slots: string; gauges: string; chrome: string; text: string; tintStrength: number;
+}
 
 export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
-export interface Background { material: string; image: string | null; brightness: number; seed: number }
-export interface Frames { roundedGlow: boolean; borderColor: string | null; pulse: boolean }
+export interface Background { material: string; preset: string; image: string | null; brightness: number; seed: number }
+export interface Frames { borderColor: string | null; pulse: boolean }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
 export interface Cursors { set: string; fill: string | null; border: string | null; glow: string | null }
 export interface TargetRing { style: string }
@@ -24,7 +28,7 @@ export interface Recipe {
   version: number;
   name: string;
   base: string;
-  style: Style;
+  look: Look;
   palette: Palette;
   background: Background;
   frames: Frames;
@@ -59,6 +63,7 @@ export interface IniEntry { section: string; key: string; value: string }
 export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
+export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
 export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
 export interface ZipReport { kept: number; skipped: number }
 export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
@@ -71,6 +76,8 @@ export const api = {
   inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
   palettePresets: () => invoke<PalettePreset[]>("palette_presets"),
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
+  startingLook: (recipe: Recipe, kind: string, preset: string | null) => invoke<Recipe>("starting_look", { recipe, kind, preset }),
+  backgroundTiles: (recipe: Recipe) => invoke<BackgroundTile[]>("background_tiles", { recipe }),
   validateRecipe: (recipe: Recipe) => invoke<string[]>("validate_recipe", { recipe }),
   loadForgedRecipe: (game: string, skin: string) => invoke<Recipe>("load_forged_recipe", { game, skin }),
   openSkinFolder: (path: string) => invoke<Recipe>("open_skin_folder", { path }),

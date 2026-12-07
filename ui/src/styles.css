@@ -226,3 +226,16 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .editing { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 12px; background: rgba(0, 0, 0, 0.15); font-family: var(--title); font-size: 13px; }
 .editing .small { font-family: system-ui, sans-serif; }
 .warnc { color: var(--warn); }
+
+.choices { display: flex; flex-direction: column; gap: 6px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; cursor: pointer; background: #17140f; }
+.choice:hover { border-color: var(--gold-lo); }
+.choice.on { border-color: var(--gold); background: rgba(201, 162, 74, 0.07); }
+.choice input { margin-top: 3px; }
+.bgtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.bgtile { border: 1px solid var(--line-soft); border-radius: 7px; padding: 6px; background: #17140f; cursor: pointer; color: var(--text); font: inherit; text-align: left; }
+.bgtile:hover { border-color: var(--gold-lo); }
+.bgtile.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.bgtile img, .bgtile .ph { width: 100%; aspect-ratio: 1; border-radius: 4px; display: block; object-fit: cover; }
+.bgtile .ph { background: repeating-linear-gradient(45deg, #2a2a2a 0 6px, #333 6px 12px); }
+.bgtile .nm { font-size: 12px; margin-top: 4px; }

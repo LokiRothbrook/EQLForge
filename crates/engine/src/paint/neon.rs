@@ -243,29 +243,89 @@ pub fn paint_thumb(length: u32, thick: u32, vertical: bool) -> RgbaImage {
     c.finish()
 }
 
-static BG_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Vec<((usize, u8, u64, u32), RgbaImage)>>> =
+/// How a nebula background looks (the pattern number sets the arrangement).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nebula {
+    /// Cloud brightness.
+    pub cloud: f32,
+    /// Star amount.
+    pub stars: f32,
+    /// Strength of the dark dust lanes.
+    pub lanes: f32,
+    /// Lane sharpness (higher = thinner lanes).
+    pub lane_pow: i32,
+    /// Where clouds appear (lower = more of the tile covered).
+    pub mask_lo: f32,
+    pub mask_hi: f32,
+    /// Softens the clouds (0..1), easier on text.
+    pub haze: f32,
+}
+
+impl Nebula {
+    fn key(&self) -> [u32; 7] {
+        [self.cloud.to_bits(), self.stars.to_bits(), self.lanes.to_bits(), self.lane_pow as u32, self.mask_lo.to_bits(), self.mask_hi.to_bits(), self.haze.to_bits()]
+    }
+}
+
+pub struct NebulaPreset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub desc: &'static str,
+    pub seed: u64,
+    pub look: Nebula,
+}
+
+pub const ORIGINAL: Nebula = Nebula { cloud: 1.0, stars: 1.0, lanes: 0.55, lane_pow: 6, mask_lo: 0.30, mask_hi: 0.78, haze: 0.0 };
+
+/// The fixed background tiles offered in the app.
+pub fn nebula_presets() -> Vec<NebulaPreset> {
+    vec![
+        NebulaPreset { id: "original", label: "Original nebula", desc: "NeonNorrath's background", seed: 1234, look: ORIGINAL },
+        NebulaPreset { id: "void", label: "Deep void", desc: "Mostly dark, few clouds, sparse stars", seed: 4711, look: Nebula { cloud: 0.28, stars: 0.55, lanes: 0.8, lane_pow: 4, mask_lo: 0.6, mask_hi: 0.98, haze: 0.0 } },
+        NebulaPreset { id: "dense", label: "Dense nebula", desc: "Thick, bright clouds", seed: 2025, look: Nebula { cloud: 1.45, stars: 0.8, lanes: 0.35, lane_pow: 6, mask_lo: 0.12, mask_hi: 0.62, haze: 0.0 } },
+        NebulaPreset { id: "starfield", label: "Starfield", desc: "Barely any clouds, lots of stars", seed: 777, look: Nebula { cloud: 0.22, stars: 2.4, lanes: 0.2, lane_pow: 6, mask_lo: 0.55, mask_hi: 0.95, haze: 0.0 } },
+        NebulaPreset { id: "lanes", label: "Dust lanes", desc: "Strong dark streaks through the clouds", seed: 1999, look: Nebula { cloud: 1.35, stars: 0.9, lanes: 1.0, lane_pow: 2, mask_lo: 0.15, mask_hi: 0.65, haze: 0.0 } },
+        NebulaPreset { id: "haze", label: "Soft haze", desc: "Low contrast, easy on text", seed: 31337, look: Nebula { cloud: 0.75, stars: 0.3, lanes: 0.2, lane_pow: 6, mask_lo: 0.05, mask_hi: 0.7, haze: 0.55 } },
+    ]
+}
+
+pub fn nebula_style(id: &str) -> Nebula {
+    nebula_presets().into_iter().find(|p| p.id == id).map(|p| p.look).unwrap_or(ORIGINAL)
+}
+
+/// Flat background in the design's dark violet (your palette tints it).
+pub fn paint_plain(variant: u8, brightness: f32) -> RgbaImage {
+    let base = [(26.0, 14.0, 46.0), (20.0, 11.0, 36.0), (13.0, 7.0, 24.0)][variant as usize];
+    let c = |v: f32| (v * brightness).clamp(0.0, 255.0) as u8;
+    RgbaImage::from_pixel(64, 64, Rgba([c(base.0), c(base.1), c(base.2), 255]))
+}
+
+type BgKey = (usize, u8, u64, u32, [u32; 7]);
+static BG_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Vec<(BgKey, RgbaImage)>>> =
     once_cell::sync::Lazy::new(|| std::sync::Mutex::new(Vec::new()));
 
 /// Seamless nebula-galaxy tile. `variant`: 0 main, 1 mid, 2 dark. Cached.
-pub fn paint_background(n: usize, variant: u8, seed: u64, brightness: f32) -> RgbaImage {
-    let key = (n, variant, seed, brightness.to_bits());
+pub fn paint_background(n: usize, variant: u8, seed: u64, brightness: f32, look: &Nebula) -> RgbaImage {
+    let key = (n, variant, seed, brightness.to_bits(), look.key());
     if let Some((_, img)) = BG_CACHE.lock().unwrap().iter().find(|(k, _)| *k == key) {
         return img.clone();
     }
-    let img = paint_background_uncached(n, variant, seed, brightness);
+    let img = paint_background_uncached(n, variant, seed, brightness, look);
     let mut c = BG_CACHE.lock().unwrap();
     c.push((key, img.clone()));
-    if c.len() > 9 {
+    if c.len() > 24 {
         c.remove(0);
     }
     img
 }
 
-fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32) -> RgbaImage {
-    let amt = [1.0, 0.8, 0.55][variant as usize];
-    let star_amt = [1.0, 0.7, 0.4][variant as usize];
+fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32, look: &Nebula) -> RgbaImage {
+    let amt = [1.0, 0.8, 0.55][variant as usize] * look.cloud;
+    let star_amt = [1.0, 0.7, 0.4][variant as usize] * look.stars;
+    // haze: clouds spread into an even soft glow
+    let hz = |v: f32| v * (1.0 - look.haze) + 0.42 * look.haze;
     let s = seed;
-    let mask: Vec<f32> = periodic_noise(n, 2.2, s ^ 5).iter().map(|&v| smoothstep(0.30, 0.78, v)).collect();
+    let mask: Vec<f32> = periodic_noise(n, 2.2, s ^ 5).iter().map(|&v| smoothstep(look.mask_lo, look.mask_hi, v)).collect();
     let c1 = periodic_noise(n, 1.9, s ^ 11);
     let c2 = periodic_noise(n, 2.1, s ^ 22);
     let c3 = periodic_noise(n, 2.3, s ^ 33);
@@ -275,15 +335,15 @@ fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32) 
     let mut img = vec![[5.0f32, 3.0, 11.0]; n * n];
     for i in 0..n * n {
         let m = mask[i];
-        let v1 = smoothstep(0.40, 0.85, c1[i]);
-        let v2 = smoothstep(0.55, 0.92, c2[i]);
-        let v3 = smoothstep(0.55, 0.90, c3[i]);
+        let v1 = hz(smoothstep(0.40, 0.85, c1[i]));
+        let v2 = hz(smoothstep(0.55, 0.92, c2[i]));
+        let v3 = hz(smoothstep(0.55, 0.90, c3[i]));
         let mut cl = [
             v1 * 46.0 + v2 * 62.0 + v3 * 10.0,
             v1 * 16.0 + v2 * 8.0 + v3 * 18.0,
             v1 * 86.0 + v2 * 52.0 + v3 * 58.0,
         ];
-        let f = (0.35 + 0.65 * m) * (0.85 + 0.3 * fine[i]) * (1.0 - 0.55 * lanes[i].powi(6));
+        let f = (0.35 + 0.65 * m) * (0.85 + 0.3 * fine[i]) * (1.0 - look.lanes * lanes[i].powi(look.lane_pow));
         let core = smoothstep(0.42, 0.62, c1[i] * c2[i]) * m;
         let wf = wisp[i] * (0.3 + 0.7 * m);
         for (ch, (cv, wv)) in [(40.0, 34.0), (22.0, 12.0), (58.0, 48.0)].iter().enumerate() {

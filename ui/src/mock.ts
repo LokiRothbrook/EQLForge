@@ -8,10 +8,11 @@ const presets = [
 ].map(([id, name, group, main, accent]) => ({ id, name, group, main, accent, lightBackground: false }));
 
 const recipe = {
-  version: 1, name: "MyForgedUI", base: "default_modern", style: "neon",
+  version: 2, name: "MyForgedUI", base: "default_modern",
+  look: { frames: "stock", titles: "stock", buttons: "stock", scrollbars: "stock", icons: "stock", slots: "stock", gauges: "stock", chrome: "stock", text: "stock", tintStrength: 0.5 },
   palette: { preset: "neon-purple", main: "#a855ff", accent: "#ff46d6", lightBackground: false },
-  background: { material: "nebula", image: null, brightness: 1, seed: 1234 },
-  frames: { roundedGlow: true, borderColor: null, pulse: true },
+  background: { material: "stock", preset: "original", image: null, brightness: 1, seed: 1234 },
+  frames: { borderColor: null, pulse: false },
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   cursors: { set: "neon", fill: null, border: null, glow: null },
   targetRing: { style: "plasma" },
@@ -36,6 +37,16 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "missing_images": return _args.recipe.background.material === "custom" && !_args.recipe.background.image ? ["no image chosen"] : [];
     case "load_forged_recipe": case "open_skin_folder": return { ...structuredClone(recipe), name: "SharedUI", palette: { preset: "custom", main: "#40c0a0", accent: "#ffcc44", lightBackground: false } };
     case "import_image": return _args.path;
+    case "starting_look": {
+      const r = structuredClone(_args.recipe);
+      const all = (v: string) => Object.fromEntries(["frames", "titles", "buttons", "scrollbars", "icons", "slots", "gauges", "chrome", "text"].map((k) => [k, v]));
+      const pr = presets.find((x) => x.id === _args.preset);
+      if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
+      r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
+      r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : "nebula";
+      return r;
+    }
+    case "background_tiles": return ["plain", "original", "void", "dense", "starfield", "lanes", "haze"].map((id, i) => ({ id, label: id, desc: "", seed: 1000 + i, thumb: previewSvg }));
     case "startup_file": return null;
     case "read_share": return { recipe: { ...structuredClone(recipe), name: "FriendsUI", palette: { preset: "custom", main: "#e05050", accent: "#ffd060", lightBackground: false } }, preview: previewSvg, kind: "share", path: _args.path };
     case "export_share": case "export_share_skin": return null;

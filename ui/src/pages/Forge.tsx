@@ -3,18 +3,22 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, SharedFile, errText } from "../api";
-import { askUser, Check, ColorInput, Soon } from "../widgets";
+import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "game" | "look" | "customize" | "build";
 type Section =
-  | "colors" | "background" | "gauges" | "frames" | "cursors" | "ring"
-  | "bags" | "compass" | "player" | "spellbook" | "layout" | "advanced";
+  | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "gauges" | "art"
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "spellbook" | "layout" | "advanced";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
   { id: "background", label: "Backgrounds", key: "background" },
-  { id: "gauges", label: "Health & mana bars", key: "gauges.colors" },
-  { id: "frames", label: "Window frames", key: "frames" },
+  { id: "frames", label: "Borders", key: "frames" },
+  { id: "titles", label: "Title bars", key: "titles" },
+  { id: "buttons", label: "Buttons & icons", key: "buttons" },
+  { id: "slots", label: "Item slots & hotbuttons", key: "slots" },
+  { id: "gauges", label: "Health & mana bars", key: "gauges" },
+  { id: "art", label: "Window art & text", key: "art" },
   { id: "cursors", label: "Cursors", key: "cursors" },
   { id: "ring", label: "Target ring", key: "targetRing" },
   { id: "bags", label: "Bags & bank", key: "bags" },
@@ -86,7 +90,6 @@ export default function Forge(props: Props) {
             {SECTIONS.map((s) => (
               <button key={s.id} className={`substep ${section === s.id ? "active" : ""}`} onClick={() => setSection(s.id)}>
                 {s.label}
-                {!impl(s.key) && <span className="soon">soon</span>}
               </button>
             ))}
           </div>
@@ -110,9 +113,26 @@ export default function Forge(props: Props) {
           {step === "build" && <BuildStep {...p} />}
           {step !== "game" && step !== "build" && (
             <div className="row" style={{ marginTop: 20 }}>
-              <button className="btn primary" onClick={() => setStep(step === "look" ? "customize" : "build")}>
-                {step === "look" ? "Next: customize" : "Next: build & install"}
+              {step === "customize" && SECTIONS.findIndex((x) => x.id === section) > 0 && (
+                <button className="btn" onClick={() => setSection(SECTIONS[SECTIONS.findIndex((x) => x.id === section) - 1].id)}>Back</button>
+              )}
+              <button className="btn primary" onClick={() => {
+                if (step === "look") {
+                  setSection(SECTIONS[0].id);
+                  setStep("customize");
+                  return;
+                }
+                const i = SECTIONS.findIndex((x) => x.id === section);
+                if (i < SECTIONS.length - 1) setSection(SECTIONS[i + 1].id);
+                else setStep("build");
+                document.querySelector(".content")?.scrollTo({ top: 0 });
+              }}>
+                {step === "look" ? "Next: customize" : (() => {
+                  const i = SECTIONS.findIndex((x) => x.id === section);
+                  return i < SECTIONS.length - 1 ? `Next: ${SECTIONS[i + 1].label}` : "Next: build & install";
+                })()}
               </button>
+              {step === "customize" && <span className="hint">Section {SECTIONS.findIndex((x) => x.id === section) + 1} of {SECTIONS.length}</span>}
             </div>
           )}
         </div>
@@ -262,8 +282,10 @@ function LookStep(p: Props & { next: () => void }) {
     return g;
   }, [p.presets]);
 
+  const isDefault = Object.entries(r.look).every(([k, v]) => k === "tintStrength" || v === "stock");
+  const start = async (kind: string, preset: string | null) => p.setRecipe(await api.startingLook(r, kind, preset));
   const choose = (pr: PalettePreset) =>
-    p.setRecipe({ ...r, style: "neon", palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
+    p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } });
 
   const [opened, setOpened] = useState<string | null>(null);
   const load = async (get: () => Promise<Recipe>, what: string) => {
@@ -346,22 +368,42 @@ function LookStep(p: Props & { next: () => void }) {
       <p className="lead">This is only a starting point. Every color and feature can be changed in the next step.</p>
 
       <div className="card">
-        <h3>The game's own look</h3>
-        <div className="looks">
-          <button className={`preset look ${r.style === "stock" ? "active" : ""}`} onClick={() => p.setRecipe({ ...r, style: "stock" })}>
+        <h3>Classic</h3>
+        <p className="small muted">Default is the game's own interface, untouched. The others add clean borders, buttons and slots in calm colors on a plain background.</p>
+        <div className="presets" style={{ marginTop: 10 }}>
+          <button className={`preset ${isDefault ? "active" : ""}`} onClick={() => start("default", null)}>
             <div className="bar" style={{ background: "linear-gradient(90deg,#2b2b2b,#555,#2b2b2b)" }} />
             <div className="nm">Default</div>
-            <div className="desc">Keeps the game's art and colors. You can still add features like bags and the compass clock.</div>
           </button>
+          {(groups["Classic"] ?? []).map((pr) => (
+            <button key={pr.id} className={`preset ${!isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("classic", pr.id)}>
+              <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+              <div className="nm">{pr.name}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Neon</h3>
+        <p className="small muted">NeonNorrath: glowing borders, glass buttons, a nebula background, liquid bars, neon cursors and target ring.</p>
+        <div className="presets" style={{ marginTop: 10 }}>
+          {(groups["Neon"] ?? []).map((pr) => (
+            <button key={pr.id} className={`preset ${!isDefault && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => start("neon", pr.id)}>
+              <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
+              <div className="nm">{pr.name}</div>
+            </button>
+          ))}
         </div>
       </div>
 
       {(p.myPresets?.length ?? 0) > 0 && (
         <div className="card">
           <h3>My colors</h3>
+          <p className="small muted">Your saved colors. They change the colors only and keep the parts you've picked.</p>
           <div className="presets" style={{ marginTop: 10 }}>
             {p.myPresets!.map((pr) => (
-              <button key={pr.id} className={`preset ${r.style === "neon" && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
+              <button key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
                 <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
                 <div className="nm">{pr.name}</div>
               </button>
@@ -370,20 +412,7 @@ function LookStep(p: Props & { next: () => void }) {
         </div>
       )}
 
-      {Object.entries(groups).map(([group, list]) => (
-        <div className="card" key={group}>
-          <h3>{group === "Neon" ? "Neon" : "Classic colors"}</h3>
-          <p className="small muted">{group === "Neon" ? "Glowing frames, glass buttons and a nebula background." : "Calmer, non-neon colors on the same frames and buttons."}</p>
-          <div className="presets" style={{ marginTop: 10 }}>
-            {list.map((pr) => (
-              <button key={pr.id} className={`preset ${r.style === "neon" && r.palette.preset === pr.id ? "active" : ""}`} onClick={() => choose(pr)}>
-                <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
-                <div className="nm">{pr.name}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
+      <div className="notice small">Every part (borders, title bars, buttons, backgrounds, bars and more) can be switched on or off one by one in the next step, and every color can be changed there.</div>
 
       <div className="card">
         <h3>Start from something you made</h3>
@@ -435,15 +464,16 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
   const r = p.recipe;
   const set = (patch: Partial<Recipe>) => p.setRecipe({ ...r, ...patch });
   const sec = SECTIONS.find((s) => s.id === p.section)!;
-  const enabled = p.impl(sec.key);
-  const stock = r.style === "stock";
+  const L = r.look;
+  const setLook = (patch: Partial<Recipe["look"]>) => set({ look: { ...L, ...patch } });
+  const allStock = Object.entries(L).every(([k, v]) => k === "tintStrength" || v === "stock");
 
   const body = (() => {
     switch (p.section) {
       case "colors":
         return (
           <>
-            {stock && <div className="notice">You're using the game's own look, so these colors aren't used. Pick a Neon or Classic look in step 2 to use them.</div>}
+            {allStock && <div className="notice">Every part is still the game's own, so these colors don't show yet. They color the parts you switch on in the next sections (borders, title bars, buttons...) and anything set to "tinted".</div>}
             <div className="card">
               <h3>Main and accent colors</h3>
               <p className="small muted">The main color is used for frames and glows, the accent for highlights and pressed buttons. Health, mana, con colors and bag colors keep their own colors.</p>
@@ -472,6 +502,11 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
         return <BackgroundSection {...p} />;
       case "gauges":
         return (
+          <>
+          <PartChoice title="Bar style" value={L.gauges} onChange={(v) => setLook({ gauges: v })} options={[
+            ["stock", "Game's own", "The game's flat bars."],
+            ["neon", "Segmented", "Glossy bars with segment lines and a framed background."],
+          ]} />
           <div className="card">
             <h3>Bar colors</h3>
             <p className="small muted">Your health color is also used for pet health bars, so every health bar matches.</p>
@@ -482,22 +517,84 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <button className="btn small" onClick={async () => { const d = await api.defaultRecipe(); set({ gauges: { ...r.gauges, hp: d.gauges.hp, mana: d.gauges.mana, endurance: d.gauges.endurance } }); }}>Reset</button>
             </div>
             <div className="row" style={{ marginTop: 14 }}>
-              <Check label="Liquid bars (sloshing surface and rising bubbles)" checked={r.gauges.liquid} onChange={(v) => set({ gauges: { ...r.gauges, liquid: v } })} disabled={!p.impl("gauges.liquid")} />
-              {!p.impl("gauges.liquid") && <Soon />}
+              <Check label="Liquid bars (sloshing surface and rising bubbles), works with either style" checked={r.gauges.liquid} onChange={(v) => set({ gauges: { ...r.gauges, liquid: v } })} />
             </div>
           </div>
+          </>
         );
       case "frames":
         return (
-          <div className="card">
-            <h3>Window frames</h3>
-            <Check label="Rounded frames with a soft outer glow, textured title bars" checked={r.frames.roundedGlow} onChange={(v) => set({ frames: { ...r.frames, roundedGlow: v } })} />
-            <Check label="Slow pulse on window borders" checked={r.frames.pulse} onChange={(v) => set({ frames: { ...r.frames, pulse: v } })} />
-            <div className="row" style={{ marginTop: 10 }}>
-              <Check label="Use my own border color" checked={!!r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v ? r.palette.main : null } })} />
-              {r.frames.borderColor && <ColorInput label="Border" value={r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v } })} />}
-            </div>
-          </div>
+          <>
+            <PartChoice title="Window borders" value={L.frames} onChange={(v) => setLook({ frames: v })} options={[
+              ["stock", "Game's own", "The game's thin dark borders."],
+              ["line", "Simple line border", "A clean border in your color around every window."],
+              ["neon", "Neon glow", "Rounded borders with a soft outer glow and accent corners."],
+            ]} />
+            {L.frames !== "stock" && (
+              <div className="card">
+                {L.frames === "neon" && <Check label="Slow pulse on window borders" checked={r.frames.pulse} onChange={(v) => set({ frames: { ...r.frames, pulse: v } })} />}
+                <div className="row" style={{ marginTop: 6 }}>
+                  <Check label="Use my own border color" checked={!!r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v ? r.palette.main : null } })} />
+                  {r.frames.borderColor && <ColorInput label="Border" value={r.frames.borderColor} onChange={(v) => set({ frames: { ...r.frames, borderColor: v } })} />}
+                </div>
+                {!r.frames.borderColor && <p className="hint">Without your own color, borders use your main color from Colors.</p>}
+              </div>
+            )}
+          </>
+        );
+      case "titles":
+        return (
+          <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
+            ["stock", "Game's own", "The game's plain dark title bars."],
+            ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
+          ]} />
+        );
+      case "buttons":
+        return (
+          <>
+            <PartChoice title="Buttons and checkboxes" value={L.buttons} onChange={(v) => setLook({ buttons: v })} options={[
+              ["stock", "Game's own", "Includes the close and minimize buttons and spellbook page arrows."],
+              ["neon", "Glass buttons", "Dark glass with a colored edge that glows on hover."],
+            ]} />
+            <PartChoice title="Scrollbars" value={L.scrollbars} onChange={(v) => setLook({ scrollbars: v })} options={[
+              ["stock", "Game's own", ""],
+              ["neon", "Neon", "Rounded arrows and a glowing thumb."],
+            ]} />
+            <PartChoice title="Icons" value={L.icons} onChange={(v) => setLook({ icons: v })} options={[
+              ["stock", "Game's own", "Toolbar, menu bar, difficulty selector and slider bars."],
+              ["neon", "Neon line icons", "Line-art toolbar icons, an EQL sign menu button, lightning difficulty rings."],
+            ]} />
+          </>
+        );
+      case "slots":
+        return (
+          <PartChoice title="Item slots, spell gems and hotbuttons" value={L.slots} onChange={(v) => setLook({ slots: v })} options={[
+            ["stock", "Game's own", "The game's recessed boxes."],
+            ["neon", "Bracketed", "Corner brackets, labeled equipment slots, glowing spell gem frames."],
+          ]} />
+        );
+      case "art":
+        return (
+          <>
+            <PartChoice title="Everything else in the windows" value={L.chrome} onChange={(v) => setLook({ chrome: v })} options={[
+              ["stock", "Game's own", "The game's gray window art."],
+              ["tinted", "Tinted", "The game's own art, gently shifted toward your colors."],
+              ["neon", "Recolored", "Dark and deep in your colors, like NeonNorrath."],
+            ]} />
+            {L.chrome === "tinted" && (
+              <div className="card">
+                <div className="row">
+                  <span className="lbl2">Tint strength</span>
+                  <input type="range" min={0.15} max={1} step={0.05} value={L.tintStrength} onChange={(e) => setLook({ tintStrength: parseFloat(e.target.value) })} />
+                  <span className="small muted">{Math.round(L.tintStrength * 100)}%</span>
+                </div>
+              </div>
+            )}
+            <PartChoice title="Text colors" value={L.text} onChange={(v) => setLook({ text: v })} options={[
+              ["stock", "Game's own", "Yellow selected tabs and hover text."],
+              ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
+            ]} />
+          </>
         );
       case "cursors":
         return (
@@ -586,8 +683,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
   return (
     <>
       <h2>{sec.label}</h2>
-      {!enabled && <div className="notice warn">This part is still being moved over from the NeonNorrath, Heraldry, Reliquary and Mythos skins. You can set it now; it will be used once it's ready.</div>}
-      <div className={enabled ? "" : "card-dim"}>{body}</div>
+      <div>{body}</div>
     </>
   );
 }
@@ -635,6 +731,23 @@ function CursorPreview({ recipe }: { recipe: Recipe }) {
       <img src={img} alt="Cursor preview" style={{ imageRendering: "pixelated", height: 64 }} />
     </div>
   ) : null;
+}
+
+/** One part's art choice as a set of radio rows. */
+function PartChoice(p: { title: string; value: string; onChange: (v: string) => void; options: [string, string, string][] }) {
+  return (
+    <div className="card">
+      <h3>{p.title}</h3>
+      <div className="choices">
+        {p.options.map(([v, label, desc]) => (
+          <label key={v} className={`choice ${p.value === v ? "on" : ""}`}>
+            <input type="radio" checked={p.value === v} onChange={() => p.onChange(v)} />
+            <span><b>{label}</b>{desc && <span className="small muted"> · {desc}</span>}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function SavePreset(p: Props) {
@@ -686,6 +799,43 @@ function SavePreset(p: Props) {
   );
 }
 
+function BackgroundTiles(p: Props) {
+  const r = p.recipe;
+  const bg = r.background;
+  const set = (patch: Partial<Recipe["background"]>) => p.setRecipe({ ...r, background: { ...bg, ...patch } });
+  const [tiles, setTiles] = useState<import("../api").BackgroundTile[]>([]);
+  const key = JSON.stringify([r.palette, bg.brightness]);
+  useEffect(() => {
+    const t = setTimeout(() => api.backgroundTiles(r).then(setTiles).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = bg.material === "plain" ? "plain" : bg.preset;
+  const tileSeed = tiles.find((t) => t.id === bg.preset)?.seed;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="bgtiles">
+        {(tiles.length ? tiles : [{ id: "plain", label: "Plain", desc: "", seed: 0, thumb: "" }]).map((t) => (
+          <button key={t.id} title={t.desc} className={`bgtile ${current === t.id ? "active" : ""}`}
+            onClick={() => (t.id === "plain" ? set({ material: "plain" }) : set({ material: "nebula", preset: t.id, seed: t.seed }))}>
+            {t.thumb ? <img src={t.thumb} alt="" /> : <div className="ph" />}
+            <div className="nm">{t.label}</div>
+          </button>
+        ))}
+      </div>
+      {bg.material === "nebula" && (
+        <div className="row" style={{ marginTop: 12 }}>
+          <span className="lbl2">Pattern number</span>
+          <input type="number" min={0} max={999999999} value={bg.seed} style={{ width: 130 }}
+            onChange={(e) => set({ seed: Math.max(0, Math.min(999999999, parseInt(e.target.value || "0"))) })} />
+          <button className="btn small" onClick={() => set({ seed: Math.floor(Math.random() * 999999) + 1 })}>Random</button>
+          {tileSeed !== undefined && bg.seed !== tileSeed && <button className="btn link small" onClick={() => set({ seed: tileSeed })}>Back to this tile's pattern</button>}
+        </div>
+      )}
+      {bg.material === "nebula" && <p className="hint">The tile picks the kind of nebula; the number picks the exact arrangement. Use the same tile and number on another UI to get the same background.</p>}
+    </div>
+  );
+}
+
 function BackgroundSection(p: Props) {
   const r = p.recipe;
   const set = (patch: Partial<Recipe["background"]>) => p.setRecipe({ ...r, background: { ...r.background, ...patch } });
@@ -709,18 +859,18 @@ function BackgroundSection(p: Props) {
     <>
       <div className="card">
         <h3>Window background</h3>
-        <div className="row">
-          {[["nebula", "Nebula (generated)"], ["stock", "Game's own"], ["custom", "My own image"]].map(([v, l]) => (
-            <label key={v} className="check"><input type="radio" checked={r.background.material === v} onChange={() => (v === "custom" && !r.background.image ? pickImage() : set({ material: v }))} />{l}</label>
-          ))}
+        <div className="choices">
+          {[["stock", "Game's own", "The game's gray rock."], ["painted", "Plain or nebula", "Pick one of the tiles below."], ["custom", "My own image", "Any picture, made into a seamless tile."]].map(([v, l, d]) => {
+            const on = v === "painted" ? r.background.material === "plain" || r.background.material === "nebula" : r.background.material === v;
+            return (
+              <label key={v} className={`choice ${on ? "on" : ""}`}>
+                <input type="radio" checked={on} onChange={() => (v === "custom" ? (r.background.image ? set({ material: "custom" }) : pickImage()) : v === "painted" ? set({ material: r.background.material === "nebula" ? "nebula" : "plain" }) : set({ material: v }))} />
+                <span><b>{l}</b><span className="small muted"> · {d}</span></span>
+              </label>
+            );
+          })}
         </div>
-        {r.background.material === "nebula" && (
-          <div className="row" style={{ marginTop: 12 }}>
-            <span className="lbl2">Variation</span>
-            <button className="btn small" onClick={() => set({ seed: Math.floor(Math.random() * 1e9) })}>New pattern</button>
-            <button className="btn small" onClick={() => set({ seed: 1234 })}>Original</button>
-          </div>
-        )}
+        {(r.background.material === "plain" || r.background.material === "nebula") && <BackgroundTiles {...p} />}
         {r.background.material !== "stock" && (
           <div className="row" style={{ marginTop: 12 }}>
             <span className="lbl2">Brightness</span>

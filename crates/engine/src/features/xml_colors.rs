@@ -58,8 +58,4 @@ pub fn apply_palette_xml(b: &mut Builder) {
         }
         b.say(format!("palette: {n} XML colors re-themed"));
     }
-    let k = super::tints::user_gauge_colors(b, false);
-    if k > 0 {
-        b.say(format!("{k} gauge colors set from your picks"));
-    }
 }

@@ -42,9 +42,10 @@ pub fn glob_match(pat: &str, name: &str) -> bool {
     true
 }
 
-pub fn recolor_pass(b: &mut Builder) -> Result<()> {
-    let names: Vec<String> = b.fs.files.values().cloned().collect();
-    let protect = Regex::new(r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station").unwrap();
+/// Chrome atlases (safe to recolor) with the rectangles to keep untouched.
+pub fn chrome_atlases(b: &Builder) -> Vec<(String, Vec<crate::anims::Frame>)> {
+    // GaugeFill: the white bar art the game multiplies by each bar's color
+    let protect = Regex::new(r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station|GaugeFill").unwrap();
     let mut prot: std::collections::HashMap<String, Vec<crate::anims::Frame>> = Default::default();
     for (name, a) in &b.anims {
         if protect.is_match(name) {
@@ -55,9 +56,19 @@ pub fn recolor_pass(b: &mut Builder) -> Result<()> {
             }
         }
     }
+    b.fs.files
+        .values()
+        .filter(|f| RECOLOR.iter().any(|p| glob_match(p, f)))
+        .map(|f| (f.clone(), prot.get(&f.to_ascii_lowercase()).cloned().unwrap_or_default()))
+        .collect()
+}
+
+pub fn recolor_pass(b: &mut Builder) -> Result<()> {
+    let names: Vec<String> = b.fs.files.values().cloned().collect();
+    let atlases = chrome_atlases(b);
     let mut n = 0;
-    for f in names.iter().filter(|f| RECOLOR.iter().any(|p| glob_match(p, f))) {
-        let rects = prot.get(&f.to_ascii_lowercase()).cloned().unwrap_or_default();
+    for (f, rects) in atlases {
+        let f = &f;
         b.in_part("chrome", |b| b.tag_texture(f));
         let Some(t) = b.fs.texture(f) else { continue };
         N::recolor(&mut t.img);
@@ -93,6 +104,8 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
     ];
     let seed = b.recipe.background.seed;
     let bright = b.recipe.background.brightness.clamp(0.3, 2.0);
+    let material = b.recipe.background.material.clone();
+    let look = N::nebula_style(&b.recipe.background.preset);
     let custom = crate::features::materials::load_custom_background(b)?;
     let mut cache: std::collections::HashMap<u8, RgbaImage> = Default::default();
     for (f, var) in files {
@@ -101,9 +114,10 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
         }
         let bg = cache
             .entry(var)
-            .or_insert_with(|| match &custom {
-                Some(img) => crate::features::materials::background_variant(img, var),
-                None => N::paint_background(1024, var, seed, bright),
+            .or_insert_with(|| match (&custom, material.as_str()) {
+                (Some(img), _) => crate::features::materials::background_variant(img, var),
+                (None, "plain") => N::paint_plain(var, bright),
+                _ => N::paint_background(1024, var, seed, bright, &look),
             })
             .clone();
         let remap = b.remap.clone();
@@ -198,17 +212,27 @@ fn title(w: u32, h: u32, cap: Option<&str>) -> RgbaImage {
 }
 
 pub fn frame(b: &mut Builder) -> Result<()> {
+    frame_with(b, true)
+}
+
+/// Border lines without the accent corners (the "simple line" border).
+pub fn frame_line(b: &mut Builder) -> Result<()> {
+    frame_with(b, false)
+}
+
+fn frame_with(b: &mut Builder, accents: bool) -> Result<()> {
+    let (acc_h, acc_v) = if accents { (13, 12) } else { (0, 0) };
     b.in_part("frames", |b| {
         let r = |b: &Builder, n: &str| b.rect(n);
         if let Some(q) = r(b, "A_BorderFrameTopLeft") {
-            b.put_anim("A_BorderFrameTopLeft", &hline(q.w, true, 13));
+            b.put_anim("A_BorderFrameTopLeft", &hline(q.w, true, acc_h));
         }
         if let Some(q) = r(b, "A_BorderFrameTop") {
             b.put_anim("A_BorderFrameTop", &hline(q.w, true, 0));
         }
         if let Some(q) = r(b, "A_BorderFrameTopRight") {
             let mut tr = hline(q.w, true, 0);
-            for x in q.w.saturating_sub(13)..q.w {
+            for x in q.w.saturating_sub(acc_h)..q.w {
                 set_rgb(&mut tr, x, 0, ACC);
                 set_rgb(&mut tr, x, 1, ACC_IN);
             }
@@ -220,10 +244,10 @@ pub fn frame(b: &mut Builder) -> Result<()> {
             }
         }
         if let Some(q) = r(b, "A_BorderFrameLeftTop") {
-            b.put_anim("A_BorderFrameLeftTop", &vline(q.h, q.w, true, 12, false));
+            b.put_anim("A_BorderFrameLeftTop", &vline(q.h, q.w, true, acc_v, false));
         }
         if let Some(q) = r(b, "A_BorderFrameRightTop") {
-            b.put_anim("A_BorderFrameRightTop", &vline(q.h, q.w, false, 12, false));
+            b.put_anim("A_BorderFrameRightTop", &vline(q.h, q.w, false, acc_v, false));
         }
         for (n, left) in [("A_BorderFrameLeft", true), ("A_BorderFrameLeftBottom", true), ("A_BorderFrameRight", false), ("A_BorderFrameRightBottom", false)] {
             if let Some(q) = r(b, n) {
@@ -231,6 +255,11 @@ pub fn frame(b: &mut Builder) -> Result<()> {
             }
         }
     });
+    Ok(())
+}
+
+/// Neon title bar pieces (plain windows; the drifting band covers rounded ones).
+pub fn title_pieces(b: &mut Builder) -> Result<()> {
     b.in_part("titles", |b| {
         for (n, cap) in [("A_WindowTitleLeft", Some("left")), ("A_WindowTitleMiddle", None), ("A_WindowTitleRight", Some("right"))] {
             if let Some(q) = b.rect(n) {

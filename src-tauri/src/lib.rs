@@ -79,6 +79,14 @@ fn default_recipe() -> Recipe {
     Recipe::default()
 }
 
+/// Apply a starting look from step 2 ("default", "classic", "neon").
+#[tauri::command]
+fn starting_look(mut recipe: Recipe, kind: String, preset: Option<String>) -> Recipe {
+    let p = preset.and_then(|id| recipe::palette_presets().into_iter().find(|p| p.id == id));
+    recipe.starting_look(&kind, p.as_ref());
+    recipe
+}
+
 #[tauri::command]
 fn validate_recipe(recipe: Recipe) -> Vec<String> {
     recipe.validate()
@@ -398,6 +406,46 @@ fn eqlforge_arg(args: &[String]) -> Option<String> {
     args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(".eqlforge") || a.to_ascii_lowercase().ends_with(".zip")).cloned()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundTile {
+    id: String,
+    label: String,
+    desc: String,
+    seed: u64,
+    thumb: String,
+}
+
+/// Picture tiles for the background choices, in the recipe's colors.
+#[tauri::command]
+async fn background_tiles(recipe: Recipe) -> Vec<BackgroundTile> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use eqlforge_engine::paint::neon as N;
+        let remap = recipe.palette.remap();
+        let bright = recipe.background.brightness.clamp(0.3, 2.0);
+        let thumb = |mut img: image::RgbaImage| {
+            remap.grey_background(&mut img);
+            remap.remap_image(&mut img, |_, _| true);
+            let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
+            let mut out = std::io::Cursor::new(Vec::new());
+            let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
+            png_data_url(&out.into_inner())
+        };
+        let mut v = vec![BackgroundTile { id: "plain".into(), label: "Plain".into(), desc: "A flat color that matches your palette".into(), seed: 0, thumb: thumb(N::paint_plain(0, bright)) }];
+        let presets = N::nebula_presets();
+        let imgs: Vec<image::RgbaImage> = {
+            use rayon::prelude::*;
+            presets.par_iter().map(|p| N::paint_background(1024, 0, p.seed, bright, &p.look)).collect()
+        };
+        for (p, img) in presets.iter().zip(imgs) {
+            v.push(BackgroundTile { id: p.id.into(), label: p.label.into(), desc: p.desc.into(), seed: p.seed, thumb: thumb(img) });
+        }
+        v
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[tauri::command]
 fn analyze_image(path: PathBuf) -> Res<eqlforge_engine::features::materials::ImageReport> {
     eqlforge_engine::features::materials::analyze_file(&path).map_err(err)
@@ -445,6 +493,7 @@ pub fn run() {
             palette_presets,
             default_recipe,
             validate_recipe,
+            starting_look,
             load_forged_recipe,
             open_skin_folder,
             import_image,
@@ -473,6 +522,7 @@ pub fn run() {
             export_ui_zip,
             zip_existing_ui,
             startup_file,
+            background_tiles,
             cursor_preview,
             ring_list,
             ring_preview,

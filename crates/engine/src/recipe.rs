@@ -7,7 +7,7 @@ use crate::color::parse_hex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const RECIPE_VERSION: u32 = 1;
+pub const RECIPE_VERSION: u32 = 2;
 
 /// Folder inside a built skin holding copies of the player's own images, so
 /// the skin's recipe still works on another computer or a fresh install.
@@ -21,7 +21,12 @@ pub struct Recipe {
     pub name: String,
     /// Stock skin we build from.
     pub base: String,
-    pub style: Style,
+    /// Old (version 1) recipes: one style for everything. Read for
+    /// migration only; `look` replaces it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<Style>,
+    /// Which art each part of the interface uses.
+    pub look: Look,
     pub palette: Palette,
     pub background: Background,
     pub frames: Frames,
@@ -44,20 +49,93 @@ impl Default for Recipe {
             version: RECIPE_VERSION,
             name: "MyForgedUI".into(),
             base: "default_modern".into(),
-            style: Style::Neon,
+            style: None,
+            look: Look::stock(),
             palette: Palette::default(),
-            background: Background::default(),
+            background: Background { material: "stock".into(), ..Background::default() },
             frames: Frames::default(),
-            gauges: Gauges::default(),
-            cursors: Cursors::default(),
-            target_ring: TargetRing::default(),
-            bags: Bags::default(),
-            compass: Compass::default(),
-            player_window: PlayerWindow::default(),
-            spellbook: Spellbook::default(),
-            hud_layouts: true,
+            gauges: Gauges { liquid: false, ..Gauges::default() },
+            cursors: Cursors { set: "stock".into(), ..Cursors::default() },
+            target_ring: TargetRing { style: "stock".into() },
+            bags: Bags { mode: "classic".into(), ..Bags::default() },
+            compass: Compass { mode: "stock".into(), ..Compass::default() },
+            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false },
+            spellbook: Spellbook { style: "stock".into() },
+            hud_layouts: false,
             parts: BTreeMap::new(),
         }
+    }
+}
+
+/// Art choice per part of the interface: "stock" (the game's own),
+/// "tinted" (the game's own shifted toward your colors) or "neon".
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Look {
+    /// Window borders (frames): stock | line (clean border in your color) | neon (glow)
+    pub frames: String,
+    /// Title bars: stock | neon
+    pub titles: String,
+    /// Buttons, close/minimize, checkboxes, page arrows: stock | neon
+    pub buttons: String,
+    /// Scrollbars: stock | neon
+    pub scrollbars: String,
+    /// Toolbar, menu bar, difficulty selector, slider bars: stock | neon
+    pub icons: String,
+    /// Item slots, spell gems, hotbuttons: stock | neon
+    pub slots: String,
+    /// Health / mana / other bar art: stock | neon (segmented)
+    pub gauges: String,
+    /// All other window art: stock | tinted | neon
+    pub chrome: String,
+    /// Text colors (selected tabs, hover, ticked boxes): stock | neon
+    pub text: String,
+    /// How strongly "tinted" parts take your colors (0..1).
+    pub tint_strength: f32,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look::stock()
+    }
+}
+
+impl Look {
+    fn all(v: &str) -> Look {
+        Look {
+            frames: v.into(),
+            titles: v.into(),
+            buttons: v.into(),
+            scrollbars: v.into(),
+            icons: v.into(),
+            slots: v.into(),
+            gauges: v.into(),
+            chrome: v.into(),
+            text: v.into(),
+            tint_strength: 0.5,
+        }
+    }
+
+    /// The game's own interface.
+    pub fn stock() -> Look {
+        Look::all("stock")
+    }
+
+    /// Every part in NeonNorrath art.
+    pub fn neon() -> Look {
+        Look::all("neon")
+    }
+
+    pub fn is_stock(&self) -> bool {
+        [&self.frames, &self.titles, &self.buttons, &self.scrollbars, &self.icons, &self.slots, &self.gauges, &self.chrome, &self.text]
+            .iter()
+            .all(|v| v.as_str() == "stock")
+    }
+
+    pub fn any_neon(&self) -> bool {
+        [&self.frames, &self.titles, &self.buttons, &self.scrollbars, &self.icons, &self.slots, &self.gauges, &self.chrome, &self.text]
+            .iter()
+            .any(|v| v.as_str() != "stock")
     }
 }
 
@@ -109,8 +187,11 @@ impl Palette {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Background {
-    /// "nebula" (procedural), "stock" (the game's rock), or "custom".
+    /// "stock" (the game's rock), "plain" (flat, tinted to your colors),
+    /// "nebula" (generated, see `preset`) or "custom" (your image).
     pub material: String,
+    /// Nebula look: original, void, dense, starfield, lanes, haze.
+    pub preset: String,
     /// Custom image path (imported into the app's library).
     pub image: Option<String>,
     /// 0.5 .. 1.5 brightness multiplier.
@@ -120,15 +201,13 @@ pub struct Background {
 
 impl Default for Background {
     fn default() -> Self {
-        Background { material: "nebula".into(), image: None, brightness: 1.0, seed: 1234 }
+        Background { material: "nebula".into(), preset: "original".into(), image: None, brightness: 1.0, seed: 1234 }
     }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Frames {
-    /// Rounded window frames with the outer glow + textured title bars.
-    pub rounded_glow: bool,
     /// Override border color (hex); None = palette.
     pub border_color: Option<String>,
     /// Slow pulse on window borders.
@@ -137,7 +216,7 @@ pub struct Frames {
 
 impl Default for Frames {
     fn default() -> Self {
-        Frames { rounded_glow: true, border_color: None, pulse: true }
+        Frames { border_color: None, pulse: true }
     }
 }
 
@@ -339,8 +418,60 @@ pub fn palette_presets() -> Vec<PalettePreset> {
 
 impl Recipe {
     pub fn from_json(s: &str) -> anyhow::Result<Recipe> {
-        let r: Recipe = serde_json::from_str(s)?;
+        let v: serde_json::Value = serde_json::from_str(s)?;
+        let old = v.get("version").and_then(|x| x.as_u64()).unwrap_or(1) < 2;
+        let mut r: Recipe = serde_json::from_value(v.clone())?;
+        if old {
+            // version 1: one style for everything
+            r.look = if r.style == Some(Style::Stock) { Look::stock() } else { Look::neon() };
+            let glow = v.pointer("/frames/roundedGlow").and_then(|x| x.as_bool()).unwrap_or(true);
+            if !glow && r.look.frames == "neon" {
+                r.look.frames = "stock".into();
+                r.look.titles = "stock".into();
+            }
+            r.version = RECIPE_VERSION;
+        }
+        r.style = None;
+        if r.look.frames == "tinted" {
+            r.look.frames = "line".into();
+        }
         Ok(r)
+    }
+
+    /// Starting looks offered in step 2.
+    pub fn starting_look(&mut self, kind: &str, preset: Option<&PalettePreset>) {
+        if let Some(p) = preset {
+            self.palette = Palette { preset: p.id.clone(), main: p.main.clone(), accent: p.accent.clone(), light_background: p.light_background };
+        }
+        match kind {
+            "default" => {
+                self.look = Look::stock();
+                self.background.material = "stock".into();
+                self.gauges.liquid = false;
+                self.cursors.set = "stock".into();
+                self.target_ring.style = "stock".into();
+                self.spellbook.style = "stock".into();
+                self.frames.pulse = false;
+            }
+            "classic" => {
+                self.look = Look::neon();
+                self.background.material = "plain".into();
+                self.gauges.liquid = false;
+                self.cursors.set = "stock".into();
+                self.target_ring.style = "stock".into();
+                self.spellbook.style = "stock".into();
+                self.frames.pulse = false;
+            }
+            _ => {
+                self.look = Look::neon();
+                self.background.material = "nebula".into();
+                self.gauges.liquid = true;
+                self.cursors.set = "neon".into();
+                self.target_ring.style = "plasma".into();
+                self.spellbook.style = "galaxy".into();
+                self.frames.pulse = true;
+            }
+        }
     }
 
     pub fn to_json(&self) -> String {
@@ -462,6 +593,7 @@ mod tests {
         let r = Recipe::default();
         let back = Recipe::from_json(&r.to_json()).unwrap();
         assert_eq!(r, back);
+        assert!(r.look.is_stock());
         assert!(r.validate().is_empty());
         assert!(r.palette.remap().is_identity());
     }
@@ -500,7 +632,10 @@ mod tests {
     #[test]
     fn partial_json_fills_defaults() {
         let r = Recipe::from_json(r#"{"name":"Test","style":"stock"}"#).unwrap();
-        assert_eq!(r.style, Style::Stock);
+        assert!(r.look.is_stock());
+        let n = Recipe::from_json(r#"{"version":1,"name":"Test","style":"neon"}"#).unwrap();
+        assert_eq!(n.look, Look::neon());
+        assert_eq!(n.version, RECIPE_VERSION);
         assert_eq!(r.bags.inventory.len(), 12);
     }
 }

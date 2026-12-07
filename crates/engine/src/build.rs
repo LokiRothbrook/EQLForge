@@ -4,7 +4,7 @@ use crate::anims::{self, Anim, Frame};
 use crate::color::Remap;
 use crate::features;
 use crate::img::ops;
-use crate::recipe::{Recipe, Style};
+use crate::recipe::Recipe;
 use crate::skin::SkinFs;
 use anyhow::{bail, Result};
 use image::RgbaImage;
@@ -298,8 +298,15 @@ impl Builder {
         }
         progress(0.97, "Applying colors");
         self.finalize_textures();
-        if self.recipe.style != Style::Stock {
+        let l = &self.recipe.look;
+        let neon_xml = l.text == "neon" || l.gauges == "neon";
+        if neon_xml {
             features::xml_colors::apply_palette_xml(self);
+        }
+        // the player's own bar colors, used exactly (after the palette pass)
+        let k = features::tints::user_gauge_colors(self, !neon_xml || self.recipe.look.gauges != "neon");
+        if k > 0 {
+            self.say(format!("{k} bar colors set from your picks"));
         }
         self.say(format!("built in {:.1} s", t0.elapsed().as_secs_f32()));
         progress(1.0, "Done");

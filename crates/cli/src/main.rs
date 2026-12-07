@@ -39,15 +39,17 @@ fn main() -> Result<()> {
                     }
                     "--palette" => {
                         let p = recipe::palette_presets().into_iter().find(|p| p.id == args[i + 1]).context("unknown palette")?;
-                        r.palette = recipe::Palette { preset: p.id, main: p.main, accent: p.accent, light_background: p.light_background };
+                        let kind = if p.group == "Neon" { "neon" } else { "classic" };
+                        r.starting_look(kind, Some(&p));
                         i += 1;
                     }
                     "--name" => {
                         r.name = args[i + 1].clone();
                         i += 1;
                     }
-                    "--style" => {
-                        r.style = serde_json::from_str(&format!("\"{}\"", args[i + 1]))?;
+                    "--look" => {
+                        let pr = recipe::palette_presets().into_iter().find(|p| p.id == r.palette.preset);
+                        r.starting_look(&args[i + 1], pr.as_ref());
                         i += 1;
                     }
                     f if f.ends_with(".json") => r = Recipe::from_json(&std::fs::read_to_string(f)?)?,
@@ -72,9 +74,10 @@ fn main() -> Result<()> {
                 if p.ends_with(".json") {
                     r = Recipe::from_json(&std::fs::read_to_string(p)?)?;
                 } else if let Some(pr) = recipe::palette_presets().into_iter().find(|x| &x.id == p) {
-                    r.palette = recipe::Palette { preset: pr.id, main: pr.main, accent: pr.accent, light_background: pr.light_background };
-                } else if p == "stock" {
-                    r.style = recipe::Style::Stock;
+                    let kind = if pr.group == "Neon" { "neon" } else { "classic" };
+                    r.starting_look(kind, Some(&pr));
+                } else {
+                    r.starting_look(p, None);
                 }
             }
             let t = std::time::Instant::now();
@@ -114,6 +117,20 @@ fn main() -> Result<()> {
             }
             println!("wrote {} ({} KB)", out.display(), std::fs::metadata(&out)?.len() / 1024);
         }
+        "bgtiles" => {
+            use eqlforge_engine::paint::neon as N;
+            let out = args.get(1).context("give an output .png")?;
+            let presets = N::nebula_presets();
+            let mut sheet = image::RgbaImage::new(260 * (presets.len() as u32 + 1), 280);
+            image::imageops::overlay(&mut sheet, &image::imageops::resize(&N::paint_plain(0, 1.0), 256, 256, image::imageops::FilterType::Nearest), 0, 0);
+            for (i, p) in presets.iter().enumerate() {
+                let img = N::paint_background(1024, 0, p.seed, 1.0, &p.look);
+                let crop = image::imageops::crop_imm(&img, 0, 0, 512, 512).to_image();
+                let small = image::imageops::resize(&crop, 256, 256, image::imageops::FilterType::Triangle);
+                image::imageops::overlay(&mut sheet, &small, 260 * (i as i64 + 1), 0);
+            }
+            sheet.save(out)?;
+        }
         "backup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let s = settings::create_snapshot(&game, args.get(2).map(String::as_str).unwrap_or("Manual backup"), false)?;
@@ -125,7 +142,7 @@ fn main() -> Result<()> {
                 println!("{}  {}  {} files{}", s.id, s.label, s.files.len(), if s.automatic { "  (auto)" } else { "" });
             }
         }
-        _ => println!("usage: eqlforge detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--style neon|stock] | backup <game> [label] | backups <game>"),
+        _ => println!("usage: eqlforge detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|neon] | backup <game> [label] | backups <game>"),
     }
     Ok(())
 }

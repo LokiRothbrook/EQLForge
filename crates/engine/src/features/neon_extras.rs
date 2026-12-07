@@ -38,6 +38,15 @@ fn depth(side: &str, x: u32, y: u32, w: u32, h: u32) -> u32 {
 }
 
 pub fn rounded_frames(b: &mut Builder) -> Result<()> {
+    rounded_frames_with(b, true)
+}
+
+/// Same border lines, no outer glow (the "simple line" border).
+pub fn rounded_frames_line(b: &mut Builder) -> Result<()> {
+    rounded_frames_with(b, false)
+}
+
+fn rounded_frames_with(b: &mut Builder, glow: bool) -> Result<()> {
     let mut names: Vec<String> = b.anims.keys().filter(|n| n.starts_with("A_RoundedFrame")).cloned().collect();
     names.sort();
     let mut n = 0;
@@ -79,7 +88,7 @@ pub fn rounded_frames(b: &mut Builder) -> Result<()> {
                         } else if dd == start + 1 {
                             reg.put_pixel(xx, yy, Rgba([IN.0, IN.1, IN.2, 255]));
                         }
-                    } else if dd < start {
+                    } else if glow && dd < start {
                         let a = (160.0 * ((dd + 1) as f32 / (start + 1) as f32).powf(1.6)) as u8;
                         reg.put_pixel(xx, yy, Rgba([N::NEON.0, N::NEON.1, N::NEON.2, a]));
                     }
@@ -96,7 +105,8 @@ pub fn rounded_frames(b: &mut Builder) -> Result<()> {
             n += 1;
         }
         // the 1px transparent strip above titled windows -> soft glow row
-        for name in ["A_RoundedFrameWithTitleTopLeft", "A_RoundedFrameWithTitleTop", "A_RoundedFrameWithTitleTopRight"] {
+        let glow_names: &[&str] = if glow { &["A_RoundedFrameWithTitleTopLeft", "A_RoundedFrameWithTitleTop", "A_RoundedFrameWithTitleTopRight"] } else { &[] };
+        for &name in glow_names {
             if let Some(fr) = b.rect(name) {
                 if fr.w == 0 {
                     continue;
@@ -235,15 +245,23 @@ pub fn titles(b: &mut Builder) -> Result<()> {
     Ok(())
 }
 
-/// Painted background tiles are 1024px: declare the new size.
+/// Declare the painted background tiles' real sizes.
 pub fn bg_texture_info(b: &mut Builder) -> Result<()> {
     if b.recipe.background.material == "stock" {
         return Ok(());
     }
-    let x = b.fs.xml("EQUI_Animations.xml")?;
+    let mut sizes = vec![];
     for f in ["wnd_bg_light_rock.tga", "wnd_bg_dark_rock.tga", "wnd_bg_light_rock_inner.tga", "wnd_fg_dark_rock.tga", "wnd_bg_mid_rock.tga"] {
+        if let Some(t) = b.fs.tex.get(f).and_then(|t| t.as_ref()) {
+            if t.dirty {
+                sizes.push((f, t.img.width(), t.img.height()));
+            }
+        }
+    }
+    let x = b.fs.xml("EQUI_Animations.xml")?;
+    for (f, w, h) in sizes {
         let pat = format!(r#"(<TextureInfo item="{}">\s*<Size>\s*<CX>)\d+(</CX>\s*<CY>)\d+(</CY>)"#, regex::escape(f));
-        x.replace_all(&pat, |c| Some(format!("{}1024{}1024{}", crate::xml::cap(c, 1), crate::xml::cap(c, 2), crate::xml::cap(c, 3))));
+        x.replace_all(&pat, |c| Some(format!("{}{w}{}{h}{}", crate::xml::cap(c, 1), crate::xml::cap(c, 2), crate::xml::cap(c, 3))));
     }
     Ok(())
 }
