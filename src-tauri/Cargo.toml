@@ -26,3 +26,4 @@ tauri-plugin-process = "2"
 base64 = "0.22"
 rayon = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
+tauri-plugin-clipboard-manager = "2"

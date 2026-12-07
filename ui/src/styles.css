@@ -309,3 +309,9 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 /* list buttons that only show while the row is hovered (or reached with the keyboard) */
 .list .item .hover-only { opacity: 0; pointer-events: none; transition: opacity 0.12s; }
 .list .item:hover .hover-only, .list .item:focus-within .hover-only { opacity: 1; pointer-events: auto; }
+
+/* the app's own right-click menu (ContextMenu.tsx) */
+.ctxmenu { position: fixed; z-index: 1000; min-width: 150px; padding: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; }
+.ctxmenu button { all: unset; padding: 6px 12px; border-radius: 5px; font-size: 13px; color: var(--text); cursor: pointer; }
+.ctxmenu button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.ctxmenu button:disabled { opacity: 0.4; cursor: default; }

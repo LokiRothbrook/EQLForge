@@ -10,6 +10,9 @@ import icon from "./icon.png";
 import { checkOnStart, DONATE_URL, findUpdate, openLink, Release, setSelfUpdate, skippedVersion } from "./updates";
 import UpdateDialog from "./UpdateDialog";
 import CoffeeIcon from "./CoffeeIcon";
+import ContextMenu from "./ContextMenu";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type Screen = "overview" | "forge" | "backups" | "help" | "game";
 
@@ -104,12 +107,10 @@ export default function App() {
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let un: (() => void) | undefined;
-    import("@tauri-apps/api/event").then(({ listen }) =>
-      listen<string>("open-file", (e) => {
-        setPendingFile(e.payload);
-        requestScreen("overview");
-      }).then((f) => (un = f)),
-    );
+    listen<string>("open-file", (e) => {
+      setPendingFile(e.payload);
+      requestScreen("overview");
+    }).then((f) => (un = f));
     return () => un?.();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -132,17 +133,15 @@ export default function App() {
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let un: (() => void) | undefined;
-    import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-      getCurrentWindow()
-        .onCloseRequested((e) => {
-          const s = sessionRef.current;
-          if (s && !same(s.recipe, s.baseline)) {
-            e.preventDefault();
-            setClosing(true);
-          }
-        })
-        .then((f) => (un = f)),
-    );
+    getCurrentWindow()
+      .onCloseRequested((e) => {
+        const s = sessionRef.current;
+        if (s && !same(s.recipe, s.baseline)) {
+          e.preventDefault();
+          setClosing(true);
+        }
+      })
+      .then((f) => (un = f));
     return () => un?.();
   }, []);
   const exitApp = async () => {
@@ -150,7 +149,6 @@ export default function App() {
       setClosing(false);
       return;
     }
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().destroy();
   };
 
@@ -203,6 +201,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <ContextMenu />
       <header className="topbar">
         <div className="brand">
           <img src={icon} alt="" />
