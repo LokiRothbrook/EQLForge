@@ -277,10 +277,9 @@ pub struct TitleStyle<'a> {
 
 /// Title bar: metal rims top and bottom, a dark inset panel with metal
 /// scrollwork inlay. The game draws its minimize button over the left end and
-/// its help and close buttons over the right end, so the ends stay plain: a
-/// left cap at least `GEM_CAP_MIN` wide carries the gem (glow = pulse) at its
-/// far end, clear of the minimize button.
-pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
+/// its help and close buttons over the right end, so the end pieces are plain:
+/// the rims and the panel run straight to the window's edge (no gem, no stud).
+pub fn title_band(w: u32, cap: Cap, st: &TitleStyle) -> RgbaImage {
     let (h, k) = (16u32, 4usize);
     let (bw, bh) = (w as usize * k, h as usize * k);
     const PY: [f32; 10] = [0.0, 0.7, 1.6, 2.6, 3.0, 12.2, 12.8, 13.8, 14.8, 16.0];
@@ -304,17 +303,12 @@ pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
     for y in 0..bh {
         let ys = (y as f32 + 0.5) / kf;
         for x in 0..bw {
-            let xs = (x as f32 + 0.5) / kf;
             let i = y * bw + x;
             let mut v = interp(ys) * kf * 1.6;
             if cap == Cap::Middle {
                 let f = if ys > 4.0 && ys < 11.4 { fil[i] } else { 0.0 };
                 filv[i] = f;
                 v += f * kf * 0.35;
-            } else {
-                let ex = if cap == Cap::Left { xs } else { w as f32 - xs };
-                let endr = (ex / 3.0).clamp(0.0, 1.0);
-                v = v * (0.35 + 0.65 * endr.powf(0.6)) + (1.0 - endr) * kf * 0.6 * (-((ys - 8.0) / 6.0).powi(2)).exp();
             }
             hgt[i] = v;
         }
@@ -346,16 +340,8 @@ pub fn title_band(w: u32, cap: Cap, glow: f32, st: &TitleStyle) -> RgbaImage {
             out[i] = [rgb[0], rgb[1], rgb[2], 255.0];
         }
     }
-    let mut res = down(&out, bw, bh, k);
-    if cap == Cap::Left && w >= GEM_CAP_MIN {
-        ops::over_at(&mut res, &gem(10, st.gem, glow, &st.metal, true), w as i64 - 12, 3);
-    }
-    res
+    down(&out, bw, bh, k)
 }
-
-/// The game's minimize button covers about the first 19 px of a title bar, so
-/// the gem (10 px, 2 px from the cap's end) needs a left cap this wide.
-pub const GEM_CAP_MIN: u32 = 32;
 
 // ------------------------------------------------------------ widgets
 
