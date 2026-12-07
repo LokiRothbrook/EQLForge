@@ -163,6 +163,32 @@ fn spec_for(item: &str, w: i64, h: i64, titled: bool, title_h: i64) -> Size {
     Size::Slim
 }
 
+/// A framed panel inside a see-through window.
+struct Panel {
+    file: String,
+    top: String,
+    item: String,
+    tpl: String,
+    w: i64,
+    h: i64,
+}
+
+/// Size of a child anchored to all four sides of a `cw` x `ch` client area
+/// (None if it isn't, or comes out empty).
+fn stretched(x: &crate::xml::XFile, item: &str, cw: i64, ch: i64) -> Option<(i64, i64)> {
+    if x.get(item, "AutoStretch").as_deref() != Some("true") {
+        return None;
+    }
+    let flag = |tag: &str, d: bool| x.get(item, tag).map(|v| v == "true").unwrap_or(d);
+    let off = |tag: &str| x.get(item, tag).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    // stretching with the window: left and top from the left/top, right and bottom from the right/bottom
+    if !flag("LeftAnchorToLeft", true) || flag("RightAnchorToLeft", true) || !flag("TopAnchorToTop", true) || flag("BottomAnchorToTop", true) {
+        return None;
+    }
+    let (w, h) = (cw - off("LeftAnchorOffset") - off("RightAnchorOffset"), ch - off("TopAnchorOffset") - off("BottomAnchorOffset"));
+    (w > 20 && h > 20).then_some((w, h))
+}
+
 pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     let tr = trim(b);
     let class = b.recipe.palette.preset.strip_prefix("fantasy-").unwrap_or("").to_string();
@@ -263,6 +289,29 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
         }
     }
 
+    // the player and target windows are see-through (invisible frame) around
+    // a framed bars panel: the panel gets a slim ornate frame instead, and the
+    // window grows by the extra thickness (the panel is anchored to its edges)
+    let mut panels: Vec<Panel> = vec![];
+    for f in b.fs.xml_names() {
+        let lf = f.to_ascii_lowercase();
+        let (top, panel) = if lf.starts_with("equi_playerwindow") {
+            ("PlayerWindow", "PlayerSubWindow")
+        } else if lf.starts_with("equi_targetwindow") {
+            ("TargetWindow", "TargetSubWindow")
+        } else {
+            continue;
+        };
+        let x = b.fs.xml(&f)?;
+        let (Some(ptpl), Some(wtpl), Some((ww, wh))) = (x.get(panel, "DrawTemplate"), x.get(top, "DrawTemplate"), x.get_size(top)) else { continue };
+        if !metrics.get(&ptpl).map(|m| m.1).unwrap_or(false) || x.get(panel, "Style_Border").as_deref() != Some("true") {
+            continue;
+        }
+        let Some((wm, _)) = metrics.get(&wtpl).copied() else { continue };
+        let Some((pw, ph)) = stretched(x, panel, ww - wm.l - wm.r, wh - wm.t - wm.b) else { continue };
+        panels.push(Panel { file: f.clone(), top: top.into(), item: panel.into(), tpl: ptpl, w: pw, h: ph });
+    }
+
     let mut bank = Bank { st: &st, tiles: HashMap::new(), crests: HashMap::new(), items: vec![], have: HashMap::new() };
     let mut templates: Vec<(String, String, HashMap<&'static str, String>)> = vec![];
     let mut made: HashMap<String, ()> = HashMap::new();
@@ -287,6 +336,22 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
             templates.push((new_tpl.clone(), wn.tpl.clone(), parts));
         }
         edits.push((wn.file.clone(), wn.item.clone(), new_tpl, w, h, dw, dh, !wn.border));
+    }
+
+    let mut panel_edits: Vec<(String, String, String, String, i64, i64)> = vec![];
+    for pn in &panels {
+        let (old, _) = metrics[&pn.tpl];
+        let sz = Size::Slim;
+        let t = sz.t() as i64;
+        let (dw, dh) = ((t - old.l) + (t - old.r), (t - old.t) + (t - old.b));
+        let (w, h) = (pn.w + dw, pn.h + dh);
+        counts[sz as usize] += 1;
+        let parts = bank.window_parts(sz, w, h, false, 0, false);
+        let new_tpl = format!("{}_EFO{}{w}x{h}", pn.tpl, sz.tag());
+        if made.insert(new_tpl.clone(), ()).is_none() {
+            templates.push((new_tpl.clone(), pn.tpl.clone(), parts));
+        }
+        panel_edits.push((pn.file.clone(), pn.top.clone(), pn.item.clone(), new_tpl, dw, dh));
     }
 
     // pack the pieces into texture pages (shelves, tallest first)
@@ -382,9 +447,23 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
             }
         }
     }
+    for (file, top, item, tpl, dw, dh) in &panel_edits {
+        let x = b.fs.xml(file)?;
+        x.set(item, "DrawTemplate", tpl);
+        if let Some((w, h)) = x.get_size(top) {
+            x.set_size(top, w + dw, h + dh);
+        }
+        for (tag, d) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
+            if let Some(v) = x.get(top, tag).and_then(|v| v.parse::<i64>().ok()) {
+                if v > 0 && *d != 0 {
+                    x.set(top, tag, v + d);
+                }
+            }
+        }
+    }
     b.say(format!(
         "ornate borders: {deco} with {corner} corners on {} windows ({} thick, {} medium, {} slim), {} window sizes, {} pieces on {n_pages} textures",
-        edits.len(),
+        edits.len() + panel_edits.len(),
         counts[0],
         counts[1],
         counts[2],

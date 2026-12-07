@@ -58,7 +58,12 @@ pub fn metal_frames(b: &mut Builder) -> Result<()> {
         if name.replace("WithTitle", "").contains("Title") {
             continue;
         }
-        // the "Trans" copies (drawn while a window is faded) get the same art
+        // the "Trans" copies stay invisible, as in the game: they frame the
+        // whole see-through player, target and pet windows (buff rows and
+        // all), whose bars panels have their own frame
+        if name.contains("Trans") {
+            continue;
+        }
         let core = name.replace("A_RoundedFrame", "").replace("A_BorderFrame", "").replace("WithTitle", "").replace("Tooltip", "").replace("Trans", "");
         let Some(side) = FRAME_SIDES.iter().find(|s| **s == core).copied() else { continue };
         let Some(fr) = b.rect(name) else { continue };
