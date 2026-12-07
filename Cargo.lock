@@ -1064,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "eqlforge"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "eqlforge-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "eqlforge-engine",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "eqlforge-engine"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
