@@ -10,7 +10,12 @@ pub fn apply_palette_xml(b: &mut Builder) {
     if !remap.is_identity() {
         let open = rx(r#"<(\w+)\s+item\s*=\s*"([^"]+)"\s*>"#);
         let color = rx(r"(<R>\s*)(\d+)(\s*</R>\s*<G>\s*)(\d+)(\s*</G>\s*<B>\s*)(\d+)(\s*</B>)");
-        let exclude = Regex::new(r"(?i)^(NN|EF)_.*(Lbl|Bag\d)").unwrap();
+        let exclude = Regex::new(r"(?i)^(NN|EF)_.*(Lbl|Cap|Sl|Bag\d)").unwrap();
+        // the tag holding a color (text colors end in "Color", tints in "Tint")
+        let holder = rx(r"<(\w+)>\s*(?:<Alpha>\s*\d+\s*</Alpha>\s*)?$");
+        let guard = !b.recipe.palette.light_background;
+        let accent = crate::color::parse_hex(&b.recipe.palette.accent).unwrap_or(crate::color::DESIGN_ACCENT);
+        let mut lifted = 0;
         let mut n = 0;
         for name in b.fs.xml_names() {
             let Ok(x) = b.fs.xml(&name) else { continue };
@@ -37,7 +42,15 @@ pub fn apply_palette_xml(b: &mut Builder) {
                     let nb = color.replace_all(block, |cc: &regex::bytes::Captures| {
                         let p = |i| cap(cc, i).parse::<u32>().unwrap_or(0).min(255) as u8;
                         let old = (p(2), p(4), p(6));
-                        let new = remap.remap_rgb(old, true);
+                        let mut new = remap.remap_rgb(old, true);
+                        // light text the palette turned dark (a near-black main color) would
+                        // vanish on a dark window: use the accent, about as bright as before
+                        let start = cc.get(0).unwrap().start();
+                        let is_text = holder.captures(&block[..start]).is_some_and(|h| cap(&h, 1).ends_with("Color"));
+                        if guard && is_text && lum(old) >= 0.45 && lum(new) < 0.30 {
+                            new = brighten(accent, lum(old).clamp(0.5, 0.8));
+                            lifted += 1;
+                        }
                         if new != old {
                             n += 1;
                         }
@@ -57,5 +70,24 @@ pub fn apply_palette_xml(b: &mut Builder) {
             }
         }
         b.say(format!("palette: {n} XML colors re-themed"));
+        if lifted > 0 {
+            b.say(format!("palette: {lifted} text colors too dark to read now use the accent"));
+        }
     }
+}
+
+fn lum(c: (u8, u8, u8)) -> f32 {
+    (0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32) / 255.0
+}
+
+/// `c` mixed toward white until its luminance reaches `target`.
+fn brighten(c: (u8, u8, u8), target: f32) -> (u8, u8, u8) {
+    let mut out = c;
+    for i in 0..=20 {
+        out = crate::img::ops::lerp_rgb(c, (255, 255, 255), i as f32 / 20.0);
+        if lum(out) >= target {
+            break;
+        }
+    }
+    out
 }

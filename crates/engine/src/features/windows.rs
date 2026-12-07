@@ -34,13 +34,6 @@ fn cbox(nl: &str, kind: &str, item: &str, w: i64, top: i64, bottom: i64, inner: 
     format!("\t<{kind} item = \"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>{top}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}{inner}\t</{kind}>{nl}", bottom - top)
 }
 
-fn menus(nl: &str, items: &[(u32, &str, &str, bool)]) -> String {
-    items
-        .iter()
-        .map(|(id, piece, text, on)| format!("\t\t<Menus>{nl}\t\t\t<ID>{id}</ID>{nl}\t\t\t<Pieces>{piece}</Pieces>{nl}\t\t\t<Text>{text}</Text>{nl}\t\t\t<Default>{on}</Default>{nl}\t\t</Menus>{nl}"))
-        .collect()
-}
-
 pub(crate) fn info_box(nl: &str, item: &str, w: i64, top: i64, bottom: i64, rows: &[&str]) -> String {
     let inner = format!(
         "\t\t<Style_Border>false</Style_Border>{nl}\t\t<Style_VScroll>false</Style_VScroll>{nl}\t\t<Style_Dividers>false</Style_Dividers>{nl}\t\t<Style_TransparentControl>true</Style_TransparentControl>{nl}\t\t<ResizeLast>false</ResizeLast>{nl}\t\t<Spacing>0</Spacing>{nl}{}",
@@ -82,14 +75,16 @@ pub fn compass(b: &mut Builder) -> Result<()> {
     defs += &crow(nl, &rows[1], w, ROWS[1], &[format!("{p}_ZoneLabel")]);
     defs += &crow(nl, &rows[2], w, ROWS[2], &[format!("{p}_NorrathTime")]);
     defs += &crow(nl, &rows[3], w, ROWS[3], &[format!("{p}_LocalTime")]);
-    let in_h = STRIP_H + 1 + ROWS.iter().sum::<i64>();
-    let rr: Vec<&str> = rows.iter().map(|s| s.as_str()).collect();
-    defs += &info_box(nl, &format!("{p}_CmpInfo"), w, STRIP_H + 1, in_h, &rr);
+    // Only the rows switched on in the app: <Menus> toggles on the compass
+    // show up in every window's right-click menu in EQL.
+    let on = [c.show_location, c.show_zone, c.show_norrath_time, c.show_local_time];
+    let start_h = STRIP_H + if on.iter().any(|v| *v) { 1 } else { 0 } + ROWS.iter().zip(on).filter(|(_, o)| *o).map(|(h, _)| *h).sum::<i64>();
+    let in_h = start_h;
+    let rr: Vec<&str> = rows.iter().zip(on).filter(|(_, o)| *o).map(|(s, _)| s.as_str()).collect();
+    defs += &info_box(nl, &format!("{p}_CmpInfo"), w, STRIP_H + 1, in_h.max(STRIP_H + 1), &rr);
     defs += &cbox(nl, "DragBox", &format!("{p}_CmpDrag"), w, 0, in_h, "");
     x.insert_before_item("CompassWindow", &defs);
     x.anchors("CMPW_Overlay", 0, STRIP_H, 0, 0, true, true, true, false);
-    let on = [c.show_location, c.show_zone, c.show_norrath_time, c.show_local_time];
-    let start_h = STRIP_H + if on.iter().any(|v| *v) { 1 } else { 0 } + ROWS.iter().zip(on).filter(|(_, o)| *o).map(|(h, _)| *h).sum::<i64>();
     x.set_size("CompassWindow", w + 10, start_h + 10);
     x.set("CompassWindow", "Style_Sizable", "true");
     for (tag, v) in [("MinHSize", w), ("MaxHSize", w), ("MinVSize", STRIP_H), ("MaxVSize", in_h)] {
@@ -97,19 +92,13 @@ pub fn compass(b: &mut Builder) -> Result<()> {
     }
     x.add_piece("CompassWindow", &format!("VerticalLayoutBox:{p}_CmpInfo"));
     x.add_piece("CompassWindow", &format!("DragBox:{p}_CmpDrag"));
-    let m = menus(nl, &[(1, &rows[0], "Show location", on[0]), (2, &rows[1], "Show zone name", on[1]), (3, &rows[2], "Show Norrath time", on[2]), (4, &rows[3], "Show local time", on[3])]);
-    if let Some(body) = x.body("CompassWindow") {
-        let nb = format!("{}{nl}{m}\t", body.trim_end());
-        x.put_body("CompassWindow", &nb);
-    }
-    b.say("compass: location, zone, Norrath + local time rows (toggles)");
+    b.say("compass: location, zone, Norrath + local time rows");
     Ok(())
 }
 
 /// The compass window as a big digital clock (local time), with optional
 /// small rows for Norrath time and the zone. The compass strip pieces stay
 /// defined (the window code expects them) but are shrunk to nothing.
-/// NEW: not yet tested in game.
 fn big_clock(b: &mut Builder) -> Result<()> {
     let c = b.recipe.compass.clone();
     let x = b.fs.xml("EQUI_CompassWindow.xml")?;
@@ -120,20 +109,27 @@ fn big_clock(b: &mut Builder) -> Result<()> {
         x.set_size(it, 0, 0);
     }
     let p = "EF";
-    let time_c = (240, 234, 255);
+    // the time in the accent color, exactly ("Lbl" keeps the palette pass off it); very dark
+    // accents are lifted just enough to read on a dark window
+    let accent = crate::color::parse_hex(&b.recipe.palette.accent).unwrap_or(crate::color::DESIGN_ACCENT);
+    let lum = (0.2126 * accent.0 as f32 + 0.7152 * accent.1 as f32 + 0.0722 * accent.2 as f32) / 255.0;
+    let time_c = if lum < 0.12 { crate::img::ops::lerp_rgb(accent, (255, 255, 255), (0.12 - lum) / 0.12 * 0.45) } else { accent };
     let rows = [format!("{p}_ClkLocal"), format!("{p}_ClkNorrath"), format!("{p}_ClkZone")];
-    let mut defs = clabel(nl, &format!("{p}_ClkLocalTime"), Some(1024), "", 0, w, "C", time_c, big_h, 6);
+    let mut defs = clabel(nl, &format!("{p}_ClkTimeLbl"), Some(1024), "", 0, w, "C", time_c, big_h, 6);
     defs += &clabel(nl, &format!("{p}_ClkNorrathTime"), Some(1025), "", 0, w, "C", (206, 196, 236), 13, 1);
     defs += &clabel(nl, &format!("{p}_ClkZoneLabel"), Some(1020), "", 0, w, "C", (226, 206, 255), 13, 1);
-    defs += &crow(nl, &rows[0], w, big_h, &[format!("{p}_ClkLocalTime")]);
+    defs += &crow(nl, &rows[0], w, big_h, &[format!("{p}_ClkTimeLbl")]);
     defs += &crow(nl, &rows[1], w, 13, &[format!("{p}_ClkNorrathTime")]);
     defs += &crow(nl, &rows[2], w, 13, &[format!("{p}_ClkZoneLabel")]);
-    let in_h = big_h + 13 + 13;
-    let rr: Vec<&str> = rows.iter().map(|s| s.as_str()).collect();
+    // Only the rows switched on in the app (no <Menus> toggles: EQL shows
+    // them in every window's right-click menu).
+    let on = [true, c.show_norrath_time, c.show_zone];
+    let start_h = big_h + if c.show_norrath_time { 13 } else { 0 } + if c.show_zone { 13 } else { 0 };
+    let in_h = start_h;
+    let rr: Vec<&str> = rows.iter().zip(on).filter(|(_, o)| *o).map(|(s, _)| s.as_str()).collect();
     defs += &info_box(nl, &format!("{p}_ClkInfo"), w, 0, in_h, &rr);
     defs += &cbox(nl, "DragBox", &format!("{p}_ClkDrag"), w, 0, in_h, "");
     x.insert_before_item("CompassWindow", &defs);
-    let start_h = big_h + if c.show_norrath_time { 13 } else { 0 } + if c.show_zone { 13 } else { 0 };
     x.set_size("CompassWindow", w + 10, start_h + 10);
     x.set("CompassWindow", "Style_Sizable", "true");
     for (tag, v) in [("MinHSize", w), ("MaxHSize", w), ("MinVSize", big_h), ("MaxVSize", in_h)] {
@@ -141,11 +137,6 @@ fn big_clock(b: &mut Builder) -> Result<()> {
     }
     x.add_piece("CompassWindow", &format!("VerticalLayoutBox:{p}_ClkInfo"));
     x.add_piece("CompassWindow", &format!("DragBox:{p}_ClkDrag"));
-    let m = menus(nl, &[(1, &rows[1], "Show Norrath time", c.show_norrath_time), (2, &rows[2], "Show zone name", c.show_zone)]);
-    if let Some(body) = x.body("CompassWindow") {
-        let nb = format!("{}{nl}{m}\t", body.trim_end());
-        x.put_body("CompassWindow", &nb);
-    }
     b.say("compass replaced by a big digital clock (new: test in game)");
     Ok(())
 }

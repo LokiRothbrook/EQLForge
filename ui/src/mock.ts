@@ -19,7 +19,7 @@ const recipe = {
   gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
   cursors: { set: "neon", fill: null, border: null, glow: null, glowOn: true },
   targetRing: { style: "plasma" },
-  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10).concat(Array(8).fill(0)), colors: [], bankColors: [], bankPreview: false },
+  bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
   spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},
@@ -32,11 +32,18 @@ const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI",
 
 const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="606"><rect width="360" height="606" fill="#24302b"/><rect x="16" y="16" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="118" width="328" height="56" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="184" width="328" height="236" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="180" y="202" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text><rect x="16" y="430" width="328" height="160" rx="6" fill="#120a1f" stroke="#9648fa"/></svg>')}`;
 
+// Real renders can be handed in for screenshots (scripts/screenshots.mjs):
+// window.__eqlfMock = { preview: dataUrl, closeup: { icons: dataUrl, ... } }
+const realShot = (kind?: string): string | undefined => {
+  const m = (globalThis as any).__eqlfMock;
+  return kind ? m?.closeup?.[kind] : m?.preview;
+};
+
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
     case "get_config": { const w = new URLSearchParams(location.search).get("welcome") === "1"; return { gamePath: w ? null : install.path, recipe: w ? null : { ...structuredClone(recipe), name: "MyFirstUI" }, welcomed: !w, baseline: null, editingId: null, migrated: false }; }
-    case "list_uis": return uis.map((u) => ({ ...structuredClone(u), name: u.recipe.name, needsBuild: JSON.stringify(u.built) !== JSON.stringify(u.recipe), preview: previewSvg }));
+    case "list_uis": return uis.map((u) => ({ ...structuredClone(u), name: u.recipe.name, needsBuild: JSON.stringify(u.built) !== JSON.stringify(u.recipe), preview: realShot() ?? previewSvg }));
     case "ui_name_problem": return uis.some((u) => u.id !== _args.id && u.recipe.name.toLowerCase() === _args.recipe.name.toLowerCase()) ? `You already have a UI called ${_args.recipe.name}.` : null;
     case "save_ui": {
       if (uis.some((u) => u.id !== _args.id && u.recipe.name.toLowerCase() === _args.recipe.name.toLowerCase())) throw `You already have a UI called ${_args.recipe.name}. Pick another name on the Starting look page.`;
@@ -83,13 +90,14 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "palette_presets": return presets;
     case "default_recipe": return structuredClone(recipe);
     case "validate_recipe": return [];
-    case "preview": case "closeup": return previewSvg;
+    case "preview": return realShot() ?? previewSvg;
+    case "closeup": return realShot(_args?.kind) ?? realShot() ?? previewSvg;
     case "liquid_frames": return [previewSvg];
     case "list_snapshots": return snaps;
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
     case "game_running": return false;
-    case "find_outputfiles": return [{ file: "/games/EverQuest-Legends/Xaelin_qeynos-Inventory.txt", character: "Xaelin (qeynos)", modified: "2026-12-05 21:14", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0], bank: [10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0], inventoryBags: [], bankBags: [] }];
+    case "find_outputfiles": return [{ file: "/games/EverQuest-Legends/Xaelin_qeynos-Inventory.txt", character: "Xaelin (qeynos)", modified: "2026-12-05 21:14", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0], bank: [10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], inventoryBags: [], bankBags: [] }];
     case "cursor_preview": return previewSvg;
     case "ring_list": return [{ id: "stock", label: "Game's own" }, { id: "plasma", label: "Neon plasma (con colored)" }, { id: "class:necromancer", label: "Necromancer: bones" }];
     case "ring_preview": return null;

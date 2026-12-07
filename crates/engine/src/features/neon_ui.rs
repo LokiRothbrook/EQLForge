@@ -13,7 +13,9 @@ use image::{GrayImage, RgbaImage};
 use rand::{Rng, SeedableRng};
 
 pub const CHECK_TEXT: Rgb = (255, 150, 236);
-pub const HOVER_TEXT: Rgb = (206, 150, 255);
+/// Hover text: the light accent design color, so it follows your accent (a main-colored
+/// hover vanishes on dark palettes).
+pub const HOVER_TEXT: Rgb = (255, 150, 236);
 
 fn color_block(nl: &str, tag: &str, c: Rgb) -> String {
     format!("<{tag}>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</{tag}>", c.0, c.1, c.2)

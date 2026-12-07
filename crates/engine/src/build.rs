@@ -65,6 +65,14 @@ impl Builder {
         // "exact": art painted in its final colors (Heraldry metal and gems)
         self.part_ids.push("exact".into());
         self.part_remaps.push(Remap::identity());
+        // "controls": title bar buttons and scroll arrows, in the accent color so they stay
+        // visible on dark main colors (see features::neon_base::accent_controls)
+        let mut ctl = self.recipe.palette.clone();
+        ctl.main = self.button_color();
+        ctl.accent = ctl.main.clone();
+        ctl.preset = "custom".into();
+        self.part_ids.push("controls".into());
+        self.part_remaps.push(ctl.remap());
         let mut parts = self.recipe.parts.clone();
         // "use my own border color" = the frames part's main color
         if let Some(bc) = self.recipe.frames.border_color.clone() {
@@ -97,6 +105,34 @@ impl Builder {
             self.part_ids.push(id);
             self.part_remaps.push(p.remap());
         }
+    }
+
+    /// The title bar buttons' color: the user's pick, else the accent, moved away from the
+    /// title bar color when the two are too alike to tell apart.
+    fn button_color(&self) -> String {
+        use crate::color::parse_hex;
+        let r = &self.recipe;
+        if let Some(c) = r.title_bars.button_color.clone().filter(|c| parse_hex(c).is_some()) {
+            return c;
+        }
+        let accent = parse_hex(&r.palette.accent).unwrap_or(crate::color::DESIGN_ACCENT);
+        // the bar: its own color for "Game's own, custom color", else the main color
+        let bar_hex = if r.look.titles == "tinted" {
+            r.title_bars.color.clone().or_else(|| r.frames.border_color.clone()).unwrap_or_else(|| r.palette.main.clone())
+        } else {
+            r.palette.main.clone()
+        };
+        let bar = parse_hex(&bar_hex).unwrap_or((0, 0, 0));
+        let lum = |c: crate::img::ops::Rgb| (0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32) / 255.0;
+        let toward = if lum(bar) > 0.55 { (0, 0, 0) } else { (255, 255, 255) };
+        let mut c = accent;
+        for i in 0..=10 {
+            c = crate::img::ops::lerp_rgb(accent, toward, i as f32 * 0.08);
+            if (lum(c) - lum(bar)).abs() >= 0.22 {
+                break;
+            }
+        }
+        format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)
     }
 
     /// Run `f` with painted pixels attributed to part `id` (advanced mode).

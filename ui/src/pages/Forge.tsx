@@ -50,6 +50,8 @@ interface Props {
   save: () => Promise<boolean>;
   /** The current recipe was just built: save it as built. */
   markBuilt: () => Promise<boolean>;
+  /** Leave the Forge for My UIs (asks first about unsaved edits). */
+  done?: () => void;
   myPresets?: PalettePreset[];
   reloadMyPresets?: () => void;
   missing?: string[];
@@ -75,6 +77,8 @@ export default function Forge(props: Props) {
   const gateHint = !picked ? "Pick a starting look to continue. Default keeps the game's own look." : nameBad ? "Fix the name of your UI to continue." : "";
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<Section>("colors");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }); }, [step, section]);
   const ready = !!p.install?.ok;
   // a new UI counts as unsaved even before it's changed
   const unsaved = p.dirty || !p.savedId;
@@ -94,6 +98,7 @@ export default function Forge(props: Props) {
   return (
     <div className={`forge ${previewOpen ? "" : "nopreview"}`}>
       <aside className="steps">
+        {/* pinned: the editing box never scrolls away; the steps below scroll on their own */}
         <div className="editing">
           <div className="faint small">Editing</div>
           <div className="ellipsis" title={p.recipe.name}>{p.recipe.name}</div>
@@ -110,6 +115,7 @@ export default function Forge(props: Props) {
             }}>Build</button>
           </div>
         </div>
+        <div className="steps-nav">
         <StepBtn n={1} label="Starting look" sub="Name and style" active={step === "look"} done={false} onClick={() => go("look")} />
         <StepBtn n={2} label="Customize" sub="Colors & features" active={step === "customize"} done={false} disabled={!canGo} onClick={() => go("customize")} />
         {step === "customize" && (
@@ -122,55 +128,58 @@ export default function Forge(props: Props) {
           </div>
         )}
         <StepBtn n={3} label="Build & install" sub="Write your UI" active={step === "build"} done={false} disabled={!canGo} onClick={() => go("build")} />
+        </div>
       </aside>
 
       <section className="content">
-        <div className="section">
-          {ready && missing.length > 0 && (
-            <div className="notice bad">
-              Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.
-              <div className="row" style={{ marginTop: 8 }}>
-                <button className="btn small" onClick={() => { setStep("customize"); setSection("background"); }}>Fix it in Backgrounds</button>
+        <div className="content-scroll" ref={scrollRef}>
+          <div className="section">
+            {ready && missing.length > 0 && (
+              <div className="notice bad">
+                Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.
+                <div className="row" style={{ marginTop: 8 }}>
+                  <button className="btn small" onClick={() => { setStep("customize"); setSection("background"); }}>Fix it in Backgrounds</button>
+                </div>
               </div>
-            </div>
-          )}
-          {step === "look" && <LookStep {...p} picked={picked} onPicked={() => setLookPicked(true)} />}
-          {step === "customize" && <Customize {...p} section={section} impl={impl} />}
-          {step === "build" && <BuildStep {...p} autoBuild={autoBuild} />}
-          {step !== "build" && (
-            <div className="row" style={{ marginTop: 20 }}>
-              {step === "customize" && SECTIONS.findIndex((x) => x.id === section) > 0 && (
-                <button className="btn" onClick={() => setSection(SECTIONS[SECTIONS.findIndex((x) => x.id === section) - 1].id)}>Back</button>
-              )}
-              {(() => {
-                const i = SECTIONS.findIndex((x) => x.id === section);
-                const next = step === "customize" && i < SECTIONS.length - 1 ? SECTIONS[i + 1] : null;
-                // Experimental is opt-in: the section before it goes straight to building
-                const toBuild = step === "customize" && (!next || next.id === "experimental");
-                const top = () => document.querySelector(".content")?.scrollTo({ top: 0 });
-                return (
-                  <>
-                    <button className="btn primary" disabled={step === "look" && !canGo} onClick={() => {
-                      if (step === "look") {
-                        setSection(SECTIONS[0].id);
-                        setStep("customize");
-                      } else if (toBuild) setStep("build");
-                      else if (next) setSection(next.id);
-                      top();
-                    }}>
-                      {step === "look" ? "Next: customize" : toBuild ? "Next: build & install" : `Next: ${next!.label}`}
-                    </button>
-                    {next?.id === "experimental" && (
-                      <button className="btn" onClick={() => { setSection("experimental"); top(); }}>Experimental options</button>
-                    )}
-                  </>
-                );
-              })()}
-              {step === "look" && !canGo && <span className="hint">{gateHint}</span>}
-              {step === "customize" && <span className="hint">Section {SECTIONS.findIndex((x) => x.id === section) + 1} of {SECTIONS.length}</span>}
-            </div>
-          )}
+            )}
+            {step === "look" && <LookStep {...p} picked={picked} onPicked={() => setLookPicked(true)} />}
+            {step === "customize" && <Customize {...p} section={section} impl={impl} />}
+            {step === "build" && <BuildStep {...p} autoBuild={autoBuild} />}
+          </div>
         </div>
+        {(() => {
+          const i = SECTIONS.findIndex((x) => x.id === section);
+          const next = step === "customize" && i < SECTIONS.length - 1 ? SECTIONS[i + 1] : null;
+          // Experimental is opt-in: the section before it goes straight to building
+          const toBuild = step === "customize" && (!next || next.id === "experimental");
+          const back = step === "build" ? () => setStep("customize") : step === "customize" ? () => (i > 0 ? setSection(SECTIONS[i - 1].id) : setStep("look")) : null;
+          const backLabel = step === "build" ? "Back to Customize" : step === "customize" ? (i > 0 ? `Back to ${SECTIONS[i - 1].label}` : "Back to Starting look") : "";
+          return (
+            <div className="navbar">
+              <button className="btn" disabled={!back} title={back ? backLabel : undefined} onClick={() => back?.()}>‹ Back</button>
+              <span className="hint grow center">
+                {step === "look" && !canGo ? gateHint : step === "customize" ? `Section ${i + 1} of ${SECTIONS.length}` : ""}
+              </span>
+              {next?.id === "experimental" && (
+                <button className="btn" title="Opt-in options that are still being tested" onClick={() => setSection("experimental")}>Experimental</button>
+              )}
+              {step === "build" && p.done && (
+                <button className="btn primary" title="Back to My UIs" onClick={() => p.done?.()}>Done ✓</button>
+              )}
+              {step !== "build" && (
+                <button className="btn primary" disabled={step === "look" && !canGo} onClick={() => {
+                  if (step === "look") {
+                    setSection(SECTIONS[0].id);
+                    setStep("customize");
+                  } else if (toBuild) setStep("build");
+                  else if (next) setSection(next.id);
+                }}>
+                  {step === "look" ? "Next: customize" : toBuild ? "Next: build & install" : `Next: ${next!.label}`} ›
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {previewOpen ? (
@@ -216,6 +225,26 @@ const CLASS_METAL: Record<string, string> = {
 
 /** Trim metal for every Fantasy metal part: the class's metal, one made
  * from your colors or any color, or one of the named metals. */
+/** A color that can follow the UI's colors: null = the set's own, "main", "accent" or "#rrggbb". */
+function FollowColor(p: { label: string; value: string | null | undefined; own: string; fallback: string; noAccent?: boolean; disabled?: boolean; onChange: (v: string | null) => void }) {
+  const v = p.value || "";
+  const mode = v.startsWith("#") ? "#" : v;
+  return (
+    <div className="row" style={{ gap: 6, alignItems: "flex-end" }}>
+      <div className="field" style={{ margin: 0 }}>
+        <label>{p.label}</label>
+        <select value={mode} disabled={p.disabled} onChange={(e) => { const m = e.target.value; p.onChange(m === "" ? null : m === "#" ? p.fallback : m); }} style={{ minWidth: 150 }}>
+          <option value="">{p.own}</option>
+          <option value="main">My main color</option>
+          {!p.noAccent && <option value="accent">My accent color</option>}
+          <option value="#">Custom color</option>
+        </select>
+      </div>
+      {mode === "#" && !p.disabled && <input type="color" value={v} onChange={(e) => p.onChange(e.target.value)} title={`${p.label} color`} style={{ height: 34, width: 44 }} />}
+    </div>
+  );
+}
+
 function MetalPicker(p: Props) {
   const r = p.recipe;
   const cls = r.palette.preset.startsWith("fantasy-") ? r.palette.preset.slice(8) : "";
@@ -450,8 +479,6 @@ function LookStep(p: Props & { picked: boolean; onPicked: () => void }) {
         </div>
       </div>
 
-      <FantasyCard {...p} start={start} groups={groups} isDefault={isDefault} picked={p.picked} />
-
       <div className="card">
         <h3>Neon</h3>
         <p className="small muted">NeonNorrath: glowing borders, glass buttons, a nebula background, liquid bars, neon cursors and target ring.</p>
@@ -464,6 +491,8 @@ function LookStep(p: Props & { picked: boolean; onPicked: () => void }) {
           ))}
         </div>
       </div>
+
+      <FantasyCard {...p} start={start} groups={groups} isDefault={isDefault} picked={p.picked} />
 
       {(p.myPresets?.length ?? 0) > 0 && (
         <div className="card">
@@ -518,6 +547,23 @@ function NameCard(p: Props) {
   );
 }
 
+// On the game's own look, picking colors switches to the Classic parts so the colors show (as if a
+// Classic look had been picked in step 2). Picking the game's Default colors on an unchanged
+// Classic look goes back to the game's own parts.
+const isStockLook = (r: Recipe) => Object.entries(r.look).every(([k, v]) => k === "tintStrength" || v === "stock");
+async function pickColors(p: Props, palette: Recipe["palette"]) {
+  const r = p.recipe;
+  const next = { ...r, palette };
+  if (palette.preset === "default") {
+    const classic = await api.startingLook(r, "classic", null);
+    const same = r.background.material === "plain" && (Object.keys(classic.look) as (keyof Recipe["look"])[]).every((k) => classic.look[k] === r.look[k]);
+    if (same) return p.setRecipe(await api.startingLook(next, "default", null));
+  } else if (isStockLook(r)) {
+    return p.setRecipe(await api.startingLook(next, "classic", null));
+  }
+  p.setRecipe(next);
+}
+
 // ------------------------------------------------------------------ step 3
 function Customize(p: Props & { section: Section; impl: (k: string) => boolean }) {
   const r = p.recipe;
@@ -526,20 +572,18 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
   const L = r.look;
   const autoWeapon = CLASS_WEAPON[r.palette.preset.startsWith("fantasy-") ? r.palette.preset.slice(8) : ""] ?? "sword";
   const setLook = (patch: Partial<Recipe["look"]>) => set({ look: { ...L, ...patch } });
-  const allStock = Object.entries(L).every(([k, v]) => k === "tintStrength" || v === "stock");
 
   const body = (() => {
     switch (p.section) {
       case "colors":
         return (
           <>
-            {allStock && <div className="notice">Every part is still the game's own, so these colors don't show yet. They color the parts you switch on in the next sections (borders, title bars, buttons...) and anything set to "tinted".</div>}
             <div className="card">
               <h3>Main and accent colors</h3>
               <p className="small muted">The main color is used for frames and glows, the accent for highlights and pressed buttons. Health, mana, con colors and bag colors keep their own colors.</p>
               <div className="row" style={{ marginTop: 10 }}>
-                <ColorInput label="Main" value={r.palette.main} onChange={(v) => set({ palette: { ...r.palette, main: v, preset: "custom" } })} />
-                <ColorInput label="Accent" value={r.palette.accent} onChange={(v) => set({ palette: { ...r.palette, accent: v, preset: "custom" } })} />
+                <ColorInput label="Main" value={r.palette.main} onChange={(v) => pickColors(p, { ...r.palette, main: v, preset: "custom" })} />
+                <ColorInput label="Accent" value={r.palette.accent} onChange={(v) => pickColors(p, { ...r.palette, accent: v, preset: "custom" })} />
               </div>
             </div>
             <SavePreset {...p} />
@@ -548,7 +592,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <div className="presets">
                 {p.presets.map((pr) => (
                   <button key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`}
-                    onClick={() => set({ palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } })}>
+                    onClick={() => pickColors(p, { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground })}>
                     <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
                     <div className="nm">{pr.name}</div>
                   </button>
@@ -629,6 +673,14 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               </div>
             )}
             {L.titles === "metal" && <MetalPicker {...p} />}
+            <div className="card">
+              <h3>Close, minimize and help buttons</h3>
+              <div className="row" style={{ marginTop: 6 }}>
+                <Check label="Use my own button color" checked={!!r.titleBars.buttonColor} onChange={(v) => set({ titleBars: { ...r.titleBars, buttonColor: v ? r.palette.accent : null } })} />
+                {r.titleBars.buttonColor && <ColorInput label="Buttons" value={r.titleBars.buttonColor} onChange={(v) => set({ titleBars: { ...r.titleBars, buttonColor: v } })} />}
+              </div>
+              <p className="hint" style={{ marginTop: 6 }}>Without your own color they use your accent color, made lighter when it is too close to the title bar color to see.</p>
+            </div>
           </>
         );
       case "buttons":
@@ -687,29 +739,46 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           <div className="card">
             <h3>Cursors</h3>
             <div className="row">
-              {[["stock", "Game's own"], ["neon", "Neon set"], ["fantasy", "Fantasy set"], ["custom", "Build my own"]].map(([s, l]) => (
-                <label key={s} className="check"><input type="radio" checked={r.cursors.set === s} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{l}</label>
+              {[["stock", "Game's own"], ["neon", "Neon set"], ["fantasy", "Fantasy set"]].map(([s, l]) => (
+                <label key={s} className="check"><input type="radio" checked={r.cursors.set === s || (s === "neon" && r.cursors.set === "custom")} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{l}</label>
               ))}
             </div>
-            {r.cursors.set === "fantasy" && (
-              <div className="row" style={{ marginTop: 12 }}>
-                <div className="field" style={{ margin: 0 }}>
-                  <label>Attack cursor weapon</label>
-                  <select value={r.cursors.weapon ?? ""} onChange={(e) => set({ cursors: { ...r.cursors, weapon: e.target.value } })} style={{ minWidth: 200 }}>
-                    <option value="">Auto ({CURSOR_WEAPONS.find((w) => w[0] === autoWeapon)?.[1]})</option>
-                    {CURSOR_WEAPONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                  </select>
+            {(r.cursors.set === "neon" || r.cursors.set === "custom") && (
+              <>
+                <div className="row" style={{ marginTop: 12, alignItems: "flex-end" }}>
+                  <FollowColor label="Border" value={r.cursors.border} own="Neon's own" fallback={r.palette.main} onChange={(v) => set({ cursors: { ...r.cursors, border: v } })} />
+                  <FollowColor label="Fill" value={r.cursors.fill} own="Neon's own" fallback="#1e0b38" onChange={(v) => set({ cursors: { ...r.cursors, fill: v } })} />
+                  <FollowColor label="Glow" value={r.cursors.glow} own="Neon's own" fallback={r.palette.main} disabled={!r.cursors.glowOn} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />
+                  <Check label="Glow" checked={r.cursors.glowOn} onChange={(v) => set({ cursors: { ...r.cursors, glowOn: v } })} />
                 </div>
-                <span className="hint">Raised metal from your Metal choice (Title bars), with a gem in your accent color. Auto uses your Fantasy class's weapon from Heraldry.</span>
-              </div>
+                <p className="hint">"Neon's own" keeps NeonNorrath's look in your colors. Attack cursors always use your accent color so they stand out.</p>
+              </>
             )}
-            {r.cursors.set === "custom" && (
-              <div className="row" style={{ marginTop: 12 }}>
-                <ColorInput label="Fill" value={r.cursors.fill ?? "#a855ff"} onChange={(v) => set({ cursors: { ...r.cursors, fill: v } })} />
-                <ColorInput label="Border" value={r.cursors.border ?? "#ffffff"} onChange={(v) => set({ cursors: { ...r.cursors, border: v } })} />
-                <Check label="Glow" checked={r.cursors.glowOn} onChange={(v) => set({ cursors: { ...r.cursors, glowOn: v } })} />
-                {r.cursors.glowOn && <ColorInput label="Glow color" value={r.cursors.glow ?? "#ff46d6"} onChange={(v) => set({ cursors: { ...r.cursors, glow: v } })} />}
-              </div>
+            {r.cursors.set === "fantasy" && (
+              <>
+                <div className="row" style={{ marginTop: 12, alignItems: "flex-end" }}>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Metal</label>
+                    <select value={r.cursors.metal?.startsWith("#") ? "#" : r.cursors.metal ?? ""} onChange={(e) => set({ cursors: { ...r.cursors, metal: e.target.value === "#" ? r.palette.main : e.target.value } })} style={{ minWidth: 190 }}>
+                      <option value="">Same as title bars</option>
+                      <option value="follow">My main color</option>
+                      <option value="follow-accent">My accent color</option>
+                      {METALS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                      <option value="#">Custom color</option>
+                    </select>
+                  </div>
+                  {r.cursors.metal?.startsWith("#") && <ColorInput label="Metal color" value={r.cursors.metal} onChange={(v) => set({ cursors: { ...r.cursors, metal: v } })} />}
+                  <FollowColor label="Gem" value={r.cursors.gem || null} own="My accent color" noAccent fallback={r.palette.accent} onChange={(v) => set({ cursors: { ...r.cursors, gem: v ?? "" } })} />
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Attack cursor weapon</label>
+                    <select value={r.cursors.weapon ?? ""} onChange={(e) => set({ cursors: { ...r.cursors, weapon: e.target.value } })} style={{ minWidth: 190 }}>
+                      <option value="">Auto ({CURSOR_WEAPONS.find((w) => w[0] === autoWeapon)?.[1]})</option>
+                      {CURSOR_WEAPONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <p className="hint">Raised metal with a gem. Auto weapon uses your Fantasy class's weapon from Heraldry.</p>
+              </>
             )}
             {r.cursors.set !== "stock" && <CursorPreview recipe={r} />}
             <p className="hint">Cursors are still images: the game shows only the first frame of animated cursors.</p>
@@ -730,14 +799,14 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             </div>
             {r.compass.mode === "clock" && (
               <>
-                <div className="notice warn small">New: the big clock hasn't been tried in game yet. If it looks wrong, switch back to "Compass with info rows" and rebuild.</div>
                 <Check label="Norrath time under the clock" checked={r.compass.showNorrathTime} onChange={(v) => set({ compass: { ...r.compass, showNorrathTime: v } })} />
                 <Check label="Zone name under the clock" checked={r.compass.showZone} onChange={(v) => set({ compass: { ...r.compass, showZone: v } })} />
+                <p className="hint">The time shows in your accent color.</p>
               </>
             )}
             {r.compass.mode === "info" && (
               <>
-                <p className="small muted" style={{ marginTop: 10 }}>Rows shown at first (each can be turned on or off in game by right-clicking the compass):</p>
+                <p className="small muted" style={{ marginTop: 10 }}>Rows to show:</p>
                 <Check label="Location (X Y Z)" checked={r.compass.showLocation} onChange={(v) => set({ compass: { ...r.compass, showLocation: v } })} />
                 <Check label="Zone name" checked={r.compass.showZone} onChange={(v) => set({ compass: { ...r.compass, showZone: v } })} />
                 <Check label="Norrath time" checked={r.compass.showNorrathTime} onChange={(v) => set({ compass: { ...r.compass, showNorrathTime: v } })} />
@@ -804,7 +873,7 @@ function RingSection(p: Props) {
 
 function CursorPreview({ recipe }: { recipe: Recipe }) {
   const [img, setImg] = useState<string | null>(null);
-  const key = JSON.stringify([recipe.cursors, recipe.palette]);
+  const key = JSON.stringify([recipe.cursors, recipe.palette, recipe.frames.metal]);
   useEffect(() => {
     const t = setTimeout(() => api.cursorPreview(recipe).then(setImg).catch(() => {}), 150);
     return () => clearTimeout(t);
@@ -867,7 +936,7 @@ function SavePreset(p: Props) {
         <div className="presets" style={{ marginTop: 10 }}>
           {mine.map((pr) => (
             <div key={pr.id} className={`preset ${r.palette.preset === pr.id ? "active" : ""}`} style={{ position: "relative" }}
-              onClick={() => p.setRecipe({ ...r, palette: { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground } })}>
+              onClick={() => pickColors(p, { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: pr.lightBackground })}>
               <div className="bar" style={{ background: `linear-gradient(90deg, ${pr.main} 0 60%, ${pr.accent} 60%)` }} />
               <div className="row"><span className="nm grow ellipsis">{pr.name}</span>
                 <button className="btn link small" title="Delete this preset" onClick={(e) => { e.stopPropagation(); remove(pr.id, pr.name); }}>✕</button>
@@ -1079,6 +1148,9 @@ function BackgroundSection(p: Props) {
 }
 
 const BAG_DEFAULT_COLORS = ["#a855ff", "#ff46d6", "#28c8ff", "#34e8b2", "#ffb830", "#ff2e6e", "#466eff", "#a0ff3c", "#ff8030", "#ce96ff", "#28e6e6", "#ff78aa"];
+/// Heraldic tinctures, as in the fantasy themes: gules, azure, vert, or, purpure, argent,
+/// tenne, celeste, murrey, brunatre, eau, rose.
+const BAG_CLASSIC_COLORS = ["#c42228", "#285ac8", "#2e9642", "#dcb034", "#8238a4", "#c4cad4", "#d27422", "#70ace2", "#962860", "#80562c", "#22968c", "#e27896"];
 
 function BagsSection(p: Props) {
   const r = p.recipe;
@@ -1087,7 +1159,7 @@ function BagsSection(p: Props) {
   const color = (key: "inventory" | "bank", i: number) =>
     (key === "bank" ? b.bankColors[i] : b.colors[i]) ?? BAG_DEFAULT_COLORS[i % BAG_DEFAULT_COLORS.length];
   const setColor = (key: "inventory" | "bank", i: number, v: string) => {
-    const n = key === "bank" ? 24 : 12;
+    const n = key === "bank" ? 16 : 12;
     const c = [...Array(n)].map((_, k) => color(key, k));
     c[i] = v;
     set(key === "bank" ? { bankColors: c } : { colors: c });
@@ -1126,18 +1198,27 @@ function BagsSection(p: Props) {
         <>
           <div className="card">
             <h3>Bag sizes and colors</h3>
+            <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+              <span className="small muted">Color presets:</span>
+              <button className="btn small" title="Bright neon colors (the default)" onClick={() => set({ colors: [], bankColors: [] })}>Neon</button>
+              <button className="btn small" title="Heraldic colors, like the fantasy themes" onClick={() => set({ colors: [...BAG_CLASSIC_COLORS], bankColors: [...Array(16)].map((_, i) => BAG_CLASSIC_COLORS[i % 12]) })}>Classic</button>
+            </div>
             <p className="small muted">How many slots each bag has (0 = no bag; the largest bags hold 50). Click the colored bar under a bag to change its color.</p>
             {sizes(b.inventory, "inventory", "Inventory bags")}
             {sizes(b.bank, "bank", "Bank bags")}
             <div className="row" style={{ marginTop: 6 }}>
               <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />
-              {(b.colors.length > 0 || b.bankColors.length > 0) && <button className="btn small" onClick={() => set({ colors: [], bankColors: [] })}>Reset bag colors</button>}
+            </div>
+            <div className="field" style={{ marginTop: 10 }}>
+              <label>Item slots show their bag's color</label>
+              <label className="check"><input type="radio" checked={(b.slotStyle ?? "fill") !== "border"} onChange={() => set({ slotStyle: "fill" })} />Filled (tinted inside, colored border)</label>
+              <label className="check"><input type="radio" checked={b.slotStyle === "border"} onChange={() => set({ slotStyle: "border" })} />Border only (plain dark inside)</label>
             </div>
           </div>
           <div className="card">
             <h3>Bank preview</h3>
             <Check label="Add a Bank tab to the inventory window (view only, with tooltips)" checked={b.bankPreview} onChange={(v) => set({ bankPreview: v })} />
-            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker. New: not yet tried in this exact form in game.</p>
+            <p className="hint">You can see your bank items and their tooltips anywhere; moving items still needs a banker.</p>
           </div>
         </>
       )}
@@ -1235,6 +1316,7 @@ const STAT_ROWS: [string, string, string, string][] = [
   ["speed", "Speed", "Movement speed", "Other"],
   ["exp", "Exp", "Experience %", "Other"],
   ["aaExp", "AA Exp", "AA experience %", "Other"],
+  ["aaUnspent", "AA Pts", "Unspent AA points", "Other"],
   ["str", "STR", "Strength", "Attributes"],
   ["sta", "STA", "Stamina", "Attributes"],
   ["agi", "AGI", "Agility", "Attributes"],
@@ -1255,10 +1337,20 @@ const STAT_ROWS: [string, string, string, string][] = [
   ["damageShield", "Dmg Shd", "Damage shield", "Spells and shielding"],
   ["strikethrough", "Strike", "Strikethrough", "Spells and shielding"],
 ];
+// equipment slot number, name, group (23-34 are the 12 bag slots)
+const SLOT_OPTS: [number, string, string][] = [
+  [13, "Primary", "Weapons"], [14, "Secondary", "Weapons"], [11, "Range", "Weapons"], [22, "Ammo", "Weapons"],
+  [2, "Head", "Armor"], [3, "Face", "Armor"], [6, "Shoulders", "Armor"], [8, "Back", "Armor"], [17, "Chest", "Armor"], [7, "Arms", "Armor"],
+  [9, "Left wrist", "Armor"], [10, "Right wrist", "Armor"], [12, "Hands", "Armor"], [20, "Waist", "Armor"], [18, "Legs", "Armor"], [19, "Feet", "Armor"],
+  [0, "Charm", "Jewelry and more"], [1, "Left ear", "Jewelry and more"], [4, "Right ear", "Jewelry and more"], [5, "Neck", "Jewelry and more"],
+  [15, "Left ring", "Jewelry and more"], [16, "Right ring", "Jewelry and more"], [21, "Power source", "Jewelry and more"],
+  ...Array.from({ length: 12 }, (_, i) => [23 + i, `Bag ${i + 1}`, "Bags"] as [number, string, string]),
+];
+const SLOT_GROUPS = ["Weapons", "Armor", "Jewelry and more", "Bags"];
 const STAT_GROUPS = ["Combat", "Health and regen", "Attributes", "Resists", "Spells and shielding", "Other"];
 const STAT_SAMPLE: Record<string, string> = {
   ac: "1240", atk: "986", haste: "45%", hpRegen: "38", manaRegen: "22", endRegen: "15", weight: "88/212", avoidance: "312", accuracy: "275", luck: "40",
-  hp: "9812/9812", mana: "7420/8100", endurance: "3100/3100", speed: "38", exp: "42.5", aaExp: "8.1", str: "255", sta: "248", agi: "190", dex: "201",
+  hp: "9812/9812", mana: "7420/8100", endurance: "3100/3100", speed: "38", exp: "42.5", aaExp: "8.1", aaUnspent: "14", str: "255", sta: "248", agi: "190", dex: "201",
   wis: "180", int: "255", cha: "120", magic: "210", fire: "195", cold: "188", disease: "160", poison: "170", corruption: "90", heal: "120", spellDamage: "85",
   spellShield: "12", shielding: "15", damageShield: "40", strikethrough: "8",
 };
@@ -1345,8 +1437,13 @@ function PlayerSection(p: Props) {
     statsPanel: r.playerWindow.statsPanel ?? "right",
     buffs: r.playerWindow.buffs ?? "top",
     targetBuffs: r.playerWindow.targetBuffs ?? "top",
-    targetLargeCon: r.playerWindow.targetLargeCon ?? false,
+    targetConBorder: r.playerWindow.targetConBorder ?? true,
     petBuffs: r.playerWindow.petBuffs ?? "top",
+    slots: r.playerWindow.slots ?? [13, 14, 11],
+    slotSize: r.playerWindow.slotSize ?? 28,
+    slotAlign: r.playerWindow.slotAlign ?? "left",
+    conBorderSize: r.playerWindow.conBorderSize ?? 3,
+    attackBorderSize: r.playerWindow.attackBorderSize ?? 3,
   };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
   const toggle = (id: string, on: boolean) => {
@@ -1359,7 +1456,12 @@ function PlayerSection(p: Props) {
     setPw({ statsPanel: panel, buffs });
   };
   const side = pw.statsPanel === "right" || pw.statsPanel === "left";
-  const maxRows = side ? (pw.weaponSlots ? 5 : 7) : 99;
+  // the small side panel (as the engine lays it out): 104 px of rows, 14 px each, minus the slot rows
+  const slotsOn = pw.weaponSlots && pw.slots.length > 0;
+  const perRow = Math.max(1, Math.floor((92 + 4) / (pw.slotSize + 4)));
+  const slotsH = slotsOn ? Math.ceil(pw.slots.length / perRow) * (pw.slotSize + 4) + 2 : 0;
+  const maxRows = side ? Math.max(0, Math.floor((104 - slotsH) / 14)) : 99;
+  const toggleSlot = (n: number, on: boolean) => setPw({ slots: SLOT_OPTS.map((o) => o[0]).filter((k) => (k === n ? on : pw.slots.includes(k))) });
   const shown = pw.stats.slice(0, maxRows);
   const radios = (cur: string, opts: [string, string][], set: (v: string) => void, allowed: (v: string) => boolean = () => true) => (
     <div className="row">
@@ -1377,6 +1479,16 @@ function PlayerSection(p: Props) {
         <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
         <Check label="EQL Forge layouts for the player, target and pet windows" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
         {!pw.statsLayout && <p className="small muted">The game's own layouts stay as they are.</p>}
+        {pw.statsLayout && (
+          <>
+            <p className="hint">While auto attack is on, the border around the health, mana and endurance bars flashes red.</p>
+            <div className="row" style={{ marginTop: 6 }}>
+              <span className="lbl2">Attack border</span>
+              <input type="range" min={1} max={8} step={1} value={pw.attackBorderSize} onChange={(e) => setPw({ attackBorderSize: parseInt(e.target.value) })} />
+              <span className="small muted">{pw.attackBorderSize} px</span>
+            </div>
+          </>
+        )}
       </div>
       {pw.statsLayout && (
         <>
@@ -1394,14 +1506,43 @@ function PlayerSection(p: Props) {
             {!buffAllowed(pw.statsPanel, "bottom") && <p className="hint">A large panel below takes the bottom, so buffs go on top or off.</p>}
             {!buffAllowed(pw.statsPanel, "top") && <p className="hint">A large panel above takes the top, so buffs go on the bottom or off.</p>}
             {pw.statsPanel !== "none" && (
-              <Check label="Weapon slots in the panel (primary, secondary, range)" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
+              <Check label="Item slots in the panel" checked={pw.weaponSlots} onChange={(v) => setPw({ weaponSlots: v })} />
             )}
-            <StatsMock stats={shown} weapons={pw.weaponSlots} panel={pw.statsPanel} buffs={pw.buffs} />
+            {pw.statsPanel !== "none" && pw.weaponSlots && (
+              <>
+                <div className="row" style={{ marginTop: 6 }}>
+                  <span className="lbl2">Slot size</span>
+                  <input type="range" min={20} max={48} step={2} value={pw.slotSize} onChange={(e) => setPw({ slotSize: parseInt(e.target.value) })} />
+                  <span className="small muted">{pw.slotSize} px</span>
+                </div>
+                <div className="row">
+                  <span className="lbl2">Line up</span>
+                  {radios(pw.slotAlign, [["left", "Left"], ["center", "Centered"], ["right", "Right"]], (v) => setPw({ slotAlign: v }))}
+                </div>
+              </>
+            )}
+            <StatsMock stats={shown} weapons={slotsOn} slots={pw.slots} size={pw.slotSize} align={pw.slotAlign} panel={pw.statsPanel} buffs={pw.buffs} />
           </div>
+          {pw.statsPanel !== "none" && pw.weaponSlots && (
+            <div className="card">
+              <h3>Slots to show <span className="small muted">({pw.slots.length} picked)</span></h3>
+              <p className="small muted">They work like the inventory's: click one to pick up what's in it. Slots wrap to more rows when they don't fit.</p>
+              {SLOT_GROUPS.map((g) => (
+                <div key={g} style={{ marginTop: 8 }}>
+                  <div className="small faint">{g}</div>
+                  <div className="statpick">
+                    {SLOT_OPTS.filter((o) => o[2] === g).map(([n, name]) => (
+                      <Check key={n} label={name} checked={pw.slots.includes(n)} onChange={(v) => toggleSlot(n, v)} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {pw.statsPanel !== "none" && (
             <div className="card">
               <h3>Stats to show <span className="small muted">({pw.stats.length} picked)</span></h3>
-              {side && pw.stats.length > maxRows && <div className="notice warn small">The small panel fits {maxRows} rows{pw.weaponSlots ? " above the weapon slots" : ""}; the first {maxRows} you picked are shown. The large panels fit them all.</div>}
+              {side && pw.stats.length > maxRows && <div className="notice warn small">The small panel fits {maxRows} rows{slotsOn ? " above the slots" : ""}; the first {maxRows} you picked are shown. The large panels fit them all.</div>}
               {STAT_GROUPS.map((g) => (
                 <div key={g} style={{ marginTop: 8 }}>
                   <div className="small faint">{g}</div>
@@ -1418,7 +1559,15 @@ function PlayerSection(p: Props) {
             <h3>Target window</h3>
             <span className="lbl2">Buffs</span>
             {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
-            <Check label="Large con indicator" checked={pw.targetLargeCon} onChange={(v) => setPw({ targetLargeCon: v })} />
+            <Check label="Border in the target's con color" checked={pw.targetConBorder} onChange={(v) => setPw({ targetConBorder: v })} />
+            {pw.targetConBorder && (
+              <div className="row" style={{ marginTop: 6 }}>
+                <span className="lbl2">Border size</span>
+                <input type="range" min={1} max={8} step={1} value={pw.conBorderSize} onChange={(e) => setPw({ conBorderSize: parseInt(e.target.value) })} />
+                <span className="small muted">{pw.conBorderSize} px</span>
+              </div>
+            )}
+            <p className="hint">The edge around the target's health bar turns the con color of whatever you target (green, blue, white, yellow, red...).</p>
           </div>
           <div className="card">
             <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
@@ -1430,7 +1579,6 @@ function PlayerSection(p: Props) {
           <div className="notice small">
             Every entry in the right-click menus of these three windows becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If a window opens at an odd size, use <b>Reset window sizes</b> after building.
           </div>
-          <div className="notice warn small">New: these layouts haven't been tried in game yet. Weapon slots work like the inventory's: clicking one picks the weapon up.</div>
         </>
       )}
       {!pw.statsLayout && (
@@ -1444,12 +1592,17 @@ function PlayerSection(p: Props) {
   );
 }
 
-function StatsMock({ stats, weapons, panel, buffs }: { stats: string[]; weapons: boolean; panel: string; buffs: string }) {
+function StatsMock({ stats, weapons, slots, size, align, panel, buffs }: { stats: string[]; weapons: boolean; slots: number[]; size: number; align: string; panel: string; buffs: string }) {
   const row = (id: string) => {
     const s = STAT_ROWS.find((x) => x[0] === id);
     return <div key={id} className="sm-row"><span>{s?.[1]}</span><b>{STAT_SAMPLE[id]}</b></div>;
   };
-  const slots = weapons && <div className="sm-slots"><i title="Primary" /><i title="Secondary" /><i title="Range" /></div>;
+  const px = Math.round(size * 0.85);
+  const slotBox = weapons && (
+    <div className="sm-slots" style={{ justifyContent: align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start" }}>
+      {slots.map((n) => <i key={n} title={SLOT_OPTS.find((o) => o[0] === n)?.[1]} style={{ width: px, height: px }} />)}
+    </div>
+  );
   const buffRow = <div className="sm-buffs">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>;
   const bars = (
     <div className="sm-bars">
@@ -1457,12 +1610,12 @@ function StatsMock({ stats, weapons, panel, buffs }: { stats: string[]; weapons:
       <div className="sm-cap">Health, mana and endurance bars</div>
     </div>
   );
-  const small = <div className="sm-panel">{stats.map(row)}{slots}</div>;
+  const small = <div className="sm-panel">{stats.map(row)}{slotBox}</div>;
   const half = Math.ceil(stats.length / 2);
   const big = (
     <div className="sm-big">
       <div className="sm-cols"><div>{stats.slice(0, half).map(row)}</div><div>{stats.slice(half).map(row)}</div></div>
-      {slots}
+      {slotBox}
     </div>
   );
   return (

@@ -353,11 +353,14 @@ pub struct TitleBars {
     pub color: Option<String>,
     /// How bright the bar is, 0.1..1 (1 = exactly the picked color).
     pub brightness: f32,
+    /// Close, minimize and help buttons (and the game's scroll arrows), hex;
+    /// None = the accent, lightened when it is too close to the bar color.
+    pub button_color: Option<String>,
 }
 
 impl Default for TitleBars {
     fn default() -> Self {
-        TitleBars { color: None, brightness: 0.4 }
+        TitleBars { color: None, brightness: 0.4, button_color: None }
     }
 }
 
@@ -380,21 +383,25 @@ impl Default for Gauges {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Cursors {
-    /// "stock", "neon", "fantasy" (raised metal, see `frames.metal`) or
-    /// "custom" (built from the colors below).
+    /// "stock", "neon" or "fantasy" (raised metal). Old "custom" recipes load as "neon".
     pub set: String,
     /// Fantasy attack cursor weapon (see `cursors::WEAPONS`); "" = the class's.
     pub weapon: String,
+    /// Neon colors: None/"" = the set's own, "main" / "accent" = the UI's colors, or "#rrggbb".
     pub fill: Option<String>,
     pub border: Option<String>,
     pub glow: Option<String>,
-    /// Glow around custom cursors.
+    /// Glow around Neon cursors.
     pub glow_on: bool,
+    /// Fantasy metal: "" = the title bars' metal, else a `trim_metal` choice.
+    pub metal: String,
+    /// Fantasy gem: "" = accent, "main", or "#rrggbb".
+    pub gem: String,
 }
 
 impl Default for Cursors {
     fn default() -> Self {
-        Cursors { set: "neon".into(), weapon: String::new(), fill: None, border: None, glow: None, glow_on: true }
+        Cursors { set: "neon".into(), weapon: String::new(), fill: None, border: None, glow: None, glow_on: true, metal: String::new(), gem: String::new() }
     }
 }
 
@@ -422,10 +429,13 @@ pub struct Bags {
     pub bank: Vec<u8>,
     /// Colors per inventory bag (hex); empty = defaults.
     pub colors: Vec<String>,
-    /// Colors per bank bag (hex, 24); empty = the inventory defaults in order.
+    /// Colors per bank bag (hex, one per bank slot); empty = the inventory defaults in order.
     pub bank_colors: Vec<String>,
     /// Bank preview tab in the inventory window.
     pub bank_preview: bool,
+    /// How item slots show their bag's color: "fill" (tinted inside, colored
+    /// border) or "border" (colored border, plain dark inside).
+    pub slot_style: String,
 }
 
 impl Default for Bags {
@@ -433,10 +443,11 @@ impl Default for Bags {
         Bags {
             mode: "views".into(),
             inventory: [vec![10; 10], vec![0; 2]].concat(),
-            bank: [vec![10; 16], vec![0; 8]].concat(),
+            bank: vec![10; crate::features::bags::BANK_SLOTS],
             colors: vec![],
             bank_colors: vec![],
             bank_preview: false,
+            slot_style: "fill".into(),
         }
     }
 }
@@ -472,8 +483,15 @@ pub struct PlayerWindow {
     pub stats_layout: bool,
     /// Rows shown in the stats panel, in order (see `STAT_ROWS`).
     pub stats: Vec<String>,
-    /// The stats panel also holds the primary, secondary and range slots.
+    /// The stats panel also holds item slots (`slots`).
     pub weapon_slots: bool,
+    /// Which slots, in order: equipment slot numbers 0-22 (13 primary, 14
+    /// secondary, 11 range...) and 23-34 for the 12 bags.
+    pub slots: Vec<u32>,
+    /// Slot size in pixels (20..48).
+    pub slot_size: u32,
+    /// "left", "center" or "right" in the panel.
+    pub slot_align: String,
     /// Where the stats panel sits: "right", "left" (beside the bars),
     /// "below", "above" (a large panel) or "none".
     pub stats_panel: String,
@@ -481,8 +499,12 @@ pub struct PlayerWindow {
     pub buffs: String,
     /// Target window buffs: "top", "bottom" or "off".
     pub target_buffs: String,
-    /// Target window with the large con indicator.
-    pub target_large_con: bool,
+    /// Target window border in the target's con color.
+    pub target_con_border: bool,
+    /// Thickness of the con border, 1..8 px.
+    pub con_border_size: u32,
+    /// Thickness of the flashing auto-attack border, 1..8 px.
+    pub attack_border_size: u32,
     /// Pet window buffs: "top", "bottom" or "off".
     pub pet_buffs: String,
 }
@@ -509,7 +531,7 @@ impl PlayerWindow {
 }
 
 /// Stats panel rows: id, caption, EQType(s).
-pub const STAT_ROWS: [(&str, &str, &[u32]); 35] = [
+pub const STAT_ROWS: [(&str, &str, &[u32]); 36] = [
     ("ac", "AC", &[22]),
     ("atk", "ATK", &[23]),
     ("haste", "Haste", &[211]),
@@ -526,6 +548,8 @@ pub const STAT_ROWS: [(&str, &str, &[u32]); 35] = [
     ("speed", "Speed", &[401]),
     ("exp", "Exp", &[26]),
     ("aaExp", "AA Exp", &[27]),
+    // EQType 71: unspent AA points (found with an in-game probe; drops live as points are spent)
+    ("aaUnspent", "AA Pts", &[71]),
     ("str", "STR", &[238]),
     ("sta", "STA", &[239]),
     ("agi", "AGI", &[241]),
@@ -560,10 +584,15 @@ impl Default for PlayerWindow {
             stats_layout: true,
             stats: default_stats(),
             weapon_slots: true,
+            slots: vec![13, 14, 11],
+            slot_size: 28,
+            slot_align: "left".into(),
             stats_panel: "right".into(),
             buffs: "top".into(),
             target_buffs: "top".into(),
-            target_large_con: false,
+            target_con_border: true,
+            con_border_size: 3,
+            attack_border_size: 3,
             pet_buffs: "top".into(),
         }
     }
@@ -757,6 +786,16 @@ impl Recipe {
             r.version = RECIPE_VERSION;
         }
         r.style = None;
+        // Legends has 16 bank slots (older recipes had 24)
+        r.bags.bank.truncate(crate::features::bags::BANK_SLOTS);
+        r.bags.bank_colors.truncate(crate::features::bags::BANK_SLOTS);
+        // "Build my own" cursors became Neon with the same colors
+        if r.cursors.set == "custom" {
+            r.cursors.set = "neon".into();
+            r.cursors.fill.get_or_insert_with(|| "#1e0b38".into());
+            r.cursors.border.get_or_insert_with(|| "#ce96ff".into());
+            r.cursors.glow.get_or_insert_with(|| "#a855ff".into());
+        }
         if r.look.frames == "tinted" {
             r.look.frames = "line".into();
         }

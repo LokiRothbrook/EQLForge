@@ -195,6 +195,7 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.player_window.pet_hp_numbers {
         s.push(step("Pet HP numbers", windows::pet_hp_numbers));
     }
+    s.push(step("Window buttons and arrows in the accent color", neon_base::accent_controls));
 }
 
 /// Recipe options the engine can build today (the app greys out the rest

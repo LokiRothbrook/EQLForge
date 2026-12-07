@@ -1,61 +1,166 @@
-# Lokisoft EQL Forge
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="96" alt="EQL Forge icon" />
+</p>
 
-Build your own EverQuest Legends UI from the game files already on your
-computer. EQL Forge reads the game's `uifiles/default_modern`, applies your
-choices (colors, frames, backgrounds, bag views, compass/clock, cursors,
-target rings, ...) and writes a new skin folder next to it. Nothing from the
-game is shipped, downloaded or uploaded, and the game's own files are never
-changed. It also backs up and edits the game's settings files safely.
+<h1 align="center">EQL Forge</h1>
 
-## Layout
+<p align="center">
+  <b>Build your own EverQuest Legends UI, made from the game files already on your computer.</b><br />
+  Neon, fantasy and classic looks, your own colors, all your bags in one window, item slots on your player window and much more. No art editing, no XML.
+</p>
 
-| Path | What |
+<p align="center">
+  <a href="https://github.com/LokiRothbrook/EQLForge/releases/latest"><b>Download</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#using-your-ui-in-game">Using it in game</a> ·
+  <a href="#building-from-source">Build from source</a>
+</p>
+
+![Six looks made with EQL Forge](docs/screenshots/looks.png)
+
+## How it works
+
+EQL Forge reads the game's own `uifiles/default_modern` UI from your install, applies your choices, and writes the result as a **new skin folder** right next to it. Then you load it in game with `/loadskin`.
+
+- **Nothing from the game is shipped, downloaded or uploaded.** Every skin is built on your computer from your own copy of the game.
+- **The game's own files are never changed.** Your UI is a separate folder; `/loadskin default_modern 1` always takes you back.
+- **Patch-proof.** When a game patch changes the UI files, press Rebuild and your UI is made again from the new files with all your choices.
+- **Your settings are safe.** Every change EQL Forge makes to your game settings files is backed up first, and you can restore any backup in one click.
+
+## Features
+
+### Start from a look, then make it yours
+
+Pick a starting look (Classic, Neon or one of 16 Fantasy class themes) and change anything you like from there. The preview on the right is drawn from your own game files and updates as you go.
+
+![Picking a starting look](docs/screenshots/forge-start.png)
+
+![Colors and presets](docs/screenshots/forge-colors.png)
+
+- **Colors:** a main and an accent color for the whole UI, ready-made presets, and your own saved color sets.
+- **Backgrounds:** nebula and starfield backgrounds, or ten recolorable fantasy textures (leather, marble, plate, stone, bark, wood, damask, hide, star chart, fur), each with your own colors or their natural ones.
+- **Borders and title bars:** glowing neon borders, simple line borders, tinted or metal title bars with a pulsing gem, or the game's own. Pick your own color for the close, minimize and help buttons, or let EQL Forge choose one that stands out from the bar.
+- **Every part is its own choice:** buttons, scrollbars, icons, item slots, health and mana bars, window art and text can each use the game's own art or a new style.
+
+### Buttons, icons, slots and window art
+
+Neon line icons or engraved fantasy metal medallions for the toolbar, menu bar and difficulty selector, glass buttons, rounded scrollbars, and item slots, hotbuttons and spell gems to match. Close-ups show each part before you build.
+
+![Buttons and icons, with a close-up](docs/screenshots/forge-icons.png)
+
+![Icon styles](docs/screenshots/icons.png)
+
+![Item slots and window art](docs/screenshots/slots-art.png)
+
+### All your bags in one window
+
+Every inventory bag in one window, color-coded so you always know which bag an item is in, plus matching bank windows with a bank bag bar. EQL Forge can read your real bag sizes from the game (`/outputfile inventory`), so the window fits your bags exactly. Use the Neon or Classic color presets, pick each bag's color, and choose filled slots or border-only slots.
+
+![Bags and bank](docs/screenshots/forge-bags.png)
+
+### Player, target and pet windows
+
+- A stats panel on your player window (small on either side, or large above or below) with the stats you pick, including **unspent AA points**.
+- **Item slots on your player window:** primary, secondary and range by default, or any worn slot or bag slot you choose. Pick their size and line them up left, centered or right.
+- **Auto attack and con borders** around the health bars that flash red while auto attack is on and show the target's con color. You choose how thick each one is.
+- Buffs on top, on the bottom or off, % next to your health, mana and endurance, a wider pet window with HP numbers.
+
+![Player window options](docs/screenshots/forge-player.png)
+
+### And more
+
+- **Cursors:** neon or fantasy cursor sets.
+- **Target ring:** neon plasma rings in your target's con color, or class rings from the fantasy themes.
+- **Compass and clock:** a compass with only the info rows you want (zone, location, Norrath time, local time), or a big digital clock.
+- **Spellbook:** galaxy or grimoire spellbook styles.
+- **Animated health and mana bars** with a liquid look.
+- **Window layout:** optional designed window layouts for 720p, 1080p, 1440p and 4K.
+
+### Your UIs, saved and shareable
+
+Keep as many UIs as you like. Edit, rebuild, duplicate, or share them: a shared recipe holds only your choices (never game files), so friends open it in their own EQL Forge and it is built from their own install.
+
+![My UIs](docs/screenshots/my-uis.png)
+
+### Settings backups and updates
+
+Back up and restore your game's settings files (`eqclient.ini`, your character's UI and window settings), and edit common settings safely. EQL Forge checks for new versions when it starts and tells you when one is ready to download (you can turn this off in **Settings & Backups → About**).
+
+![Settings and backups](docs/screenshots/settings-backups.png)
+
+![About](docs/screenshots/settings-about.png)
+
+## Download and install
+
+Get the newest version from the [Releases page](https://github.com/LokiRothbrook/EQLForge/releases/latest):
+
+| System | File |
 |---|---|
-| `crates/engine` | The engine (Rust): stock skin reader, recipe, features, painters, preview, settings backups |
-| `crates/cli` | `eqlforge` command line (testing and power users) |
-| `src-tauri` | Desktop app shell (Tauri v2): thin commands over the engine |
-| `ui` | Interface (React + TypeScript + Vite) |
+| Windows | `EQL.Forge_x.y.z_x64-setup.exe` (installer) |
+| Linux | `.AppImage` (runs anywhere), `.deb` (Debian, Ubuntu, Mint) or `.rpm` (Fedora, openSUSE) |
+| macOS | `.dmg` |
 
-## Develop
+The first time you open EQL Forge, point it at your EverQuest Legends folder (the one with `eqgame.exe` in it). It looks for the game on its own first, including Steam, the game's launcher and Lutris or Wine installs on Linux.
+
+Windows may show a SmartScreen notice the first time, because the installer isn't code-signed. Choose **More info → Run anyway**.
+
+## Using your UI in game
+
+1. In EQL Forge, press **Build**. Your UI is written to the game's `uifiles` folder.
+2. In game, type:
+   - `/loadskin YourUIName 1` to load it and keep your window positions, or
+   - `/loadskin YourUIName 0` to also use EQL Forge's designed window layout (this resets window positions).
+3. `/loadskin default_modern 1` goes back to the game's own UI at any time.
+
+**After a game patch:** open EQL Forge, open your UI and press **Rebuild**.
+
+**If something goes wrong:** open **Settings & Backups**, pick a backup and press **Restore**. If chat windows disappear after loading a skin, camp to character select and log back in.
+
+## Building from source
+
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22+ and [pnpm](https://pnpm.io), plus the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```bash
 pnpm install
-pnpm tauri dev
+pnpm tauri dev        # run the app
+pnpm tauri build      # make installers
+pnpm dev              # the interface alone in a browser, with mock data (no game needed)
 ```
 
-`pnpm dev` alone opens the interface in a browser with mock data (no game access).
+### Project layout
 
-Command line:
+| Path | What |
+|---|---|
+| `crates/engine` | The engine (Rust): reads the stock skin, applies a recipe, paints textures, renders previews, backs up settings |
+| `crates/cli` | `eqlforge` command line, for testing and power users |
+| `src-tauri` | The desktop app (Tauri v2): thin commands over the engine |
+| `ui` | The interface (React, TypeScript, Vite) |
+| `scripts` | Helper scripts (README screenshots, Linux desktop entry) |
+
+### Command line
 
 ```bash
 cargo run --release -p eqlforge-cli -- build "/path/to/EverQuest-Legends" recipe.json --out /tmp/MySkin
 cargo run --release -p eqlforge-cli -- preview "/path/to/EverQuest-Legends" preview.png neon-cyan
+cargo run --release -p eqlforge-cli -- closeup "/path/to/EverQuest-Legends" icons icons.png recipe.json
 cargo run --release -p eqlforge-cli -- presets
+cargo run --release -p eqlforge-cli -- recipe     # the full default recipe
 ```
 
-## Recipes
+### Recipes
 
-A recipe is a small JSON file with the player's choices (see
-`eqlforge recipe` for the full default). Recipes never contain game files,
-so they can be shared. Built skins carry their recipe as
-`EQLForge_recipe.json`, which also marks the folder as safe for EQL Forge
-to replace.
+A recipe is a small JSON file with your choices. Recipes never contain game files, so they can be shared freely. Every built skin carries its recipe as `EQLForge_recipe.json`, which also marks the folder as one EQL Forge may replace.
 
-## Where features come from
+### Releases
 
-The Neon style is a port of the NeonNorrath build pipeline; class rings come
-from Heraldry / Reliquary / Mythos. The original Python projects are the
-reference: XML output matches NeonNorrath's apart from item and texture
-names (`EF_` / `eqlf_` prefixes).
+Push a `v*` tag and `.github/workflows/release.yml` builds the Windows, Linux (on Ubuntu 22.04, so it runs on older distros too) and macOS installers into a draft release. Publish the draft and every copy of EQL Forge will offer the new version the next time it starts.
 
-## Releases
+## Contributing
 
-Push a `v*` tag; `.github/workflows/release.yml` builds Windows (NSIS),
-Linux (AppImage, deb, rpm; built on Ubuntu 22.04 for older-distro support)
-and macOS installers into a draft release. For the self-updater, generate a
-key with `pnpm tauri signer generate`, add the private key and password as
-repository secrets, and put the public key in `tauri.conf.json`
-(`plugins.updater.pubkey`).
+Bug reports and ideas are welcome in [Issues](https://github.com/LokiRothbrook/EQLForge/issues). Please include your EQL Forge version (Settings & Backups → About) and, for skin problems, the recipe file (it has no game files in it).
 
-EverQuest is a registered trademark of Daybreak Game Company LLC. EQL Forge
-is a fan-made tool and is not affiliated with Daybreak.
+## License
+
+[MIT](LICENSE) © 2026 Lokisoft
+
+EverQuest and EverQuest Legends are trademarks of Daybreak Game Company LLC. EQL Forge is a fan-made tool and is not made, endorsed or supported by Daybreak. It contains no game files: every skin is built on your own computer from your own copy of the game.

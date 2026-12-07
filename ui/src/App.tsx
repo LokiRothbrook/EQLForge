@@ -6,6 +6,8 @@ import Help from "./pages/Help";
 import Overview, { uniqueName } from "./pages/Overview";
 import Welcome, { GameChooser } from "./pages/Welcome";
 import icon from "./icon.png";
+import { checkOnStart, findUpdate, Release, skippedVersion } from "./updates";
+import UpdateDialog from "./UpdateDialog";
 
 type Screen = "overview" | "forge" | "backups" | "help" | "game";
 
@@ -37,6 +39,7 @@ export default function App() {
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<{ to: Screen; then?: () => void } | null>(null);
   const [migrated, setMigrated] = useState(true);
+  const [update, setUpdate] = useState<Release | null>(null);
   const def = useRef<Recipe | null>(null);
   const loaded = useRef(false);
 
@@ -48,6 +51,12 @@ export default function App() {
         const [cfg, inf, pre, d, list] = await Promise.all([api.getConfig(), api.appInfo(), api.palettePresets(), api.defaultRecipe(), api.listUis()]);
         def.current = d;
         setInfo(inf);
+        // a newer release on GitHub: tell the player (unless they skipped that version)
+        if (checkOnStart()) {
+          findUpdate(inf.version).then((rel) => {
+            if (rel && rel.version !== skippedVersion()) setUpdate(rel);
+          });
+        }
         setPresets(pre);
         let inst: InstallInfo | null = null;
         if (cfg.gamePath) {
@@ -258,9 +267,10 @@ export default function App() {
             save={() => saveSession(false)}
             markBuilt={() => saveSession(true)}
             refreshInstall={refreshInstall}
+            done={() => requestScreen("overview")}
           />
         ) : screen === "backups" ? (
-          <Backups game={install?.ok ? game : null} running={running} goForge={() => (session ? setScreen("forge") : setScreen("overview"))} />
+          <Backups version={info.version} game={install?.ok ? game : null} running={running} goForge={() => (session ? setScreen("forge") : setScreen("overview"))} />
         ) : screen === "help" ? (
           <Help version={info.version} backupFolder={info.backupFolder} />
         ) : (
@@ -294,6 +304,7 @@ export default function App() {
           onCancel={() => setClosing(false)}
         />
       )}
+      {update && info && <UpdateDialog release={update} current={info.version} onClose={() => setUpdate(null)} />}
       {leaving && session && (
         <LeaveDialog
           mode="leave"

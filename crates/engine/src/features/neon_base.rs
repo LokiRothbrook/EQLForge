@@ -431,3 +431,104 @@ mod tests {
         assert!(glob_match("a*b*c", "axxbyyc"));
     }
 }
+
+/// Title bar buttons (close, minimize, help, tile) and the scroll arrows (also the hotbar page
+/// arrows) follow the accent color instead of the main color: small controls drawn in a dark main
+/// color disappear on dark title bars. Only pixels still in the general palette move; art in exact
+/// colors (metal) or in a part the player colored keeps its colors.
+pub fn accent_controls(b: &mut Builder) -> Result<()> {
+    let Some(ctl) = b.part_ids.iter().position(|p| p == "controls") else { return Ok(()) };
+    let prefixes = ["A_CloseBtn", "A_MinimizeBtn", "A_TileBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_ChatClose", "A_VSBUp", "A_VSBDown", "A_HSBLeft", "A_HSBRight"];
+    let rects: Vec<crate::anims::Frame> = b
+        .anims
+        .iter()
+        .filter(|(k, _)| prefixes.iter().any(|p| k.starts_with(p)))
+        .flat_map(|(_, a)| a.frames.clone())
+        .collect();
+    let mut n = 0;
+    for r in rects {
+        let Some(t) = b.fs.texture(&r.tex) else { continue };
+        let (tw, th) = t.img.dimensions();
+        let parts = t.parts.get_or_insert_with(|| vec![0; (tw * th) as usize]);
+        for y in r.y..(r.y + r.h).min(th) {
+            for x in r.x..(r.x + r.w).min(tw) {
+                let i = (y * tw + x) as usize;
+                if parts[i] == 0 {
+                    parts[i] = ctl as u8;
+                    n += 1;
+                }
+            }
+        }
+    }
+    // Title button glyphs in one flat color: the stock art mixes grays, so after
+    // the remap an anti-aliased X came out lighter than a solid "?".
+    for base in ["A_CloseBtn", "A_MinimizeBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_TileBtn"] {
+        let frames: Vec<crate::anims::Frame> = ["Normal", "Disabled"].iter().filter_map(|st| b.anims.get(&format!("{base}{st}"))).flat_map(|a| a.frames.clone()).collect();
+        for r in frames {
+            let Some(t) = b.fs.texture(&r.tex) else { continue };
+            if !t.dirty {
+                continue;
+            }
+            let (tw, th) = t.img.dimensions();
+            for y in r.y..(r.y + r.h).min(th) {
+                for x in r.x..(r.x + r.w).min(tw) {
+                    let p = t.img.get_pixel_mut(x, y);
+                    if p[3] > 0 {
+                        let c = crate::color::DESIGN_ACCENT;
+                        *p = Rgba([c.0, c.1, c.2, p[3]]);
+                    }
+                }
+            }
+        }
+    }
+    b.say(format!("window buttons and scroll arrows: {n} pixels follow the accent color"));
+    let seams = title_seams(b);
+    if seams > 0 {
+        b.say(format!("title bars: padded {seams} edge pixels so no seam shows"));
+    }
+    Ok(())
+}
+
+/// The game samples a texel past each title piece's edge when it stretches
+/// the middle piece, so the gutter beside it (black in the stock art, solid
+/// or clear) draws a 1px black seam near the close button. Copy each
+/// piece's edge column into the two gutter columns beside it, where no
+/// other art lives. Only for repainted title art: the stock pieces are
+/// black, so the seam can't show there.
+fn title_seams(b: &mut Builder) -> usize {
+    let title = regex::Regex::new(r"^A_\w*Title(Left|Middle|Right)(Trans)?$").unwrap();
+    let all: Vec<crate::anims::Frame> = b.anims.values().flat_map(|a| a.frames.clone()).collect();
+    let pieces: Vec<crate::anims::Frame> = b.anims.iter().filter(|(k, _)| title.is_match(k)).flat_map(|(_, a)| a.frames.clone()).collect();
+    let mut n = 0;
+    for r in &pieces {
+        let taken = |x: u32, y: u32| {
+            all.iter().any(|o| o.tex.eq_ignore_ascii_case(&r.tex) && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)
+        };
+        let Some(t) = b.fs.texture(&r.tex) else { continue };
+        if !t.dirty || r.w == 0 {
+            continue;
+        }
+        let (tw, th) = t.img.dimensions();
+        for (edge, step) in [(r.x as i64, -1i64), ((r.x + r.w - 1) as i64, 1)] {
+            for d in 1..=2i64 {
+                let x = edge + step * d;
+                if x < 0 || x >= tw as i64 {
+                    break;
+                }
+                let x = x as u32;
+                if (r.y..(r.y + r.h).min(th)).any(|y| taken(x, y)) {
+                    break;
+                }
+                for y in r.y..(r.y + r.h).min(th) {
+                    let px = *t.img.get_pixel(edge as u32, y);
+                    t.img.put_pixel(x, y, px);
+                    if let Some(parts) = t.parts.as_mut() {
+                        parts[(y * tw + x) as usize] = parts[(y * tw + edge as u32) as usize];
+                    }
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}

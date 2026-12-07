@@ -15,14 +15,14 @@ export interface Look {
 export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
 export interface TextureColors { base: string; dark: string; detail: string; detail2: string }
 export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
-export interface TitleBars { color: string | null; brightness: number }
+export interface TitleBars { color: string | null; brightness: number; buttonColor?: string | null }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
-export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean }
+export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
-export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean }
+export interface Bags { mode: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetLargeCon?: boolean; petBuffs?: string }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; conBorderSize?: number; attackBorderSize?: number }
 export interface Spellbook { style: string; sigil: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }

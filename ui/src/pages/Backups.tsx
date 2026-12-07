@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, IniEntry, Snapshot, errText } from "../api";
+import About from "./About";
 
 interface Props {
+  version: string;
   game: string | null;
   running: boolean;
   goForge: () => void;
@@ -33,12 +35,12 @@ function describe(rel: string): string {
   return "";
 }
 
-export default function Backups({ game, running, goForge }: Props) {
+export default function Backups({ version, game, running, goForge }: Props) {
   const [snaps, setSnaps] = useState<Snapshot[]>([]);
   const [sel, setSel] = useState<Snapshot | null>(null);
   const [label, setLabel] = useState("");
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
-  const [view, setView] = useState<"backups" | "edit">("backups");
+  const [view, setView] = useState<"backups" | "edit" | "about">("backups");
 
   const reload = async () => {
     if (!game) return;
@@ -56,12 +58,37 @@ export default function Backups({ game, running, goForge }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game]);
 
+  const tabs = (
+    <>
+      <button className={`tab ${view === "backups" ? "active" : ""}`} onClick={() => setView("backups")}>Backups</button>
+      <button className={`tab ${view === "edit" ? "active" : ""}`} onClick={() => setView("edit")}>Change settings</button>
+      <button className={`tab ${view === "about" ? "active" : ""}`} onClick={() => setView("about")}>About</button>
+    </>
+  );
+
+  if (view === "about") {
+    return (
+      <div className="backups about-page">
+        <div>
+          <div className="row">
+            <h2 className="grow">Settings &amp; Backups</h2>
+            {tabs}
+          </div>
+          <About version={version} />
+        </div>
+      </div>
+    );
+  }
+
   if (!game) {
     return (
       <div className="welcome card">
         <h2>Settings &amp; Backups</h2>
         <p className="lead">Choose your game folder first: click the game folder at the top right.</p>
-        <button className="btn primary" onClick={goForge}>Choose game folder</button>
+        <div className="row">
+          <button className="btn primary" onClick={goForge}>Choose game folder</button>
+          <button className="btn" onClick={() => setView("about")}>About EQL Forge</button>
+        </div>
       </div>
     );
   }
@@ -104,8 +131,7 @@ export default function Backups({ game, running, goForge }: Props) {
       <div>
         <div className="row">
           <h2 className="grow">Settings &amp; Backups</h2>
-          <button className={`tab ${view === "backups" ? "active" : ""}`} onClick={() => setView("backups")}>Backups</button>
-          <button className={`tab ${view === "edit" ? "active" : ""}`} onClick={() => setView("edit")}>Change settings</button>
+          {tabs}
         </div>
         <p className="lead">A backup is a copy of all the game's settings files: options, window positions, hotkeys and chat setup. EQL Forge makes one automatically before it changes anything.</p>
         {running && <div className="notice warn">EverQuest Legends is running. You can make backups now, but restoring and changing settings wait until the game is closed: it rewrites its settings files when it exits.</div>}

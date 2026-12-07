@@ -1,13 +1,14 @@
-//! Cursors: the Neon set, the Fantasy set (embossed metal with a gem and
-//! the class weapon, from Heraldry / Reliquary / Mythos), or one built from
-//! the player's fill / border / glow colors (no image files needed). Static only: the game shows just
-//! the first frame of an animated cursor. Port of extras.py `make_cursors`.
+//! Cursors: the Neon set (its own colors, or the player's fill / border / glow) and the
+//! Fantasy set (embossed metal with a gem and the class weapon, from Heraldry / Reliquary /
+//! Mythos). No image files needed. Static only: the game shows just the first frame of an
+//! animated cursor. Port of extras.py `make_cursors`.
 
 use crate::build::Builder;
 use crate::color::parse_hex;
 use crate::img::canvas::{cola, Canvas};
 use crate::img::ops::{self, Rgb};
 use crate::paint::neon as N;
+use crate::recipe::Recipe;
 use anyhow::Result;
 use image::RgbaImage;
 
@@ -160,13 +161,6 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
     }
     out.push(("ibeam", (4, 10), finish(c, cc.glow, cc.glow_amount)));
     out
-}
-
-/// Colors for a custom set: fill / border / glow, attack cursors in a warmer
-/// mix of the same colors so they still read as "attack".
-pub fn custom_colors(fill: Rgb, border: Rgb, glow: Rgb) -> CursorColors {
-    let warm = |c: Rgb| ops::lerp_rgb(c, (220, 40, 60), 0.45);
-    CursorColors { arrow_fill: fill, line: border, glow, attack_fill: warm(fill), attack_line: ops::lerp_rgb(border, (255, 170, 170), 0.35), attack_glow: warm(glow), dark: (10, 8, 14), glow_amount: 0.9 }
 }
 
 // ------------------------------------------------------------ fantasy
@@ -324,8 +318,11 @@ pub fn fantasy_set(m: &crate::paint::heraldry::Metal, gem: Rgb, weapon_name: &st
     let mut out = vec![];
     let mut a = shape(&arrow_mask);
     extra(&mut a, &|c: &mut Canvas| {
-        let r = 1.7;
-        c.ellipse([(5.0 - r) * kf, (13.0 - r) * kf, (5.0 + r) * kf, (13.0 + r) * kf], Some(gemc), Some(dark), kf);
+        // the arrow head's visual middle: its deepest point is (5.55, 11.95), nudged
+        // right because the lit left bevel reads as edge, and onto whole pixels
+        let (gx, gy) = (6.8, 11.6);
+        let r = 1.8;
+        c.ellipse([(gx - r) * kf, (gy - r) * kf, (gx + r) * kf, (gy + r) * kf], Some(gemc), Some(dark), kf);
     });
     out.push(("arrow", (1, 1), a));
     let mut a = shape(&arrow_mask);
@@ -368,54 +365,75 @@ pub fn fantasy_set(m: &crate::paint::heraldry::Metal, gem: Rgb, weapon_name: &st
     out
 }
 
-pub fn make_cursors(b: &mut Builder) -> Result<()> {
-    let set = b.recipe.cursors.set.clone();
-    if set == "fantasy" {
-        let r = &b.recipe;
-        let metal = r.metal_tones(&r.trim_metal());
-        let gem = parse_hex(&r.palette.accent).unwrap_or((220, 36, 36));
-        let w = r.cursor_weapon();
-        let all = fantasy_set(&metal, gem, &w);
-        let n = all.len();
-        for (name, hot, img) in all {
-            let real = b.fs.real_name(&format!("{name}.cur")).unwrap_or_else(|| format!("{name}.cur"));
-            b.fs.add_file(&real, encode_cur(&img, hot));
-        }
-        b.say(format!("wrote {n} fantasy cursors (attack: {w})"));
-        return Ok(());
+/// A Neon color choice: None/"" = the set's own, "main"/"accent" = the UI's colors, or "#rrggbb".
+fn pick(choice: Option<&str>, r: &Recipe) -> Option<Rgb> {
+    match choice.unwrap_or("") {
+        "" => None,
+        "main" => parse_hex(&r.palette.main),
+        "accent" => parse_hex(&r.palette.accent),
+        h => parse_hex(h),
     }
-    let (colors, themed) = match set.as_str() {
-        "neon" => (neon_colors(), true),
-        "custom" => {
-            let c = &b.recipe.cursors;
-            let f = c.fill.as_deref().and_then(parse_hex).unwrap_or((30, 11, 56));
-            let bo = c.border.as_deref().and_then(parse_hex).unwrap_or(N::NEON_LT);
-            let g = c.glow.as_deref().and_then(parse_hex).unwrap_or(N::NEON);
-            let mut cc = custom_colors(f, bo, g);
-            if !c.glow_on {
-                cc.glow_amount = 0.0;
+}
+
+/// The cursors a recipe asks for (None for the game's own).
+pub fn recipe_cursors(r: &Recipe) -> Option<Vec<(&'static str, (u16, u16), RgbaImage)>> {
+    let c = &r.cursors;
+    match c.set.as_str() {
+        "fantasy" => {
+            let metal = r.metal_tones(if c.metal.is_empty() { r.trim_metal() } else { c.metal.clone() }.as_str());
+            let gem = match c.gem.as_str() {
+                "" => parse_hex(&r.palette.accent),
+                "main" => parse_hex(&r.palette.main),
+                h => parse_hex(h).or(parse_hex(&r.palette.accent)),
             }
-            (cc, false)
+            .unwrap_or((220, 36, 36));
+            Some(fantasy_set(&metal, gem, &r.cursor_weapon()))
         }
-        _ => return Ok(()),
-    };
-    let remap = b.remap.clone();
-    let all = draw_all(&colors);
+        "neon" | "custom" => {
+            let (fill, border, glow) = (pick(c.fill.as_deref(), r), pick(c.border.as_deref(), r), pick(c.glow.as_deref(), r));
+            if fill.is_none() && border.is_none() && glow.is_none() {
+                // NeonNorrath's own cursors, moved to the UI's colors
+                let mut cc = neon_colors();
+                if !c.glow_on {
+                    cc.glow_amount = 0.0;
+                }
+                let remap = r.palette.remap();
+                let mut all = draw_all(&cc);
+                for (_, _, img) in all.iter_mut() {
+                    remap.remap_image(img, |_, _| true);
+                }
+                return Some(all);
+            }
+            let main = parse_hex(&r.palette.main).unwrap_or(N::NEON);
+            let accent = parse_hex(&r.palette.accent).unwrap_or(N::HOT);
+            let white = (255, 255, 255);
+            let black = (0, 0, 0);
+            let cc = CursorColors {
+                arrow_fill: fill.unwrap_or(ops::lerp_rgb(main, black, 0.78)),
+                line: border.unwrap_or(ops::lerp_rgb(main, white, 0.35)),
+                glow: glow.unwrap_or(main),
+                // attack cursors stay in the accent color so they read as "attack"
+                attack_fill: ops::lerp_rgb(accent, black, 0.55),
+                attack_line: ops::lerp_rgb(accent, white, 0.35),
+                attack_glow: accent,
+                dark: ops::lerp_rgb(fill.unwrap_or(main), black, 0.85),
+                glow_amount: if c.glow_on { 0.9 } else { 0.0 },
+            };
+            Some(draw_all(&cc))
+        }
+        _ => None,
+    }
+}
+
+pub fn make_cursors(b: &mut Builder) -> Result<()> {
+    let Some(all) = recipe_cursors(&b.recipe) else { return Ok(()) };
     let n = all.len();
-    for (name, hot, mut img) in all {
-        if themed {
-            remap.remap_image(&mut img, |_, _| true);
-        }
+    for (name, hot, img) in all {
         let real = b.fs.real_name(&format!("{name}.cur")).unwrap_or_else(|| format!("{name}.cur"));
         b.fs.add_file(&real, encode_cur(&img, hot));
     }
-    b.say(format!("wrote {n} cursors ({set})"));
+    b.say(format!("wrote {n} cursors ({})", b.recipe.cursors.set));
     Ok(())
-}
-
-/// PNG sheet of the cursors for the app's preview.
-pub fn preview_sheet(cc: &CursorColors) -> RgbaImage {
-    sheet_of(&draw_all(cc))
 }
 
 /// PNG sheet of any drawn cursor set.

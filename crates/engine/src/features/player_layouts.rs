@@ -13,7 +13,6 @@ use anyhow::Result;
 const SIDE_W: i64 = 100;
 const COL_W: i64 = 108;
 const ROW_H: i64 = 14;
-const SLOT: i64 = 28;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Design {
@@ -61,7 +60,7 @@ fn label(d: &Design) -> String {
         "above" => "Big stats above",
         _ => "No stats",
     };
-    format!("EQL Forge - {panel}, {}{}", buffs_text(d.buffs), if d.weapons { " + weapons" } else { "" })
+    format!("EQL Forge - {panel}, {}{}", buffs_text(d.buffs), if d.weapons { " + slots" } else { "" })
 }
 
 /// The design first, then variations of it, seven in all.
@@ -231,22 +230,70 @@ fn column(nl: &str, name: &str, rows: &[(&str, &str, &[u32])], w: i64, top: i64)
     (defs, name.to_string(), h)
 }
 
-/// The weapon slots in a row, in a screen tied to the bottom left of its parent.
-fn weapons(nl: &str, bottom: i64) -> (String, String) {
+/// The item slots shown in the stats panel (see `PlayerWindow::slots`).
+#[derive(Clone, Debug)]
+struct Slots {
+    ids: Vec<u32>,
+    size: i64,
+    align: &'static str,
+}
+
+impl Slots {
+    fn from(pw: &crate::recipe::PlayerWindow) -> Slots {
+        let ids: Vec<u32> = pw.slots.iter().copied().filter(|n| *n <= 34).collect();
+        Slots { ids, size: pw.slot_size.clamp(20, 48) as i64, align: st(&pw.slot_align, &["left", "center", "right"]) }
+    }
+    fn per_row(&self, avail: i64) -> usize {
+        (((avail + 4) / (self.size + 4)).max(1) as usize).min(self.ids.len().max(1))
+    }
+    /// Height of the slot rows in a panel `avail` wide (0 with no slots).
+    fn height(&self, avail: i64) -> i64 {
+        if self.ids.is_empty() {
+            return 0;
+        }
+        let rows = self.ids.len().div_ceil(self.per_row(avail)) as i64;
+        rows * (self.size + 4) - 4 + 6
+    }
+}
+
+/// The background art of an equipment slot (23-34 are the bags).
+fn slot_bg(n: u32) -> &'static str {
+    const BG: [&str; 23] = [
+        "A_InvCharm", "A_InvEar", "A_InvHead", "A_InvFace", "A_InvEar", "A_InvNeck", "A_InvShoulders", "A_InvArms", "A_InvAboutBody", "A_InvWrist", "A_InvWrist", "A_InvRange",
+        "A_InvHands", "A_InvPrimary", "A_InvSecondary", "A_InvRing", "A_InvRing", "A_InvChest", "A_InvLegs", "A_InvFeet", "A_InvWaist", "A_InvPowerSource", "A_InvAmmo",
+    ];
+    BG.get(n as usize).copied().unwrap_or("A_RecessedBox")
+}
+
+/// The slots in rows (wrapping to fit `avail`), aligned left, centered or right, in a screen
+/// tied to the bottom of its parent, `bottom` px up.
+fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64) -> (String, String) {
     let mut defs = String::new();
     let mut p = vec![];
-    for (i, (n, bg)) in [(13, "A_InvPrimary"), (14, "A_InvSecondary"), (11, "A_InvRange")].iter().enumerate() {
-        let it = format!("EF_PWSlot{n}");
-        defs += &inv_slot(nl, &it, *n, bg, i as i64 * (SLOT + 4), 0, SLOT);
+    let per = s.per_row(avail);
+    let pitch = s.size + 4;
+    for (i, n) in s.ids.iter().enumerate() {
+        let (row, col) = (i / per, i % per);
+        let in_row = (s.ids.len() - row * per).min(per) as i64;
+        let row_w = in_row * pitch - 4;
+        let x0 = match s.align {
+            "center" => (avail - row_w) / 2,
+            "right" => avail - row_w,
+            _ => 0,
+        };
+        let it = format!("EF_PWSlot{i}");
+        defs += &inv_slot(nl, &it, *n, slot_bg(*n), x0 + col as i64 * pitch, row as i64 * pitch, s.size);
         p.push(it);
     }
-    let w = 3 * SLOT + 8;
-    defs += &anchored_screen(nl, "EF_PWWeapons", None, (false, bottom + SLOT, false, bottom, true, 4, true, 4 + w), false, &p);
+    let h = s.height(avail) - 6;
+    // right-aligned rows follow the panel's right edge when the window is resized
+    let a = if s.align == "right" { (false, bottom + h, false, bottom, false, 4 + avail, false, 4) } else { (false, bottom + h, false, bottom, true, 4, true, 4 + avail) };
+    defs += &anchored_screen(nl, "EF_PWWeapons", None, a, false, &p);
     (defs, "Screen:EF_PWWeapons".into())
 }
 
 /// Build one player window layout from the stock one with the same buffs.
-fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])]) -> Vec<u8> {
+fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: &Slots, attack_t: i64) -> Vec<u8> {
     let mut x = XFile::new("EQUI_PlayerWindow.xml", base.to_vec());
     let nl = x.nl;
     let top = "PlayerWindow";
@@ -255,27 +302,34 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])]) -> Vec<
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
     let kids = pieces(&x, top);
-    let slots_h = if d.weapons { SLOT + 6 } else { 0 };
+    // The bars box (PlayerSubWindow) is tied to both window edges, so when it isn't moved it
+    // stretches over the new panel: the stats share its background and border, and the buffs
+    // stay outside. Its own contents move instead, so they keep their place.
+    let sub = "PlayerSubWindow";
+    let sub_kids = pieces(&x, sub);
+    let outer: Vec<&String> = kids.iter().filter(|k| k.as_str() != "PW_BuffWindow" && k.as_str() != sub).collect();
+    let slot_avail = |panel_w: i64| panel_w - 8;
+    let slots_h = |panel_w: i64| if d.weapons { slots.height(slot_avail(panel_w)) } else { 0 };
     match d.panel {
         "right" | "left" => {
             let side = if d.panel == "right" { Side::Right } else { Side::Left };
-            for k in kids.iter().filter(|k| k.as_str() != "PW_BuffWindow") {
+            for k in outer.iter().copied().chain(sub_kids.iter()) {
                 grow(&mut x, k, side, SIDE_W);
             }
             x.set_size(top, w + SIDE_W, h);
             // the panel spans the same height as the bars
-            let sub = "PlayerSubWindow";
             let (tt, to, bt, bo) = (flag(&x, sub, "TopAnchorToTop"), int(&x, sub, "TopAnchorOffset", 0), flag(&x, sub, "BottomAnchorToTop"), int(&x, sub, "BottomAnchorOffset", 0));
             let top_px = if tt { to } else { h - to };
             let bottom_px = if bt { bo } else { h - bo };
             let panel_h = bottom_px - top_px;
             let inner = SIDE_W - 8;
+            let slots_h = slots_h(SIDE_W);
             let fit = ((panel_h - 8 - slots_h) / ROW_H).max(0) as usize;
             let shown = &rows[..rows.len().min(fit)];
             let (mut defs, col, rows_h) = column(nl, "EF_PWStatRows", shown, inner, 4);
             let mut p = vec![format!("VerticalLayoutBox:{col}")];
-            if d.weapons {
-                let (wd, wp) = weapons(nl, 6);
+            if d.weapons && !slots.ids.is_empty() {
+                let (wd, wp) = slot_block(nl, slots, slot_avail(SIDE_W), 6);
                 defs += &wd;
                 p.push(wp);
             }
@@ -283,8 +337,9 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])]) -> Vec<
             minv = minv.max(h - slack.max(0)).min(maxv);
             minh += SIDE_W;
             maxh += SIDE_W;
-            let (ll, lo, rl, ro) = if d.panel == "right" { (false, SIDE_W - 1, false, -1) } else { (true, -1, true, SIDE_W - 1) };
-            defs += &anchored_screen(nl, "EF_PWStats", Some("WDT_RoundedNoTitle"), (tt, to, bt, bo, ll, lo, rl, ro), true, &p);
+            // inside the stretched bars box, drawn over its background
+            let (ll, lo, rl, ro) = if d.panel == "right" { (false, SIDE_W, false, 0) } else { (true, 0, true, SIDE_W) };
+            defs += &anchored_screen(nl, "EF_PWStats", None, (tt, to, bt, bo, ll, lo, rl, ro), false, &p);
             x.insert_before_item(top, &defs);
             x.add_piece(top, "Screen:EF_PWStats");
         }
@@ -294,22 +349,30 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])]) -> Vec<
             let (mut defs, lcol, lh) = column(nl, "EF_PWStatsL", left, COL_W, 0);
             let (rd, rcol, _) = column(nl, "EF_PWStatsR", right, COL_W, 0);
             defs += &rd;
+            let slots_h = slots_h(w);
             let big_h = (8 + lh + slots_h).max(30);
             let side = if d.panel == "below" { Side::Bottom } else { Side::Top };
-            for k in &kids {
+            for k in outer.iter().copied().chain(sub_kids.iter()) {
                 grow(&mut x, k, side, big_h);
             }
             x.set_size(top, w, h + big_h);
             defs += &anchored_screen(nl, "EF_PWColL", None, (true, 4, true, 4 + lh, true, 2, true, 2 + COL_W), false, &[format!("VerticalLayoutBox:{lcol}")]);
             defs += &anchored_screen(nl, "EF_PWColR", None, (true, 4, true, 4 + lh, false, COL_W + 4, false, 4), false, &[format!("VerticalLayoutBox:{rcol}")]);
             let mut p = vec!["Screen:EF_PWColL".to_string(), "Screen:EF_PWColR".to_string()];
-            if d.weapons {
-                let (wd, wp) = weapons(nl, 4);
+            if d.weapons && !slots.ids.is_empty() {
+                let (wd, wp) = slot_block(nl, slots, slot_avail(w), 4);
                 defs += &wd;
                 p.push(wp);
             }
-            let a = if d.panel == "below" { (false, big_h + 2, false, 2, true, -1, false, -1) } else { (true, 2, true, 2 + big_h, true, -1, false, -1) };
-            defs += &anchored_screen(nl, "EF_PWStats", Some("WDT_RoundedNoTitle"), a, true, &p);
+            // inside the stretched bars box (between it and the buffs), drawn over its background
+            let (tt, to, bt, bo) = (flag(&x, sub, "TopAnchorToTop"), int(&x, sub, "TopAnchorOffset", 0), flag(&x, sub, "BottomAnchorToTop"), int(&x, sub, "BottomAnchorOffset", 0));
+            let a = match (d.panel == "below", bt, tt) {
+                (true, false, _) => (false, bo + big_h, false, bo, true, 0, false, 0),
+                (false, _, true) => (true, to, true, to + big_h, true, 0, false, 0),
+                (true, _, _) => (false, big_h, false, 0, true, 0, false, 0),
+                (false, _, _) => (true, 0, true, big_h, true, 0, false, 0),
+            };
+            defs += &anchored_screen(nl, "EF_PWStats", None, a, false, &p);
             x.insert_before_item(top, &defs);
             x.add_piece(top, "Screen:EF_PWStats");
             minv += big_h;
@@ -321,7 +384,94 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])]) -> Vec<
     for (tag, v) in [("MinHSize", minh), ("MaxHSize", maxh), ("MinVSize", minv), ("MaxVSize", maxv)] {
         x.set(top, tag, v);
     }
+    attack_border(&mut x, top, attack_t);
     x.t
+}
+
+/// The flashing auto-attack band (see `own_layouts`).
+pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
+
+/// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on. They become
+/// a flashing band along the edge of the bars box (not the buffs), drawn over everything else, so the
+/// window's border seems to flash.
+fn attack_border(x: &mut XFile, top: &str, t: i64) {
+    edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", ATTACK_ANIM, t);
+}
+
+/// Four `prefix{Top,Bottom,Left,Right}` bands, `t` px thick, along the edge of the `sub` box
+/// (the bars box, so the buffs stay outside), in `top`'s coordinates.
+fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: &str, t: i64) {
+    let (tt, to, bt, bo, ll, lo, rl, ro) = if x.has(sub) {
+        let (ll, rl) = (flag(x, sub, "LeftAnchorToLeft"), flag(x, sub, "RightAnchorToLeft"));
+        let (lo, ro) = (int(x, sub, "LeftAnchorOffset", 0), int(x, sub, "RightAnchorOffset", 0));
+        // stock boxes hang 1px past the window edge: keep the band inside
+        let lo = if ll { lo.max(0) } else { lo };
+        let ro = if rl { ro } else { ro.max(0) };
+        (flag(x, sub, "TopAnchorToTop"), int(x, sub, "TopAnchorOffset", 0), flag(x, sub, "BottomAnchorToTop"), int(x, sub, "BottomAnchorOffset", 0), ll, lo, rl, ro)
+    } else {
+        (true, 0, false, 0, true, 0, false, 0)
+    };
+    // the far side of a band `t` in from an edge at offset `o` (tied to the start side or not)
+    let inward = |start_side: bool, o: i64| if start_side { o + t } else { o - t };
+    let outward = |start_side: bool, o: i64| if start_side { o - t } else { o + t };
+    let sides: [(&str, (i64, i64, i64, i64, bool, bool, bool, bool)); 4] = [
+        ("Top", (to, inward(tt, to), lo, ro, tt, tt, ll, rl)),
+        ("Bottom", (outward(bt, bo), bo, lo, ro, bt, bt, ll, rl)),
+        ("Left", (to, bo, lo, inward(ll, lo), tt, bt, ll, ll)),
+        ("Right", (to, bo, outward(rl, ro), ro, tt, bt, rl, rl)),
+    ];
+    for (side, a) in sides {
+        edge_band(x, top, &format!("{prefix}{side}"), a, anim);
+    }
+}
+
+/// The animation the con border uses: plain white, which the game tints to the con color.
+pub const CON_ANIM: &str = "A_EFConEdge";
+
+/// The game tints the four A_TargetBoxStaticAnim edges to the target's con color. They become a
+/// band along the edge of the bars box (not the buffs), drawn on top; the con square's fill is dropped.
+fn con_border(x: &mut XFile, top: &str, t: i64) {
+    edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", CON_ANIM, t);
+    drop_piece(x, top, "A_TargetBoxStaticAnimFill");
+}
+
+/// Remove `<Pieces>item</Pieces>` from a screen's list; true when it was there.
+fn drop_piece(x: &mut XFile, _top: &str, item: &str) -> bool {
+    let piece = crate::xml::rx(&format!(r"[ \t]*<Pieces>\s*{}\s*</Pieces>[ \t]*\r?\n?", crate::xml::esc(item)));
+    let m = x.masked();
+    let Some(f) = piece.find(&m) else { return false };
+    let (a, b) = (f.start(), f.end());
+    x.splice(a, b, b"");
+    true
+}
+
+/// Anchor `item` as one edge band with `anim`, moved to the end of the piece list (drawn on top).
+fn edge_band(x: &mut XFile, top: &str, item: &str, a: (i64, i64, i64, i64, bool, bool, bool, bool), anim: &str) {
+    if !x.has(item) {
+        return;
+    }
+    let (to, bo, lo, ro, tt, bt, ll, rl) = a;
+    x.anchors(item, to, bo, lo, ro, tt, bt, ll, rl);
+    x.set(item, "Animation", anim);
+    x.set(item, "AutoDraw", "false");
+    if drop_piece(x, top, item) {
+        x.add_piece(top, item);
+    }
+}
+
+fn con_edge(b: &mut Builder) -> Result<()> {
+    b.register_texture("eqlf_conedge.tga", image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 255, 255, 255])), false)?;
+    b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, 8, 8, 1000)])
+}
+
+/// Texture and animation for the auto-attack band: bright red, then dim, twice a second.
+fn attack_flash(b: &mut Builder) -> Result<()> {
+    let mut img = image::RgbaImage::new(16, 8);
+    for (px, _, p) in img.enumerate_pixels_mut() {
+        *p = if px < 8 { image::Rgba([255, 44, 44, 255]) } else { image::Rgba([150, 20, 20, 90]) };
+    }
+    b.register_texture("eqlf_attack.tga", img, false)?;
+    b.add_anim(ATTACK_ANIM, &[("eqlf_attack.tga".into(), 0, 0, 8, 8, 280), ("eqlf_attack.tga".into(), 8, 0, 8, 8, 220)])
 }
 
 fn slot_name(base: &str, i: usize) -> String {
@@ -350,7 +500,9 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     let rows: Vec<(&str, &str, &[u32])> = pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect();
     // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none)
     if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
+        attack_flash(b)?;
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
+        let slots = Slots::from(&pw);
         let vs = variations(design);
         for (i, d) in vs.iter().enumerate() {
             let base = match d.buffs {
@@ -358,41 +510,45 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
                 "off" => &stock[5],
                 _ => &stock[3],
             };
-            let text = player_layout(base, d, &rows);
+            let text = player_layout(base, d, &rows, &slots, pw.attack_border_size.clamp(1, 8) as i64);
             write_slot(b, "PlayerWindow", i, text)?;
         }
         b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), label(&vs[0]), rows.len()));
     } else {
         b.say("player window: the game's layout files are incomplete, left as they are");
     }
-    // target: the game's own layouts, yours first, all renamed
+    // target: the game's own layouts (without the large con square), with or without the con
+    // border, yours first, all renamed; the last slot is the game's fixed-size one
     let tb = st(&pw.target_buffs, &BUFFS);
     if let Some(stock) = read_slots(b, "TargetWindow", 7) {
-        let idx = |b: &str, large: bool| match (b, large) {
-            ("bottom", false) => 1,
-            ("bottom", true) => 2,
-            ("top", false) => 3,
-            ("top", true) => 4,
-            ("off", false) => 5,
-            _ => 6,
+        con_edge(b)?;
+        let idx = |b: &str| match b {
+            "bottom" => 1,
+            "top" => 3,
+            _ => 5,
         };
-        let mut order: Vec<(&str, bool)> = vec![(tb, pw.target_large_con)];
-        for b_ in BUFFS {
-            for l in [false, true] {
-                if !order.contains(&(b_, l)) {
-                    order.push((b_, l));
+        let mut order: Vec<(&str, bool)> = vec![(tb, pw.target_con_border)];
+        for border in [pw.target_con_border, !pw.target_con_border] {
+            for b_ in BUFFS {
+                if !order.contains(&(b_, border)) {
+                    order.push((b_, border));
                 }
             }
         }
-        for (i, (b_, l)) in order.iter().enumerate() {
-            let mut x = XFile::new("t", stock[idx(b_, *l)].clone());
-            let first = cap_first(buffs_text(b_));
-            x.set_field("TargetWindow", "MenuName", format!("EQL Forge - {first}{}", if *l { ", large con" } else { "" }));
-            write_slot(b, "TargetWindow", i, x.t)?;
+        let with = |text: &[u8], border: bool, name: String| {
+            let mut x = XFile::new("t", text.to_vec());
+            x.set_field("TargetWindow", "MenuName", name);
+            if border {
+                con_border(&mut x, "TargetWindow", pw.con_border_size.clamp(1, 8) as i64);
+            }
+            x.t
+        };
+        for (i, (b_, border)) in order.iter().enumerate() {
+            let name = format!("EQL Forge - {}{}", cap_first(buffs_text(b_)), if *border { ", con border" } else { "" });
+            write_slot(b, "TargetWindow", i, with(&stock[idx(b_)], *border, name))?;
         }
-        let mut x = XFile::new("t", stock[0].clone());
-        x.set_field("TargetWindow", "MenuName", "EQL Forge - Buffs on top (fixed size)");
-        write_slot(b, "TargetWindow", 6, x.t)?;
+        let name = format!("EQL Forge - Buffs on top (fixed size){}", if pw.target_con_border { ", con border" } else { "" });
+        write_slot(b, "TargetWindow", 6, with(&stock[0], pw.target_con_border, name))?;
     }
     // pet: buffs on top (0), below (1) or none (2), yours first
     let pb = st(&pw.pet_buffs, &BUFFS);
@@ -411,7 +567,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             write_slot(b, "PetInfoWindow", i, x.t)?;
         }
     }
-    b.say(format!("target window: buffs {tb}{}; pet window: buffs {pb}", if pw.target_large_con { ", large con" } else { "" }));
+    b.say(format!("target window: buffs {tb}{}; pet window: buffs {pb}", if pw.target_con_border { ", con border" } else { "" }));
     Ok(())
 }
 

@@ -622,7 +622,7 @@ pub fn medallion(w: u32, h: u32, state: St, mask: &[f32], t: &Trim) -> RgbaImage
     base
 }
 
-fn metal_dim(m: &Metal) -> C3 {
+pub fn metal_dim(m: &Metal) -> C3 {
     m[1].map(|v| (v * 0.6).round())
 }
 

@@ -201,10 +201,9 @@ pub fn paint_chevron_btn(w: u32, h: u32, dir: Dir, state: BtnState) -> RgbaImage
         Pressed | PressedFlyby => HOT,
         Disabled => (40, 32, 52),
     };
+    // Bright glyphs: a plain-accent arrow vanishes on dark palettes.
     let colr = match state {
-        Normal => NEON,
-        Flyby => NEON_LT,
-        Pressed | PressedFlyby => WHITE,
+        Normal | Flyby | Pressed | PressedFlyby => WHITE,
         Disabled => (64, 52, 82),
     };
     let k = 4.0;

@@ -448,33 +448,10 @@ fn find_outputfiles(game: PathBuf) -> Vec<eqlforge_engine::features::bags::Outpu
 #[tauri::command]
 fn cursor_preview(recipe: Recipe) -> String {
     use eqlforge_engine::features::cursors as C;
-    let c = &recipe.cursors;
-    let png = |img: image::RgbaImage| {
-        let mut out = std::io::Cursor::new(Vec::new());
-        let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png);
-        format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
-    };
-    if c.set == "fantasy" {
-        let metal = recipe.metal_tones(&recipe.trim_metal());
-        let gem = eqlforge_engine::color::parse_hex(&recipe.palette.accent).unwrap_or((220, 36, 36));
-        return png(C::sheet_of(&C::fantasy_set(&metal, gem, &recipe.cursor_weapon())));
-    }
-    let hex = |v: &Option<String>, d: (u8, u8, u8)| v.as_deref().and_then(eqlforge_engine::color::parse_hex).unwrap_or(d);
-    let (colors, themed) = match c.set.as_str() {
-        "custom" => {
-            let mut cc = C::custom_colors(hex(&c.fill, (30, 11, 56)), hex(&c.border, (206, 150, 255)), hex(&c.glow, (168, 85, 255)));
-            if !c.glow_on {
-                cc.glow_amount = 0.0;
-            }
-            (cc, false)
-        }
-        _ => (C::neon_colors(), true),
-    };
-    let mut img = C::preview_sheet(&colors);
-    if themed {
-        recipe.palette.remap().remap_image(&mut img, |_, _| true);
-    }
-    png(img)
+    let Some(all) = C::recipe_cursors(&recipe) else { return String::new() };
+    let mut out = std::io::Cursor::new(Vec::new());
+    let _ = image::DynamicImage::ImageRgba8(C::sheet_of(&all)).write_to(&mut out, image::ImageFormat::Png);
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
 }
 
 #[derive(Serialize)]

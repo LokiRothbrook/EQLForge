@@ -144,6 +144,46 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
             }
         }
     });
+    // the other menu bar buttons (actions, inventory, options, AA, achievements,
+    // help): the stock glyph's shape in metal, turning to the accent color on
+    // hover and press (the stock art is gray, which a dark palette turns
+    // almost black)
+    let mut menu2: Vec<(String, u32, u32, St, Vec<f32>)> = vec![];
+    for base in ["A_EQActionsBtn", "A_EQInventoryBtn", "A_EQOptionsBtn", "A_AABtn", "A_AchievBtn", "A_EQHelpBtn"] {
+        let Some(q) = b.rect(&format!("{base}Normal")) else { continue };
+        if q.w == 0 || q.h == 0 {
+            continue;
+        }
+        let Some(t) = b.fs.texture(&q.tex) else { continue };
+        let mask = glyph_mask(&ops::crop(&t.orig, q.x, q.y, q.w, q.h));
+        for (sn, st) in STATES {
+            if let Some(r) = b.rect(&format!("{base}{sn}")) {
+                if r.w == q.w && r.h == q.h {
+                    menu2.push((format!("{base}{sn}"), r.w, r.h, st, mask.clone()));
+                }
+            }
+        }
+    }
+    let acc = accent_c3(b);
+    let imgs: Vec<(String, RgbaImage)> = menu2
+        .par_iter()
+        .map(|(nm, w, h, st, mask)| {
+            let ink = match st {
+                St::Normal => H::Ink::Metal,
+                St::Disabled => H::Ink::Color(H::metal_dim(&tr.metal), None),
+                St::Flyby | St::PFlyby => H::Ink::Color(H::lift(acc, 0.25), Some(acc)),
+                St::Pressed => H::Ink::Color(acc, None),
+            };
+            (nm.clone(), H::glyph_layer(*w, *h, mask, ink, &tr))
+        })
+        .collect();
+    b.in_part("exact", |b| {
+        for (nm, img) in &imgs {
+            if b.put_anim(nm, img) {
+                n += 1;
+            }
+        }
+    });
     // difficulty selector: 6 levels x 3 states in window_pieces11b
     const DIFF: [&str; 6] = ["0", "I", "II", "III", "IV", "V"];
     if b.fs.exists("window_pieces11b.dds") {
@@ -246,4 +286,30 @@ pub fn metal_slots(b: &mut Builder) -> Result<()> {
     });
     b.say(format!("metal slots: {n} pieces (labeled equipment slots, gem spell frames, hotbuttons)"));
     Ok(())
+}
+
+/// A stock icon's glyph as coverage (0..1) at the painters' 4x scale: the
+/// pixels clearly lighter than its box.
+fn glyph_mask(tile: &RgbaImage) -> Vec<f32> {
+    let lum: Vec<f32> = tile.pixels().map(|p| if p[3] < 40 { 0.0 } else { p[0] as f32 * 0.2126 + p[1] as f32 * 0.7152 + p[2] as f32 * 0.0722 }).collect();
+    let mut sorted = lum.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let lo = sorted[sorted.len() * 6 / 10] + 12.0;
+    let hi = sorted[sorted.len() - 1].max(lo + 1.0);
+    let (w, h) = tile.dimensions();
+    let small = image::GrayImage::from_fn(w, h, |x, y| {
+        let l = lum[(y * w + x) as usize];
+        image::Luma([(((l - lo) / (hi - lo) * 1.6).clamp(0.0, 1.0) * 255.0) as u8])
+    });
+    let big = image::imageops::resize(&small, w * 4, h * 4, image::imageops::FilterType::Triangle);
+    big.pixels().map(|p| p[0] as f32 / 255.0).collect()
+}
+
+/// The palette's accent as a glyph color, lifted toward white when it is too
+/// dark to read on a dark bar.
+fn accent_c3(b: &Builder) -> H::C3 {
+    let (r, g, bl) = crate::color::parse_hex(&b.recipe.palette.accent).unwrap_or(crate::color::DESIGN_ACCENT);
+    let c = [r as f32, g as f32, bl as f32];
+    let lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255.0;
+    if lum < 0.3 { H::lift(c, (0.3 - lum) / 0.3 * 0.5) } else { c }
 }

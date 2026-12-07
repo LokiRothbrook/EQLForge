@@ -186,7 +186,7 @@ impl SkinFs {
         for (name, data) in plan {
             let to = tmp.join(&name);
             match data {
-                Some(d) => std::fs::write(&to, d)?,
+                Some(d) => std::fs::write(&to, safe_size(&name, d))?,
                 None => {
                     std::fs::copy(self.src.join(&name), &to).with_context(|| format!("copying {name}"))?;
                 }
@@ -231,4 +231,32 @@ pub fn check_target(dst: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The game reads each XML file into a buffer exactly the file's size and then looks for the
+/// end of the text without a limit. When the size is an exact multiple of the 4 KB memory page,
+/// nothing follows the text and the game reads past the end of its memory and crashes while
+/// "Parsing UI XML" (an 8192-byte EQUI_DragonHoardWnd.xml did this). One more line break fixes it.
+pub fn safe_size(name: &str, mut d: Vec<u8>) -> Vec<u8> {
+    if name.to_ascii_lowercase().ends_with(".xml") && !d.is_empty() && d.len() % 4096 == 0 {
+        let crlf = d.windows(2).any(|w| w == b"\r\n");
+        d.extend_from_slice(if crlf { b"\r\n" } else { b"\n" });
+    }
+    d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_size;
+
+    #[test]
+    fn page_sized_xml_padded() {
+        let d = [b"<XML>\r\n".to_vec(), vec![b' '; 8192 - 7]].concat();
+        assert_eq!(d.len(), 8192);
+        let out = safe_size("EQUI_DragonHoardWnd.xml", d.clone());
+        assert_eq!(out.len(), 8194);
+        assert!(out.ends_with(b"\r\n"));
+        assert_eq!(safe_size("x.tga", d.clone()).len(), 8192);
+        assert_eq!(safe_size("a.xml", vec![b'a'; 100]).len(), 100);
+    }
 }
