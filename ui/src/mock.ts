@@ -52,7 +52,7 @@ const recipe = {
   bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false, resizable: true },
   compass: { mode: "info", showLocation: false, showZone: false, showNorrathTime: false, showLocalTime: true },
   playerWindow: { percentLabels: true, petHpNumbers: true, widePetWindow: true, statsLayout: true, stats: ["ac", "atk", "haste", "hpRegen", "manaRegen", "weight"], weaponSlots: true },
-  spellbook: { style: "galaxy", sigil: "" }, hudLayouts: true, windows: {}, parts: {},
+  spellbook: { style: "galaxy", sigil: "" }, spellBar: { shape: "stock", size: "large", gems: "stock", colors: "rainbow" }, hudLayouts: true, windows: {}, parts: {},
 };
 const myPresets: any[] = [];
 const rebuiltAfterPatch = new Set<string>();

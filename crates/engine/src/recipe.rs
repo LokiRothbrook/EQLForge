@@ -39,6 +39,7 @@ pub struct Recipe {
     pub player_window: PlayerWindow,
     pub spellbook: Spellbook,
     pub hotbuttons: Hotbuttons,
+    pub spell_bar: SpellBar,
     /// Designed HUD layouts (default*.ini) for 720p..4K.
     pub hud_layouts: bool,
     /// Experimental: a background of their own for groups of windows
@@ -68,6 +69,7 @@ impl Default for Recipe {
             player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false, ..PlayerWindow::default() },
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
             hotbuttons: Hotbuttons::default(),
+            spell_bar: SpellBar::default(),
             hud_layouts: false,
             windows: BTreeMap::new(),
             parts: BTreeMap::new(),
@@ -385,6 +387,26 @@ pub struct Gauges {
 impl Default for Gauges {
     fn default() -> Self {
         Gauges { liquid: true, end_caps: String::new(), hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into() }
+    }
+}
+
+/// The spell gem bar. Written into every spell bar layout, locked to its size.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpellBar {
+    /// "stock" (the game's layouts), "arch", "vine" or "cluster".
+    pub shape: String,
+    /// "large" (40 px gems) or "small" (30 px).
+    pub size: String,
+    /// The gems: "stock", "jewel" (square-cut gems in claw settings) or "socket" (round sockets).
+    pub gems: String,
+    /// Gem colors: "rainbow" (a color per slot) or "accent".
+    pub colors: String,
+}
+
+impl Default for SpellBar {
+    fn default() -> Self {
+        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into() }
     }
 }
 

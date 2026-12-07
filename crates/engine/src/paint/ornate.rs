@@ -700,6 +700,75 @@ pub fn crest(sz: Size, st: &Style, side: &str) -> RgbaImage {
     img
 }
 
+/// A spell gem in a metal claw setting (the Mythos spell gems), size x size.
+/// The spell's icon sits in the middle, so the gem is a faceted colored
+/// frame around it, held by four claws. `filled` false: the empty setting
+/// (no spell memorized), a dark well.
+pub fn jewel(size: u32, color: C3, filled: bool, metal: &Metal) -> RgbaImage {
+    let mut mp = Maps::new(size, size);
+    let (bw, bh) = (mp.bw(), mp.bh());
+    let sf = size as f32;
+    let c = sf / 2.0;
+    let (half, r, rim) = (sf * 0.47, sf * 0.15, sf * 0.085);
+    // where the icon's edge falls (icon_for: 0.56 of the gem)
+    let inner = sf * 0.275;
+    let outer = half - rim;
+    for y in 0..bh {
+        for x in 0..bw {
+            let i = y * bw + x;
+            let (xs, ys) = ((x as f32 + 0.5) / K as f32 - c, (y as f32 + 0.5) / K as f32 - c);
+            let (qx, qy) = (xs.abs() - (half - r), ys.abs() - (half - r));
+            let e = -(qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r);
+            if e <= 0.0 {
+                continue;
+            }
+            mp.alpha[i] = 1.0;
+            if e < rim {
+                mp.hgt[i] = (std::f32::consts::PI * e / rim).sin() * sf * 0.05 + 0.3;
+                mp.met[i] = 1.0;
+                continue;
+            }
+            let d = xs.abs().max(ys.abs());
+            if filled && d > inner - 0.5 {
+                // the gem frame: a bevel rising from the icon to a ridge,
+                // then down to the rim; the square distance keeps each
+                // side a flat facet
+                let t = ((d - inner) / (outer - inner)).clamp(0.0, 1.0);
+                let hh = if t < 0.6 { t / 0.6 } else { 1.0 - (t - 0.6) / 0.4 * 0.55 };
+                mp.hgt[i] = hh * sf * 0.09 + 0.1;
+                mp.met[i] = 0.0;
+                let k = 0.7 + 0.3 * hh;
+                mp.alb[i] = color.map(|v| v * k);
+                mp.emit[i] = color.map(|v| v * 0.22);
+            } else {
+                mp.hgt[i] = 0.0;
+                mp.met[i] = 0.0;
+                mp.alb[i] = [14.0, 10.0, 16.0];
+            }
+        }
+    }
+    // four claws over the frame's corners
+    let claw = sf * 0.065;
+    let off = (inner + outer) / 2.0;
+    for y in 0..bh {
+        for x in 0..bw {
+            let i = y * bw + x;
+            let (xs, ys) = ((x as f32 + 0.5) / K as f32 - c, (y as f32 + 0.5) / K as f32 - c);
+            for (dx, dy) in [(-off, -off), (off, -off), (-off, off), (off, off)] {
+                let rr = (xs - dx).hypot(ys - dy) / claw;
+                if rr < 1.0 {
+                    let hh = (1.0 - rr * rr).sqrt() * claw * 1.4 + sf * 0.06;
+                    mp.hgt[i] = mp.hgt[i].max(hh);
+                    mp.met[i] = 1.0;
+                    mp.emit[i] = [0.0; 3];
+                    mp.alpha[i] = 1.0;
+                }
+            }
+        }
+    }
+    mp.render(metal, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

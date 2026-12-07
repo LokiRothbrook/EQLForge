@@ -1,0 +1,454 @@
+//! Spell bar shapes and gems. The game sizes the spell bar to fit its gem
+//! layout box at run time, so a shape is one panel placed in that box: the
+//! panel holds the art and every gem at a fixed spot, and the window is
+//! locked to the panel's size. The same design goes into every spell bar
+//! layout file (large, small and both spell-name layouts), so whichever one
+//! a player has picked shows it.
+//!
+//! Gems: "jewel" (a square-cut gem in a claw setting: the empty setting when
+//! no spell is memorized, the gem with the spell's icon inlaid when one is) or
+//! "socket" (a round metal socket), in a color per slot or the accent.
+
+use crate::build::Builder;
+use crate::color::parse_hex;
+use crate::features::heraldry::trim;
+use crate::img::canvas::Canvas;
+use crate::paint::heraldry::{self as H, Frame, C3};
+use crate::paint::ornate as O;
+use crate::xml::{rx, XFile};
+use anyhow::Result;
+use image::RgbaImage;
+
+const SLOTS: usize = 14;
+const PAD: i64 = 6;
+const BOOK: (i64, i64) = (22, 24);
+const RAINBOW: [C3; 7] = [
+    [222.0, 46.0, 46.0],
+    [236.0, 132.0, 30.0],
+    [232.0, 200.0, 60.0],
+    [60.0, 186.0, 80.0],
+    [40.0, 180.0, 200.0],
+    [56.0, 96.0, 230.0],
+    [168.0, 70.0, 220.0],
+];
+
+/// Where everything goes in a shape: panel size, each gem's top-left and
+/// the spellbook button's top-left.
+struct Layout {
+    w: i64,
+    h: i64,
+    gems: Vec<(i64, i64)>,
+    book: (i64, i64),
+    /// Arch only: center and radius of the arc.
+    arc: Option<(f32, f32, f32)>,
+}
+
+fn layout(shape: &str, g: i64) -> Layout {
+    let gf = g as f32;
+    match shape {
+        "arch" => {
+            // 14 gems on an arc over the top, from lower left to lower right
+            let span = 220f32.to_radians();
+            let step = span / (SLOTS as f32 - 1.0);
+            let r = (gf + 4.0) / (2.0 * (step / 2.0).sin());
+            let dip = r * (20f32.to_radians()).sin();
+            let w = (2.0 * r + gf) as i64 + 2 * PAD;
+            let h = (r + dip + gf) as i64 + 2 * PAD;
+            let (cx, cy) = (w as f32 / 2.0, PAD as f32 + gf / 2.0 + r);
+            let gems = (0..SLOTS)
+                .map(|i| {
+                    let a = 200f32.to_radians() - i as f32 * step;
+                    ((cx + r * a.cos() - gf / 2.0).round() as i64, (cy - r * a.sin() - gf / 2.0).round() as i64)
+                })
+                .collect();
+            let book = ((cx - BOOK.0 as f32 / 2.0).round() as i64, (cy - r * 0.38 - BOOK.1 as f32 / 2.0).round() as i64);
+            Layout { w, h, gems, book, arc: Some((cx, cy, r)) }
+        }
+        "vine" => {
+            // a column on a winding stem: each gem hangs a little left or
+            // right of the stem, which weaves to the other side of it
+            let sway = (gf * 0.32).round() as i64;
+            let step = g + 2;
+            let w = g + 2 * sway + 2 * PAD;
+            let cx = w as f32 / 2.0;
+            let gems: Vec<(i64, i64)> = (0..SLOTS)
+                .map(|i| {
+                    let dx = if i % 2 == 0 { -sway } else { sway };
+                    ((cx + dx as f32 - gf / 2.0).round() as i64, PAD + i as i64 * step)
+                })
+                .collect();
+            let last = gems[SLOTS - 1].1 + g;
+            let book = ((cx - BOOK.0 as f32 / 2.0).round() as i64, last + 8);
+            Layout { w, h: last + 8 + BOOK.1 + PAD + 2, gems, book, arc: None }
+        }
+        _ => {
+            // "cluster": a honeycomb, rows of 4 and 3, the book hanging
+            // below the middle
+            let p = g + 4;
+            let row_h = (p as f32 * 0.87).round() as i64;
+            let mut gems = vec![];
+            let mut row = 0;
+            while gems.len() < SLOTS {
+                let n = if row % 2 == 0 { 4 } else { 3 };
+                for k in 0..n {
+                    if gems.len() < SLOTS {
+                        let x = PAD + k * p + if row % 2 == 0 { 0 } else { p / 2 };
+                        gems.push((x, PAD + row * row_h));
+                    }
+                }
+                row += 1;
+            }
+            let w = 4 * p - 4 + 2 * PAD;
+            let bottom = PAD + (row - 1) * row_h + g;
+            let book = ((w - BOOK.0) / 2, bottom + 6);
+            Layout { w, h: bottom + 6 + BOOK.1 + PAD + 2, gems, book, arc: None }
+        }
+    }
+}
+
+/// A metal medallion behind the spellbook button.
+fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
+    let (bx, by) = (lay.book.0 as f32 + BOOK.0 as f32 / 2.0, lay.book.1 as f32 + BOOK.1 as f32 / 2.0);
+    let rr = BOOK.1 as f32 / 2.0 + 5.0;
+    c.ellipse([(bx - rr) * kf, (by - rr) * kf, (bx + rr) * kf, (by + rr) * kf], Some([255, 255, 255, 255]), None, 1.0);
+}
+
+/// The art behind the gems: a metal arch, a vine with leaves, or just the
+/// book's medallion for the cluster.
+fn shape_art(shape: &str, lay: &Layout, g: i64, metal: &H::Metal, leaf: (u8, u8, u8)) -> Option<RgbaImage> {
+    let k = 4u32;
+    let (w, h) = (lay.w as u32, lay.h as u32);
+    let kf = k as f32;
+    let gf = g as f32;
+    match shape {
+        "arch" => {
+            let (cx, cy, r) = lay.arc?;
+            let band = gf * 0.42;
+            let mask = H::mask_of(w * k, h * k, |c: &mut Canvas| {
+                let b = [(cx - r) * kf, (cy - r) * kf, (cx + r) * kf, (cy + r) * kf];
+                c.arc(b, 160.0, 380.0, [255, 255, 255, 255], band * kf);
+                medallion(c, lay, kf);
+            });
+            Some(H::metal_shape(&mask, w, h, k as usize, metal))
+        }
+        "vine" => {
+            let cx = w as f32 / 2.0;
+            let amp = (gf * 0.32).round();
+            let step = gf + 2.0;
+            let y0 = lay.gems[0].1 as f32 + gf / 2.0;
+            let stem_x = |y: f32| cx + amp * (std::f32::consts::PI * (y - y0) / step).cos();
+            let top = lay.gems[0].1 as f32 + 4.0;
+            let end = lay.book.1 as f32 + BOOK.1 as f32 / 2.0;
+            let stem = H::mask_of(w * k, h * k, |c: &mut Canvas| {
+                let mut pts = vec![];
+                let mut y = top;
+                while y < end {
+                    // ease into the middle for the last stretch to the book
+                    let tail = ((y - (end - step)) / step).clamp(0.0, 1.0);
+                    let x = stem_x(y) * (1.0 - tail) + cx * tail;
+                    pts.push((x * kf, y * kf));
+                    y += 1.0;
+                }
+                c.line(&pts, [255, 255, 255, 255], (gf * 0.13).max(3.5) * kf, true);
+            });
+            let leaves = H::mask_of(w * k, h * k, |c: &mut Canvas| {
+                for i in 0..SLOTS {
+                    // a leaf off the stem on the side away from the gem,
+                    // tilted up, and a smaller one tilted down
+                    let y = lay.gems[i].1 as f32 + gf / 2.0;
+                    let sx = stem_x(y);
+                    let dir = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    for (len, ang, dy) in [(gf * 0.46, 38f32, -2.0), (gf * 0.32, -30f32, 3.0)] {
+                        let (ca, sa) = (ang.to_radians().cos(), ang.to_radians().sin());
+                        let (ux, uy) = (dir * ca, -sa);
+                        let (nx, ny) = (-uy, ux);
+                        let wid = len * 0.24;
+                        let mut pts = vec![];
+                        for s in 0..=16 {
+                            let t = s as f32 / 16.0;
+                            let half = wid * (std::f32::consts::PI * t).sin().max(0.0).powf(0.8);
+                            pts.push((sx + ux * len * t + nx * half, y + dy + uy * len * t + ny * half));
+                        }
+                        for s in (1..16).rev() {
+                            let t = s as f32 / 16.0;
+                            let half = wid * (std::f32::consts::PI * t).sin().max(0.0).powf(0.8);
+                            pts.push((sx + ux * len * t - nx * half, y + dy + uy * len * t - ny * half));
+                        }
+                        c.polygon(&pts.iter().map(|(a, b)| (a * kf, b * kf)).collect::<Vec<_>>(), Some([255, 255, 255, 255]), None, 1.0);
+                    }
+                }
+            });
+            let med = H::mask_of(w * k, h * k, |c: &mut Canvas| medallion(c, lay, kf));
+            let mut img = H::metal_shape(&stem, w, h, k as usize, &H::metal_from((104, 74, 42)));
+            let l = H::metal_shape(&leaves, w, h, k as usize, &H::metal_from(leaf));
+            crate::img::ops::over(&mut img, &l);
+            let m = H::metal_shape(&med, w, h, k as usize, metal);
+            crate::img::ops::over(&mut img, &m);
+            Some(img)
+        }
+        _ => {
+            let mask = H::mask_of(w * k, h * k, |c: &mut Canvas| medallion(c, lay, kf));
+            Some(H::metal_shape(&mask, w, h, k as usize, metal))
+        }
+    }
+}
+
+/// Holder (empty) and one Background per slot, g x g.
+fn gem_art(style: &str, g: u32, colors: &[C3], t: &H::Trim) -> (RgbaImage, Vec<RgbaImage>) {
+    if style == "socket" {
+        let icon = (g as f32 * 0.55).round() as u32;
+        let empty = H::round_socket(g, g, Frame::Empty, icon, t);
+        let filled = colors.iter().map(|c| H::round_socket(g, g, Frame::Flyby, icon, &H::Trim { metal: t.metal, gem: *c, tile: RgbaImage::new(1, 1) })).collect();
+        return (empty, filled);
+    }
+    let empty = O::jewel(g, colors[0], false, &t.metal);
+    (empty, colors.iter().map(|c| O::jewel(g, *c, true, &t.metal)).collect())
+}
+
+fn icon_for(style: &str, g: i64) -> i64 {
+    match style {
+        "socket" => (g as f32 * 0.55).round() as i64,
+        "jewel" => (g as f32 * 0.56).round() as i64,
+        _ => g - 4,
+    }
+}
+
+pub fn spell_bar(b: &mut Builder) -> Result<()> {
+    let sb = b.recipe.spell_bar.clone();
+    let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
+    let style = if ["jewel", "socket"].contains(&sb.gems.as_str()) { sb.gems.as_str() } else { "" };
+    if shape.is_empty() && style.is_empty() {
+        return Ok(());
+    }
+    let tr = trim(b);
+    let accent = parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40));
+    let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
+    let large = sb.size != "small";
+
+    // gem art for the sizes in use: 40 (large) and 30 (small)
+    let sizes: Vec<u32> = if shape.is_empty() { vec![40, 30] } else if large { vec![40] } else { vec![30] };
+    if !style.is_empty() {
+        let mut tex = RgbaImage::new(1024, 128);
+        let mut anims = vec![];
+        for (row, g) in sizes.iter().enumerate() {
+            let (holder, bgs) = gem_art(style, *g, &colors, &tr);
+            let y = row as u32 * 64;
+            crate::img::ops::blit(&mut tex, &holder, 0, y as i64);
+            anims.push((format!("A_EFGemEmpty{g}"), 0u32, y, *g));
+            for (i, img) in bgs.iter().enumerate() {
+                let x = (i as u32 + 1) * (g + 1);
+                crate::img::ops::blit(&mut tex, img, x as i64, y as i64);
+                anims.push((format!("A_EFGem{g}_{i}"), x, y, *g));
+            }
+        }
+        b.in_part("exact", |b| b.register_texture("eqlf_spellgems.tga", tex, false))?;
+        for (n, x, y, g) in anims {
+            if b.rect(&n).is_none() {
+                b.add_anim(&n, &[("eqlf_spellgems.tga".into(), x, y, g, g, 1000)])?;
+            }
+        }
+    }
+
+    // the shape's panel art
+    let g: i64 = if large { 40 } else { 30 };
+    let lay = (!shape.is_empty()).then(|| layout(shape, g));
+    let mut art = false;
+    if let Some(lay) = &lay {
+        let leaf = parse_hex(&b.recipe.palette.main).map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8)).unwrap_or((64, 120, 44));
+        if let Some(img) = shape_art(shape, lay, g, &tr.metal, leaf) {
+            let (w, h) = img.dimensions();
+            let mut tex = RgbaImage::new(w.next_power_of_two().max(64), h.next_power_of_two().max(64));
+            crate::img::ops::blit(&mut tex, &img, 0, 0);
+            b.in_part("exact", |b| b.register_texture("eqlf_spellshape.tga", tex, false))?;
+            b.add_anim("A_EFSpellShape", &[("eqlf_spellshape.tga".into(), 0, 0, w, h, 1000)])?;
+            art = true;
+        }
+    }
+
+    let mut n_files = 0;
+    let mut names = b.fs.xml_names();
+    names.sort();
+    for f in names {
+        let lower = f.to_ascii_lowercase();
+        if !(lower.starts_with("equi_castspellwnd") && rx(r"^equi_castspellwnd\d*\.xml$").is_match(lower.as_bytes())) {
+            continue;
+        }
+        let x = b.fs.xml(&f)?;
+        if !x.has("CastSpellWnd") {
+            continue;
+        }
+        for i in 0..SLOTS {
+            let it = format!("CSPW_Spell{i}");
+            if !x.has(&it) {
+                continue;
+            }
+            // this layout's gem size (stock layouts keep theirs; the wide
+            // spell-name gems keep the game's art)
+            let cur = gem_size(x, &it);
+            let gs = if lay.is_some() { g } else { cur.0 };
+            if lay.is_some() {
+                x.set_size(&it, gs, gs);
+            } else if cur.0 != cur.1 {
+                continue;
+            }
+            let (holder, bg) = if !style.is_empty() {
+                (format!("A_EFGemEmpty{gs}"), format!("A_EFGem{gs}_{i}"))
+            } else if gs <= 30 {
+                ("A_SpellGemHolder_small".into(), "A_SpellGemBackground_small".into())
+            } else {
+                ("A_SpellGemHolder".into(), "A_SpellGemBackground".into())
+            };
+            x.set_field(&it, "SpellGemDrawTemplate/Holder", &holder);
+            x.set_field(&it, "SpellGemDrawTemplate/Background", &bg);
+            let icon = if style.is_empty() { gs - 4 } else { icon_for(style, gs) };
+            let off = (gs - icon) / 2;
+            for (tag, v) in [("SpellIconOffsetX", off), ("SpellIconOffsetY", off), ("SpellIconSizeX", icon), ("SpellIconSizeY", icon)] {
+                x.set(&it, tag, v);
+            }
+            if let Some(l) = &lay {
+                x.set_loc(&it, l.gems[i].0, l.gems[i].1);
+            }
+        }
+        if let Some(l) = &lay {
+            place_shape(x, l, art, shape, large);
+        }
+        n_files += 1;
+    }
+    b.say(format!(
+        "spell bar: {}{}{} in {n_files} layouts",
+        if shape.is_empty() { "the game's layouts".to_string() } else { format!("{shape} ({})", if large { "large" } else { "small" }) },
+        if style.is_empty() { String::new() } else { format!(", {style} gems") },
+        if style.is_empty() { String::new() } else { format!(" ({})", if sb.colors == "accent" { "accent color" } else { "a color per slot" }) },
+    ));
+    Ok(())
+}
+
+fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
+    let Some((s, e)) = x.span(item, None) else { return (40, 40) };
+    let m = crate::xml::latin1(&x.masked()[s..e]);
+    rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>")
+        .captures(m.as_bytes())
+        .map(|c| (crate::xml::cap(&c, 1).parse().unwrap_or(40), crate::xml::cap(&c, 2).parse().unwrap_or(40)))
+        .unwrap_or((40, 40))
+}
+
+/// Put the gems on one panel in the layout box, lock the window to it.
+fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
+    let nl = x.nl;
+    let mut defs = String::new();
+    let mut pieces = String::new();
+    if art {
+        defs += &format!("\t<StaticAnimation item=\"EF_SpellShapeArt\">{nl}\t\t<ScreenID>EF_SpellShapeArt</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellShape</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
+        pieces += &format!("\t\t<Pieces>EF_SpellShapeArt</Pieces>{nl}");
+    }
+    for i in 0..SLOTS {
+        pieces += &format!("\t\t<Pieces>SpellGem:CSPW_Spell{i}</Pieces>{nl}");
+    }
+    defs += &format!(
+        "\t<Screen item=\"EF_SpellShape\">{nl}\t\t<ScreenID>EF_SpellShape</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t\t<Style_Border>false</Style_Border>{nl}\t\t<Style_TransparentControl>true</Style_TransparentControl>{nl}{pieces}\t</Screen>{nl}",
+        l.w, l.h
+    );
+    x.insert_before_item("CSPW_SpellGemLayout", &defs);
+    // the layout box holds just the panel
+    if let Some(body) = x.body("CSPW_SpellGemLayout") {
+        let nb = rx(r"[ \t]*<Pieces>\s*SpellGem:[^<]*</Pieces>[ \t]*\r?\n?").replace_all(body.as_bytes(), &b""[..]);
+        let nb = crate::xml::latin1(&nb);
+        x.put_body("CSPW_SpellGemLayout", &format!("{}{nl}\t\t<Pieces>Screen:EF_SpellShape</Pieces>{nl}\t", nb.trim_end()));
+    }
+    // both orientations: the box fills the window, the book sits on the shape
+    for t in ["CSPW_HorizontalOrientationTemplate", "CSPW_VerticalOrientationTemplate"] {
+        if x.has(t) {
+            x.anchors(t, 0, 0, 0, 0, true, false, true, false);
+        }
+    }
+    for t in ["CSPW_HorizontalOrientationBook", "CSPW_VerticalOrientationBook"] {
+        if x.has(t) {
+            x.anchors(t, l.book.1, l.book.1 + BOOK.1, l.book.0, l.book.0 + BOOK.0, true, true, true, true);
+        }
+    }
+    let name = match shape {
+        "arch" => "Arch",
+        "vine" => "Vine",
+        _ => "Cluster",
+    };
+    x.set("CSPW_SpellGemLayout", "Style_Transparent", "true");
+    x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
+    x.set("CastSpellWnd", "Style_Sizable", "false");
+    x.set("CastSpellWnd", "Style_Border", "false");
+    x.set("CastSpellWnd", "Style_Transparent", "true");
+    x.set_size("CastSpellWnd", l.w, l.h);
+}
+
+/// The close-up: the spell bar as built, ten slots with a spell and four
+/// empty, fitted into the close-up frame.
+pub fn scene(b: &mut Builder) -> RgbaImage {
+    use crate::preview::piece;
+    let (sw, sh) = (560u32, 300u32);
+    let mut im = crate::img::ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
+    let sb = b.recipe.spell_bar.clone();
+    let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
+    let style = ["jewel", "socket"].contains(&sb.gems.as_str());
+    let g: i64 = if shape.is_empty() || sb.size != "small" { 40 } else { 30 };
+    let lay = if shape.is_empty() {
+        // the game's row of gems, the book on the end
+        let gems = (0..SLOTS).map(|i| (PAD + i as i64 * (g + 2), PAD)).collect();
+        Layout { w: PAD * 2 + SLOTS as i64 * (g + 2) + BOOK.0, h: g + 2 * PAD, gems, book: (PAD + SLOTS as i64 * (g + 2), PAD + (g - BOOK.1) / 2), arc: None }
+    } else {
+        layout(shape, g)
+    };
+    let mut panel = RgbaImage::new(lay.w as u32, lay.h as u32);
+    if !shape.is_empty() {
+        if let Some(p) = piece(b, "A_EFSpellShape", 0) {
+            crate::img::ops::over(&mut panel, &p);
+        }
+    }
+    let icon = if style { icon_for(&sb.gems, g) } else { g - 4 };
+    let tints = [(150, 70, 200), (60, 120, 220), (210, 120, 50), (70, 170, 90), (200, 60, 60)];
+    for (i, &(x, y)) in lay.gems.iter().enumerate() {
+        let filled = i < 10;
+        let (holder, bg) = if style {
+            (format!("A_EFGemEmpty{g}"), format!("A_EFGem{g}_{i}"))
+        } else if g <= 30 {
+            ("A_SpellGemHolder_small".to_string(), "A_SpellGemBackground_small".to_string())
+        } else {
+            ("A_SpellGemHolder".to_string(), "A_SpellGemBackground".to_string())
+        };
+        if let Some(p) = piece(b, if filled { &bg } else { &holder }, 0) {
+            let p = if p.width() as i64 != g { image::imageops::resize(&p, g as u32, g as u32, image::imageops::FilterType::Triangle) } else { p };
+            crate::img::ops::over_at(&mut panel, &p, x, y);
+        }
+        if filled {
+            let col = tints[i % tints.len()];
+            let n = icon as u32;
+            let ic = RgbaImage::from_fn(n, n, |px, py| {
+                let f = 1.15 - 0.6 * (px + py) as f32 / (2 * n) as f32;
+                image::Rgba([(col.0 as f32 * f).min(255.0) as u8, (col.1 as f32 * f).min(255.0) as u8, (col.2 as f32 * f).min(255.0) as u8, 255])
+            });
+            let off = (g - icon) / 2;
+            crate::img::ops::over_at(&mut panel, &ic, x + off, y + off);
+        }
+    }
+    if let Some(p) = piece(b, "A_BookBtnNormal", 0) {
+        let p = image::imageops::resize(&p, BOOK.0 as u32, BOOK.1 as u32, image::imageops::FilterType::Triangle);
+        crate::img::ops::over_at(&mut panel, &p, lay.book.0, lay.book.1);
+    }
+    // a tall column (the vine) is shown in two halves side by side
+    let (pw, ph) = panel.dimensions();
+    let panel = if ph > sh - 24 && pw * 3 < sw {
+        let cut = (lay.gems[SLOTS / 2].1 - 1).max(0) as u32;
+        let gap = 40;
+        let mut two = RgbaImage::new(pw * 2 + gap, cut.max(ph - cut));
+        crate::img::ops::over_at(&mut two, &image::imageops::crop_imm(&panel, 0, 0, pw, cut).to_image(), 0, 0);
+        crate::img::ops::over_at(&mut two, &image::imageops::crop_imm(&panel, 0, cut, pw, ph - cut).to_image(), (pw + gap) as i64, 0);
+        two
+    } else {
+        panel
+    };
+    // fit: shapes taller or wider than the frame are shown smaller
+    let (pw, ph) = panel.dimensions();
+    let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
+    let panel = if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
+    let (pw, ph) = panel.dimensions();
+    crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
+    im
+}

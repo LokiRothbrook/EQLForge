@@ -18,6 +18,7 @@ pub mod ornate;
 pub mod player_layouts;
 pub mod ring;
 pub mod sockets;
+pub mod spellbar;
 pub mod spellbook;
 pub mod window_looks;
 pub mod tinted;
@@ -45,7 +46,7 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
         "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors", "Ornate window borders",
+        "Gauge colors", "Ornate window borders", "Spell bar",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
     ];
     full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect()
@@ -66,6 +67,9 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
         return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
     }
     let mut keep: Vec<Step> = preview_pipeline(r);
+    if kind == "spellbar" {
+        keep.extend(full_pipeline(r).into_iter().filter(|s| s.label == "Spell bar"));
+    }
     if kind == "art" {
         keep.extend(full_pipeline(r).into_iter().filter(|s| s.label == "Checkboxes" || s.label == "Slider bars" || s.label == "Metal icons"));
     }
@@ -217,6 +221,9 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     }
     if !r.gauges.end_caps.is_empty() {
         s.push(step("Gauge end caps", sockets::end_caps));
+    }
+    if r.spell_bar.shape != "stock" || r.spell_bar.gems != "stock" {
+        s.push(step("Spell bar", spellbar::spell_bar));
     }
     if r.hotbuttons.shape == "round" {
         s.push(step("Round hotbutton sockets", sockets::round_hotbuttons));

@@ -729,6 +729,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["square", "Square", "The game's own square hotbuttons."],
               ["round", "Round sockets", "Round metal sockets with the icon set into the middle, in your trim metal."],
             ]} />
+            <SpellBarChoices {...p} />
             <Closeup game={p.game} recipe={r} kind="slots" title="Slots close-up" />
           </>
         );
@@ -912,6 +913,61 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
   rogue: ["rivets", "diamond"], shaman: ["beads", "knot"], necromancer: ["runes", "diamond"], wizard: ["runes", "star"],
   magician: ["runes", "boss"], enchanter: ["gems", "star"], beastlord: ["beads", "knot"], berserker: ["chain", "boss"],
 };
+
+const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow" };
+
+function SpellBarChoices(p: Props) {
+  const r = p.recipe;
+  const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
+  const set = (k: keyof typeof SB_DEFAULT, v: string) => p.setRecipe({ ...r, spellBar: { ...sb, [k]: v } });
+  return (
+    <>
+      <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
+        ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
+        ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion in the middle."],
+        ["vine", "Vine", "A column of gems hanging off a winding vine with leaves, the spellbook at the root."],
+        ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
+      ]} />
+      <div className="card">
+        <h3>Spell gems</h3>
+        <div className="row">
+          <div className="field" style={{ margin: 0 }}>
+            <label>Gems</label>
+            <select value={sb.gems} onChange={(e) => set("gems", e.target.value)} style={{ minWidth: 180 }}>
+              <option value="stock">Game's own (or your slot style)</option>
+              <option value="jewel">Jewels in claw settings</option>
+              <option value="socket">Round metal sockets</option>
+            </select>
+          </div>
+          {sb.gems !== "stock" && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Gem colors</label>
+              <select value={sb.colors} onChange={(e) => set("colors", e.target.value)} style={{ minWidth: 180 }}>
+                <option value="rainbow">A color per slot</option>
+                <option value="accent">All in your accent color</option>
+              </select>
+            </div>
+          )}
+          {sb.shape !== "stock" && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Size</label>
+              <select value={sb.size} onChange={(e) => set("size", e.target.value)} style={{ minWidth: 140 }}>
+                <option value="large">Large (40 px gems)</option>
+                <option value="small">Small (30 px gems)</option>
+              </select>
+            </div>
+          )}
+        </div>
+        <p className="hint" style={{ marginTop: 8 }}>
+          {sb.shape === "stock"
+            ? "The game's spell bar layouts. Jewels and sockets go into its square gem layouts; the wide layouts with spell names keep the game's gems."
+            : "A shaped spell bar is one fixed piece: it can't be resized or switched to another layout in game. Change it here and rebuild instead. The window's right-click menu shows its name so you can tell it's ours."}
+        </p>
+      </div>
+      {(sb.shape !== "stock" || sb.gems !== "stock") && <Closeup game={p.game} recipe={r} kind="spellbar" title="Spell bar close-up" />}
+    </>
+  );
+}
 
 function OrnateChoices(p: Props) {
   const r = p.recipe;
