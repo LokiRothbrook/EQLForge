@@ -2,6 +2,7 @@
 // checked in a normal browser (`pnpm dev`). Never used inside the app.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const presets = [
+  ["default", "Default", "Game", "#8787a6", "#e3c318"],
   ["neon-purple", "Neon Purple", "Neon", "#a855ff", "#ff46d6"], ["neon-cyan", "Neon Cyan", "Neon", "#55f0ff", "#468cff"],
   ["neon-toxic", "Neon Toxic", "Neon", "#6eff55", "#e2ff46"], ["neon-crimson", "Neon Crimson", "Neon", "#f24956", "#ffa046"],
   ["classic-leather", "Leather", "Classic", "#9e7a5d", "#e6c97e"], ["classic-stone", "Stone", "Classic", "#91979e", "#d9c997"],
@@ -56,7 +57,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "starting_look": {
       const r = structuredClone(_args.recipe);
       const all = (v: string) => Object.fromEntries(["frames", "titles", "buttons", "scrollbars", "icons", "slots", "gauges", "chrome", "text"].map((k) => [k, v]));
-      const pr = presets.find((x) => x.id === _args.preset);
+      const pr = presets.find((x) => x.id === (_args.preset ?? (_args.kind === "default" ? "default" : null)));
       if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
       r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
       if (_args.kind === "classic") { r.look.titles = "tinted"; r.titleBars.color = null; }

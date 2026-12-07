@@ -534,9 +534,23 @@ fn preset(id: &str, name: &str, group: &str, m: (f32, f32, f32), a: (f32, f32, f
     }
 }
 
+/// The colors of the game's own default_modern: slate blue-gray steel
+/// (the light edge of its borders and slots) with gold highlights.
+pub const GAME_MAIN: Rgb8 = (135, 135, 166);
+pub const GAME_ACCENT: Rgb8 = (227, 195, 24);
+
+/// The game's own colors as a preset (what the Default starting look uses).
+pub fn game_preset() -> PalettePreset {
+    let mut p = PalettePreset::custom("default", "Default", &to_hex(GAME_MAIN), &to_hex(GAME_ACCENT), false);
+    p.group = "Game".into();
+    p.main_anchor = Anchor::from_pick(GAME_MAIN, DESIGN_MAIN, VIOLET);
+    p.accent_anchor = Anchor::from_pick(GAME_ACCENT, DESIGN_ACCENT, MAGENTA);
+    p
+}
+
 /// Built-in palettes. Neon ones are exactly NeonNorrath's eight themes.
 pub fn palette_presets() -> Vec<PalettePreset> {
-    vec![
+    std::iter::once(game_preset()).chain(vec![
         preset("neon-purple", "Neon Purple", "Neon", (270.0, 1.0, 1.0), (310.0, 1.0, 1.0), false),
         preset("neon-cyan", "Neon Cyan", "Neon", (186.0, 1.0, 1.0), (214.0, 1.0, 1.0), false),
         preset("neon-toxic", "Neon Toxic", "Neon", (112.0, 1.0, 1.0), (66.0, 1.0, 1.0), false),
@@ -553,8 +567,7 @@ pub fn palette_presets() -> Vec<PalettePreset> {
         preset("classic-ember", "Ember", "Classic", (16.0, 0.9, 0.82), (40.0, 0.82, 1.0), false),
         preset("classic-velvet", "Royal Velvet", "Classic", (284.0, 0.82, 0.6), (45.0, 0.72, 0.95), false),
         preset("classic-bone", "Bone", "Classic", (40.0, 0.2, 0.86), (28.0, 0.32, 0.95), false),
-    ]
-    .into_iter()
+    ])
     .chain(fantasy_presets())
     .collect()
 }
@@ -624,6 +637,9 @@ impl Recipe {
 
     /// Starting looks offered in step 2.
     pub fn starting_look(&mut self, kind: &str, preset: Option<&PalettePreset>) {
+        // Default starts from the game's own colors
+        let game = game_preset();
+        let preset = preset.or((kind == "default").then_some(&game));
         if let Some(p) = preset {
             self.palette = Palette { preset: p.id.clone(), main: p.main.clone(), accent: p.accent.clone(), light_background: p.light_background };
         }
@@ -797,6 +813,16 @@ pub fn import_image(src: &std::path::Path, library: &std::path::Path) -> anyhow:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_look_uses_game_colors() {
+        let mut r = Recipe::default();
+        r.starting_look("default", None);
+        assert_eq!(r.palette.preset, "default");
+        assert_eq!(r.palette.main, to_hex(GAME_MAIN));
+        assert_eq!(r.palette.accent, to_hex(GAME_ACCENT));
+        assert_eq!(palette_presets()[0].id, "default");
+    }
 
     #[test]
     fn default_roundtrip() {
