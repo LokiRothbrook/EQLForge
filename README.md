@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/LokiRothbrook/EQLForge/releases/latest"><b>Download</b></a> ·
+  <a href="https://lokirothbrook.github.io/eqlforgewebsite/">Website</a> ·
   <a href="#features">Features</a> ·
   <a href="#using-your-ui-in-game">Using it in game</a> ·
   <a href="#building-from-source">Build from source</a>
@@ -113,7 +114,7 @@ Back up and restore your game's settings files (`eqclient.ini`, your character's
 
 ## Download and install
 
-Get the newest version from the [Releases page](https://github.com/LokiRothbrook/EQLForge/releases/latest):
+Get the newest version from the [EQL Forge website](https://lokirothbrook.github.io/eqlforgewebsite/#download) or the [Releases page](https://github.com/LokiRothbrook/EQLForge/releases/latest):
 
 | System | File |
 |---|---|
@@ -171,10 +172,6 @@ cargo run --release -p eqlforge-cli -- recipe     # the full default recipe
 ### Recipes
 
 A recipe is a small JSON file with your choices. Recipes never contain game files, so they can be shared freely. Every built skin carries its recipe as `EQLForge_recipe.json`, which also marks the folder as one EQL Forge may replace.
-
-### Releases
-
-Push a `v*` tag and `.github/workflows/release.yml` builds the Windows, Linux (on Ubuntu 22.04, so it runs on older distros too) and macOS installers into a draft release. The update files are signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret. Publish the draft and every copy of EQL Forge offers the new version the next time it starts, and installs it with one click.
 
 ## Contributing
 
