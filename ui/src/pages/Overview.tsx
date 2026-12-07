@@ -21,10 +21,6 @@ interface Props {
   reloadUis: () => Promise<void>;
   onCreate: () => void;
   onEdit: (ui: UiSummary) => void;
-  /** Unsaved edits kept from last time (or from leaving the app). */
-  draft: { name: string; isNew: boolean } | null;
-  onContinueDraft: () => void;
-  onDiscardDraft: () => void;
   /** A saved UI was removed (the editor closes it if it was open). */
   onDeleted: (id: string) => void;
   pendingFile: string | null;
@@ -160,15 +156,6 @@ export default function Overview(p: Props) {
         <button className="btn primary big" onClick={p.onCreate}>+ Create new UI</button>
       </div>
 
-      {p.draft && (
-        <div className="notice warn">
-          You have unsaved changes to <b>{p.draft.name}</b>{p.draft.isNew ? " (a new UI that hasn't been saved yet)" : ""}.
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn small primary" onClick={p.onContinueDraft}>Continue editing</button>
-            <button className="btn small" onClick={p.onDiscardDraft}>Discard the changes</button>
-          </div>
-        </div>
-      )}
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
       {busy && <div className="notice small">{busy}</div>}
 

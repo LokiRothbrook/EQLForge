@@ -56,26 +56,19 @@ export default function App() {
           setInstall(inst);
         }
         let all = list;
-        let editingId = cfg.editingId ?? null;
         // older versions kept one recipe: move it into My UIs once
         if (!cfg.migrated && cfg.recipe && all.length === 0) {
           const base = { ...d, ...(cfg.baseline ?? cfg.recipe) };
           const builtOne = !!inst?.forged.some((s) => s.toLowerCase() === base.name.toLowerCase());
           try {
-            const saved = await api.saveUi(cfg.gamePath, null, base, builtOne);
-            editingId = saved.id;
+            await api.saveUi(cfg.gamePath, null, base, builtOne);
             all = await api.listUis();
           } catch {
-            /* keep going; the draft below still holds it */
+            /* keep going: it is still in the game folder (Found in your game folder) */
           }
         }
         setMigrated(true);
         setUis(all);
-        // unsaved edits from last time come back as a draft (offered on My UIs)
-        if (cfg.recipe && cfg.baseline && !same(cfg.recipe, cfg.baseline)) {
-          const ui = all.find((u) => u.id === editingId);
-          setSession({ id: ui ? ui.id : null, recipe: { ...d, ...cfg.recipe }, baseline: { ...d, ...cfg.baseline }, built: ui?.built ?? null, key: 1 });
-        }
         setChecked(true);
         // a verified game folder skips the welcome screen
         if (inst?.ok) setStarted(true);
@@ -88,15 +81,13 @@ export default function App() {
     })();
   }, []);
 
-  // remember the game folder and any open UI (so edits survive a restart)
+  // remember the game folder (open UIs are saved by the player, and closing
+  // the app with unsaved changes asks first)
   useEffect(() => {
     if (!loaded.current) return;
-    const t = setTimeout(
-      () => api.setConfig({ gamePath: game, welcomed: true, recipe: session?.recipe ?? null, baseline: session?.baseline ?? null, editingId: session?.id ?? null, migrated }).catch(() => {}),
-      400,
-    );
+    const t = setTimeout(() => api.setConfig({ gamePath: game, welcomed: true, recipe: null, baseline: null, editingId: null, migrated }).catch(() => {}), 400);
     return () => clearTimeout(t);
-  }, [game, session, migrated]);
+  }, [game, migrated]);
 
   // double-clicking a .eqlforge file while the app is open
   useEffect(() => {
@@ -133,6 +124,33 @@ export default function App() {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
+  // closing the window with unsaved changes: save and exit, discard and exit, or stay
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let un: (() => void) | undefined;
+    import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow()
+        .onCloseRequested((e) => {
+          const s = sessionRef.current;
+          if (s && !same(s.recipe, s.baseline)) {
+            e.preventDefault();
+            setClosing(true);
+          }
+        })
+        .then((f) => (un = f)),
+    );
+    return () => un?.();
+  }, []);
+  const exitApp = async () => {
+    if (!("__TAURI_INTERNALS__" in window)) {
+      setClosing(false);
+      return;
+    }
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().destroy();
+  };
+
   /** Save the open UI. Returns false (and says why) if it couldn't. */
   const saveSession = async (built = false): Promise<boolean> => {
     const s = sessionRef.current;
@@ -150,11 +168,11 @@ export default function App() {
 
   /** My UIs ends the editing session: ask first if there are unsaved edits. */
   const requestScreen = (to: Screen) => {
-    if (to === "overview" && screen === "forge" && sessionRef.current && !same(sessionRef.current.recipe, sessionRef.current.baseline)) {
+    if (to === "overview" && sessionRef.current && !same(sessionRef.current.recipe, sessionRef.current.baseline)) {
       setLeaving({ to });
       return;
     }
-    if (to === "overview" && screen === "forge") setSession(null);
+    if (to === "overview") setSession(null);
     setScreen(to);
     if (to === "overview") reloadUis();
   };
@@ -254,24 +272,31 @@ export default function App() {
             reloadUis={reloadUis}
             onCreate={() => (session && dirty ? setLeaving({ to: "overview", then: createNew }) : createNew())}
             onEdit={(u) => {
-              if (session && dirty && session.id !== u.id) {
-                alert(`Save or discard your changes to ${session.recipe.name} first (in the yellow box above).`);
-                return;
-              }
               if (session && session.id === u.id) setScreen("forge");
               else editUi(u);
             }}
-            draft={session && dirty ? { name: session.recipe.name, isNew: !session.id } : null}
-            onContinueDraft={() => setScreen("forge")}
-            onDiscardDraft={() => setSession(null)}
             onDeleted={(id) => setSession((s) => (s?.id === id ? null : s))}
             pendingFile={pendingFile}
             clearPendingFile={() => setPendingFile(null)}
           />
         )}
       </main>
+      {closing && session && (
+        <LeaveDialog
+          mode="close"
+          name={session.recipe.name}
+          isNew={!session.id}
+          canBuild={false}
+          game={game}
+          recipe={session.recipe}
+          save={saveSession}
+          onDone={exitApp}
+          onCancel={() => setClosing(false)}
+        />
+      )}
       {leaving && session && (
         <LeaveDialog
+          mode="leave"
           name={session.recipe.name}
           isNew={!session.id}
           canBuild={!!install?.ok}
@@ -294,7 +319,7 @@ export default function App() {
 }
 
 /** Unsaved changes when going back to My UIs: save, save and build, or drop them. */
-function LeaveDialog(p: { name: string; isNew: boolean; canBuild: boolean; game: string | null; recipe: Recipe; save: (built?: boolean) => Promise<boolean>; onDone: () => void; onCancel: () => void }) {
+function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean; canBuild: boolean; game: string | null; recipe: Recipe; save: (built?: boolean) => Promise<boolean>; onDone: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saveOnly = async () => {
@@ -324,14 +349,14 @@ function LeaveDialog(p: { name: string; isNew: boolean; canBuild: boolean; game:
     <div className="modal-back" onClick={busy ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Unsaved changes to {p.name}</h3>
-        <p className="small">{p.isNew ? "This new UI hasn't been saved yet." : "You've changed this UI since you last saved it."} If you go back to My UIs without saving, the changes will be lost.</p>
+        <p className="small">{p.isNew ? "This new UI hasn't been saved yet." : "You've changed this UI since you last saved it."} If you {p.mode === "close" ? "close EQL Forge" : "go back to My UIs"} without saving, the changes will be lost.</p>
         {busy && <div className="notice small">{busy}</div>}
         {error && <div className="notice bad small">{error}</div>}
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={!!busy} onClick={saveOnly}>Save</button>
-          <button className="btn" disabled={!!busy || !p.canBuild} onClick={saveBuild}>Save &amp; build</button>
-          <button className="btn danger" disabled={!!busy} onClick={p.onDone}>Discard changes</button>
-          <button className="btn" disabled={!!busy} onClick={p.onCancel}>Cancel</button>
+          <button className="btn primary" disabled={!!busy} onClick={saveOnly}>{p.mode === "close" ? "Save and exit" : "Save"}</button>
+          {p.mode === "leave" && <button className="btn" disabled={!!busy || !p.canBuild} onClick={saveBuild}>Save &amp; build</button>}
+          <button className="btn danger" disabled={!!busy} onClick={p.onDone}>{p.mode === "close" ? "Discard and exit" : "Discard changes"}</button>
+          <button className="btn" disabled={!!busy} onClick={p.onCancel}>{p.mode === "close" ? "Cancel" : "Cancel"}</button>
         </div>
       </div>
     </div>
