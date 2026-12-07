@@ -382,10 +382,10 @@ pub fn ui_files(game: &Path) -> Vec<(String, String)> {
 }
 
 /// The windows whose layouts EQL Forge replaces, with their layout count.
-pub const LAYOUT_WINDOWS: [(&str, usize); 3] = [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3)];
+pub const LAYOUT_WINDOWS: [(&str, usize); 5] = [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3), ("BuffWindow", 18), ("ShortDurationBuffWindow", 18)];
 
-/// For the given UI files: forget the saved sizes of the player, target and
-/// pet windows (every layout), so they open at the size the skin gives them,
+/// For the given UI files: forget the saved sizes of the player, target,
+/// pet, buff and song windows (every layout), so they open at the size the skin gives them,
 /// and pick the skin's first layout for each. Refuses while the game runs;
 /// snapshots first. Returns how many files were changed.
 pub fn reset_window_layouts(game: &Path, skin: &str, files: &[String]) -> Result<usize> {

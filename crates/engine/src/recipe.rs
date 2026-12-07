@@ -615,9 +615,12 @@ pub struct PlayerWindow {
     pub pet_buffs: String,
     /// Pet buff icon size in px; 0 = the game's (23).
     pub pet_buff_size: u32,
-    /// Our own compact list and icon strip layouts in the buff and song
-    /// windows' right-click menus.
-    pub buff_layouts: bool,
+    /// The buff window's first layout: "stock" (the game's), "right" or
+    /// "left" (our compact list, icons on that side) or "strip" (our icon
+    /// strip). With one of ours, the others are in its right-click menu.
+    pub buff_layout: String,
+    /// The song window's, the same way.
+    pub song_layout: String,
     /// The first player window layout is health and mana orbs (the rest stay
     /// variations of the bars design).
     pub orb: bool,
@@ -714,7 +717,8 @@ impl Default for PlayerWindow {
             attack_flash_ms: 750,
             pet_buffs: "top".into(),
             pet_buff_size: 0,
-            buff_layouts: true,
+            buff_layout: "stock".into(),
+            song_layout: "stock".into(),
             orb: false,
         }
     }

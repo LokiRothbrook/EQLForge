@@ -69,6 +69,9 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
         return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
     }
     let mut keep: Vec<Step> = preview_pipeline(r);
+    if kind == "buffs" {
+        return vec![];
+    }
     if kind == "spellbar" {
         keep.extend(full_pipeline(r).into_iter().filter(|s| s.label == "Spell bar"));
     }
@@ -212,7 +215,7 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.group.changed() {
         s.push(step("Group window", group::group_window));
     }
-    if r.player_window.buff_layouts {
+    if r.player_window.buff_layout != "stock" || r.player_window.song_layout != "stock" {
         s.push(step("Buff window layouts", buff_layouts::buff_layouts));
     }
     if r.player_window.wide_pet_window {

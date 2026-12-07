@@ -1630,7 +1630,8 @@ function PlayerSection(p: Props) {
     targetBuffSize: r.playerWindow.targetBuffSize ?? 0,
     playerBuffSize: r.playerWindow.playerBuffSize ?? 0,
     petBuffSize: r.playerWindow.petBuffSize ?? 0,
-    buffLayouts: r.playerWindow.buffLayouts ?? true,
+    buffLayout: r.playerWindow.buffLayout ?? "stock",
+    songLayout: r.playerWindow.songLayout ?? "stock",
     orb: r.playerWindow.orb ?? false,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
@@ -1811,13 +1812,26 @@ function PlayerSection(p: Props) {
       <GroupCard {...p} />
       <div className="card">
         <h3>Buff and song windows</h3>
-        <Check label="Add our compact lists and icon strips to their right-click menus" checked={pw.buffLayouts} onChange={(v) => setPw({ buffLayouts: v })} />
+        <div className="row">
+          {([["buffLayout", "Buff window"], ["songLayout", "Song window"]] as const).map(([k, l]) => (
+            <div key={k} className="field" style={{ margin: 0 }}>
+              <label>{l}</label>
+              <select value={pw[k]} onChange={(e) => setPw({ [k]: e.target.value })} style={{ minWidth: 220 }}>
+                <option value="stock">The game's (names, icons right, numbered)</option>
+                <option value="right">Compact list, icons on the right</option>
+                <option value="left">Compact list, icons on the left</option>
+                <option value="strip">Icon strip (bigger icons in rows)</option>
+              </select>
+            </div>
+          ))}
+        </div>
         <p className="hint">
-          Compact list: small icons with the spell names beside them, icons on the right or the left. It wraps into more columns when you make the window shorter.
-          Icon strip: bigger icons in rows. They take the places of the game's "Static List, Full Numbering" (left and right) and "LEFT - Static List, No Numbering" layouts.
+          The window opens with the one you pick, and our other two are in its right-click menu along with the game's layouts. A compact list wraps into more columns when you make the window shorter.
+          A window you've used before opens with the layout you last picked in game: pick it from the right-click menu, or use <b>Reset window sizes</b> after building.
           Spell names can only go in these two windows: the game doesn't give the target or pet windows the names of their buffs, so those keep icons (which you can make bigger).
         </p>
       </div>
+      {(pw.buffLayout !== "stock" || pw.songLayout !== "stock") && <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />}
     </>
   );
 }
@@ -1967,7 +1981,7 @@ function WindowSizes(p: { game: string; skin: string }) {
   return (
     <div className="card">
       <h3>Reset window sizes</h3>
-      <p className="small muted">The game remembers the size of each resizable window, and that saved size wins over the one in your UI. Resetting forgets the saved sizes of the player, target and pet windows (window positions are kept) and picks your design as their layout for <b>{p.skin}</b>, so they open the way you set them up. Do this with the game closed.</p>
+      <p className="small muted">The game remembers the size of each resizable window, and that saved size wins over the one in your UI. Resetting forgets the saved sizes of the player, target, pet, buff and song windows (window positions are kept) and picks your design as their layout for <b>{p.skin}</b>, so they open the way you set them up. Do this with the game closed.</p>
       <div className="statpick">
         {files.map((f) => (
           <Check key={f.file} label={f.label} checked={picked.includes(f.file)} onChange={(v) => setPicked(v ? [...picked, f.file] : picked.filter((x) => x !== f.file))} />
@@ -2084,7 +2098,7 @@ function BuildStep(p: Props & { autoBuild: number }) {
         {error && <div className="notice bad">{error}</div>}
       </div>
 
-      {r.playerWindow.statsLayout && p.game && <WindowSizes game={p.game} skin={r.name} />}
+      {(r.playerWindow.statsLayout || (r.playerWindow.buffLayout ?? "stock") !== "stock" || (r.playerWindow.songLayout ?? "stock") !== "stock") && p.game && <WindowSizes game={p.game} skin={r.name} />}
 
       <div className="card">
         <h3>Share</h3>

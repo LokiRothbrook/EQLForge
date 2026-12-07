@@ -542,6 +542,7 @@ pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
         "windows" => windows_scene(b),
         "slots" => slots_scene(b),
         "spellbar" => crate::features::spellbar::scene(b),
+        "buffs" => crate::features::buff_layouts::scene(b),
         "art" => art_scene(b),
         _ => icons_scene(b),
     };
