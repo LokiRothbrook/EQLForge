@@ -420,12 +420,12 @@ fn inset_for_border(x: &mut XFile, top: &str, sub: &str, extra: &[&str], t: i64)
 /// The flashing auto-attack band (see `own_layouts`).
 pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
 
-/// Thickest auto attack / con border the player can pick, in px.
-pub const MAX_BORDER: u32 = 16;
+/// Thickest auto attack / con border the player can pick, in px. In game the bands stopped
+/// getting thicker past about 8 px (bigger images didn't help) while the room made for them kept
+/// growing, which left an empty margin inside the window; older recipes above this are capped.
+pub const MAX_BORDER: u32 = 8;
 
-/// Size of the border images' frames. The game won't draw a band thicker than its frame
-/// (8 px frames capped the bands at 8 px while the room made for them kept growing), so the
-/// frames are as big as the thickest band.
+/// Size of the border images' frames: as big as the thickest band.
 const EDGE_PX: u32 = MAX_BORDER;
 
 /// How long the auto-attack band keeps flashing after auto attack turns on, in ms.
