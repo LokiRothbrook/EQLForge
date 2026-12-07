@@ -71,9 +71,13 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         }
         _ => {}
     }
-    if neon(&l.titles) {
-        s.push(step("Painting title bars", neon_base::title_pieces));
-        s.push(step("Drifting title bars", neon_extras::titles));
+    match l.titles.as_str() {
+        "neon" => {
+            s.push(step("Painting title bars", neon_base::title_pieces));
+            s.push(step("Drifting title bars", neon_extras::titles));
+        }
+        "tinted" => s.push(step("Tinting title bars", tinted::tint_titles)),
+        _ => {}
     }
     if neon(&l.buttons) {
         s.push(step("Painting buttons", neon_base::buttons));

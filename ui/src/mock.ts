@@ -26,7 +26,7 @@ const myPresets: any[] = [];
 const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
 const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI", created: "2026-12-06 10:10:10", game: install.path, files: ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini", "userdata/AddressBook.txt"], bytes: 182000, automatic: true }];
 
-const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="430"><rect width="720" height="430" fill="#24302b"/><rect x="16" y="16" width="240" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="160" width="330" height="250" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="181" y="178" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text></svg>')}`;
+const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="606"><rect width="360" height="606" fill="#24302b"/><rect x="16" y="16" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="118" width="328" height="56" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="184" width="328" height="236" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="180" y="202" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text><rect x="16" y="430" width="328" height="160" rx="6" fill="#120a1f" stroke="#9648fa"/></svg>')}`;
 
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
@@ -44,6 +44,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       const pr = presets.find((x) => x.id === _args.preset);
       if (pr) r.palette = { preset: pr.id, main: pr.main, accent: pr.accent, lightBackground: false };
       r.look = { ...r.look, ...all(_args.kind === "default" ? "stock" : "neon") };
+      if (_args.kind === "classic") r.look.titles = "tinted";
       r.background.material = _args.kind === "default" ? "stock" : _args.kind === "classic" ? "plain" : _args.kind === "fantasy" ? "fantasy" : "nebula";
       if (_args.texture) r.background.texture = _args.texture;
       return r;

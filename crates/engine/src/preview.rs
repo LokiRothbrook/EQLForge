@@ -208,7 +208,7 @@ fn button(b: &mut Builder, anim: &str, w: u32, h: u32, label: &str) -> RgbaImage
 
 /// The preview scene shown next to the editor.
 pub fn scene(b: &mut Builder) -> RgbaImage {
-    let (sw, sh) = (720u32, 430u32);
+    let (sw, sh) = (360u32, 606u32);
     // a dim "game world" behind the windows
     let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let g = b.recipe.gauges.clone();
@@ -222,7 +222,7 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     let end = if stock_bars && g.endurance == d.endurance { (100, 100, 0) } else { end };
 
     // player window
-    let (mut pw, c) = window(b, "WDT_RoundedNoTitle", 240, 92, false, "");
+    let (mut pw, c) = window(b, "WDT_RoundedNoTitle", 328, 92, false, "");
     text(&mut pw, "Xaelin", c.0 as f32 + 6.0, c.1 as f32 + 4.0, 12.0, (240, 236, 250), true);
     for (i, (tint, frac)) in [(hp_t, 0.82), (mana, 0.64), (end, 0.93)].iter().enumerate() {
         let gg = gauge(b, (c.2 - c.0 - 12) as u32, 10, *frac, *tint);
@@ -231,14 +231,14 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     ops::over_at(&mut im, &pw, 16, 16);
 
     // target window
-    let (mut tw_, c) = window(b, "WDT_RoundedNoTitle", 240, 56, false, "");
+    let (mut tw_, c) = window(b, "WDT_RoundedNoTitle", 328, 56, false, "");
     text(&mut tw_, "a restless griffin", c.0 as f32 + 6.0, c.1 as f32 + 4.0, 12.0, (240, 236, 250), true);
     let gg = gauge(b, (c.2 - c.0 - 12) as u32, 10, 0.47, hp_t);
     ops::over_at(&mut tw_, &gg, c.0 + 6, c.1 + 24);
-    ops::over_at(&mut im, &tw_, 268, 16);
+    ops::over_at(&mut im, &tw_, 16, 118);
 
     // a titled window with buttons, text and a scrollbar
-    let (mut ww, c) = window(b, "WDT_Rounded", 330, 250, true, "Options");
+    let (mut ww, c) = window(b, "WDT_Rounded", 328, 236, true, "Options");
     let labels = ["Show names", "Auto attack", "Loot all"];
     for (i, l) in labels.iter().enumerate() {
         text(&mut ww, l, c.0 as f32 + 12.0, c.1 as f32 + 12.0 + i as f32 * 26.0, 12.0, (230, 226, 240), false);
@@ -262,17 +262,17 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     at(&mut ww, &t_, sx, ty);
     stretch(&mut ww, &m_, sx, ty + dim(&t_).1, sx + dim(&m_).0.max(12), ty + dim(&t_).1 + 30);
     at(&mut ww, &b_, sx, ty + dim(&t_).1 + 30);
-    ops::over_at(&mut im, &ww, 16, 160);
+    ops::over_at(&mut im, &ww, 16, 184);
 
     // a small inventory-like window with item slots
-    let (mut iw, c) = window(b, "WDT_Rounded", 330, 160, true, "Inventory");
+    let (mut iw, c) = window(b, "WDT_Rounded", 328, 160, true, "Inventory");
     let slot = piece(b, "A_RecessedBox", 0).or_else(|| piece(b, "A_InvSlotBackground", 0));
     for i in 0..10 {
         let x = c.0 + 10 + (i % 5) * 44;
         let y = c.1 + 10 + (i / 5) * 44;
         stretch(&mut iw, &slot, x, y, x + 40, y + 40);
     }
-    ops::over_at(&mut im, &iw, 370, 160);
+    ops::over_at(&mut im, &iw, 16, 430);
     im
 }
 

@@ -74,7 +74,7 @@ impl Default for Recipe {
 pub struct Look {
     /// Window borders (frames): stock | line (clean border in your color) | neon (glow)
     pub frames: String,
-    /// Title bars: stock | neon
+    /// Title bars: stock | tinted (the game's own, in your accent color) | neon
     pub titles: String,
     /// Buttons, close/minimize, checkboxes, page arrows: stock | neon
     pub buttons: String,
@@ -557,6 +557,7 @@ impl Recipe {
             }
             "classic" => {
                 self.look = Look::neon();
+                self.look.titles = "tinted".into();
                 self.background.material = "plain".into();
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();

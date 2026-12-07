@@ -86,7 +86,8 @@ code { background: #0e0c0a; border: 1px solid var(--line-soft); padding: 1px 6px
 .main { overflow: hidden; }
 
 /* ---------------------------------------------------------------- forge */
-.forge { display: grid; grid-template-columns: 210px minmax(420px, 1fr) minmax(380px, 760px); height: 100%; }
+.forge { display: grid; grid-template-columns: 210px minmax(420px, 1fr) 400px; height: 100%; }
+.forge.nopreview { grid-template-columns: 210px minmax(420px, 1fr) 38px; }
 
 .steps { border-right: 1px solid var(--line-soft); padding: 18px 12px; background: rgba(0, 0, 0, 0.12); overflow: auto; }
 .step {
@@ -121,7 +122,14 @@ code { background: #0e0c0a; border: 1px solid var(--line-soft); padding: 1px 6px
 }
 .preview-frame img { display: block; width: 100%; image-rendering: auto; }
 .preview-frame .busy { position: absolute; top: 8px; right: 10px; font-size: 12px; color: var(--muted); background: rgba(0, 0, 0, 0.6); padding: 2px 8px; border-radius: 999px; }
-.preview-empty { aspect-ratio: 720/430; display: grid; place-items: center; color: var(--faint); padding: 20px; text-align: center; }
+.previewhead { display: flex; align-items: center; justify-content: space-between; }
+.previewtab {
+  border: 0; border-left: 1px solid var(--line-soft); background: rgba(0, 0, 0, 0.18); color: var(--muted);
+  cursor: pointer; font-family: var(--title); font-size: 13px; letter-spacing: 0.06em; padding: 0;
+}
+.previewtab span { display: inline-block; writing-mode: vertical-rl; padding: 18px 0; }
+.previewtab:hover { color: var(--gold-hi); background: rgba(201, 162, 74, 0.06); }
+.preview-empty { aspect-ratio: 360/606; display: grid; place-items: center; color: var(--faint); padding: 20px; text-align: center; }
 .hint { font-size: 12px; color: var(--faint); }
 
 /* ---------------------------------------------------------------- panels */

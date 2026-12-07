@@ -73,9 +73,14 @@ export default function Forge(props: Props) {
     if (!ready && s !== "game") return;
     setStep(s);
   };
+  const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem("eqlforge.previewOpen") !== "0");
+  const togglePreview = () => {
+    localStorage.setItem("eqlforge.previewOpen", previewOpen ? "0" : "1");
+    setPreviewOpen(!previewOpen);
+  };
 
   return (
-    <div className="forge">
+    <div className={`forge ${previewOpen ? "" : "nopreview"}`}>
       <aside className="steps">
         <div className="editing">
           <div className="faint small">Editing</div>
@@ -138,11 +143,20 @@ export default function Forge(props: Props) {
         </div>
       </section>
 
-      <aside className="previewcol">
-        <h3>Preview</h3>
-        <Preview game={ready ? p.game : null} recipe={p.recipe} />
-        <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
-      </aside>
+      {previewOpen ? (
+        <aside className="previewcol">
+          <div className="previewhead">
+            <h3>Preview</h3>
+            <button className="btn small" title="Hide the preview to make room" onClick={togglePreview}>Hide ›</button>
+          </div>
+          <Preview game={ready ? p.game : null} recipe={p.recipe} />
+          <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
+        </aside>
+      ) : (
+        <button className="previewtab" title="Show the preview" onClick={togglePreview}>
+          <span>‹ Preview</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -156,6 +170,19 @@ function StepBtn(p: { n: number; label: string; sub: string; active: boolean; do
         <div className="sub">{p.sub}</div>
       </span>
     </button>
+  );
+}
+
+function TintStrength({ L, setLook, note }: { L: Recipe["look"]; setLook: (p: Partial<Recipe["look"]>) => void; note?: string }) {
+  return (
+    <div className="card">
+      <div className="row">
+        <span className="lbl2">Tint strength</span>
+        <input type="range" min={0.15} max={1} step={0.05} value={L.tintStrength} onChange={(e) => setLook({ tintStrength: parseFloat(e.target.value) })} />
+        <span className="small muted">{Math.round(L.tintStrength * 100)}%</span>
+        {note && <span className="small faint">{note}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -482,7 +509,6 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <div className="row" style={{ marginTop: 10 }}>
                 <ColorInput label="Main" value={r.palette.main} onChange={(v) => set({ palette: { ...r.palette, main: v, preset: "custom" } })} />
                 <ColorInput label="Accent" value={r.palette.accent} onChange={(v) => set({ palette: { ...r.palette, accent: v, preset: "custom" } })} />
-                <Check label="Light window backgrounds (gray palettes)" checked={r.palette.lightBackground} onChange={(v) => set({ palette: { ...r.palette, lightBackground: v } })} />
               </div>
             </div>
             <SavePreset {...p} />
@@ -546,10 +572,14 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
         );
       case "titles":
         return (
-          <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
-            ["stock", "Game's own", "The game's plain dark title bars."],
-            ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
-          ]} />
+          <>
+            <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
+              ["stock", "Game's own", "The game's plain dark title bars."],
+              ["tinted", "Game's own, in your accent", "The game's flat title bars in a deep shade of your accent color (the second color in Colors)."],
+              ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
+            ]} />
+            {L.titles === "tinted" && <TintStrength {...{ L, setLook }} note={L.chrome === "tinted" ? "Shared with the tinted window art." : undefined} />}
+          </>
         );
       case "buttons":
         return (
@@ -583,15 +613,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["tinted", "Tinted", "The game's own art, gently shifted toward your colors."],
               ["neon", "Recolored", "Dark and deep in your colors, like NeonNorrath."],
             ]} />
-            {L.chrome === "tinted" && (
-              <div className="card">
-                <div className="row">
-                  <span className="lbl2">Tint strength</span>
-                  <input type="range" min={0.15} max={1} step={0.05} value={L.tintStrength} onChange={(e) => setLook({ tintStrength: parseFloat(e.target.value) })} />
-                  <span className="small muted">{Math.round(L.tintStrength * 100)}%</span>
-                </div>
-              </div>
-            )}
+            {L.chrome === "tinted" && <TintStrength {...{ L, setLook }} note={L.titles === "tinted" ? "Shared with the tinted title bars." : undefined} />}
             <PartChoice title="Text colors" value={L.text} onChange={(v) => setLook({ text: v })} options={[
               ["stock", "Game's own", "Yellow selected tabs and hover text."],
               ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
