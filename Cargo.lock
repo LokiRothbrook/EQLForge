@@ -1091,6 +1091,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tiny-skia",
+ "windows-sys 0.61.2",
  "zip 2.6.1",
 ]
 

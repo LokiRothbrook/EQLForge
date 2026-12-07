@@ -114,13 +114,16 @@ export default function App() {
     return () => un?.();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the game rewrites its settings files when it exits: keep an eye on it
+  // The game rewrites its settings files when it exits, which only matters on Settings & Backups.
+  // Check when that page opens and when the player comes back to EQL Forge (say, after closing
+  // the game), not on a timer. Restores and settings edits check again before they run.
   useEffect(() => {
-    const poll = () => api.gameRunning().then(setRunning).catch(() => {});
-    poll();
-    const t = setInterval(poll, 5000);
-    return () => clearInterval(t);
-  }, []);
+    if (screen !== "backups") return;
+    const check = () => api.gameRunning().then(setRunning).catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [screen]);
 
   const chooseGame = async (path: string) => {
     const i = await api.inspectInstall(path);
@@ -233,7 +236,7 @@ export default function App() {
           </nav>
         )}
         <div className="spacer" />
-        {!welcome && running && (
+        {!welcome && screen === "backups" && running && (
           <span className="chip" title="Settings can't be changed while the game runs">
             <span className="dot warn" /> Game is running
           </span>
