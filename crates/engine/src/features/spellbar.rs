@@ -34,6 +34,7 @@ const RAINBOW: [C3; 7] = [
 
 /// Where everything goes in a shape: panel size, each gem's top-left and
 /// the spellbook button's top-left.
+#[derive(Clone)]
 struct Layout {
     w: i64,
     h: i64,
@@ -43,7 +44,11 @@ struct Layout {
     arc: Option<(f32, f32, f32)>,
 }
 
-fn layout(shape: &str, g: i64) -> Layout {
+/// The spellbook button's box (22 x 24) and, inside it, the button (20 x 22,
+/// moved from the game's spot 2 px above the box to its middle).
+const BOOK_BTN: (i64, i64, i64, i64) = (1, 1, 20, 22);
+
+fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
     let gf = g as f32;
     match shape {
         "arch" => {
@@ -52,16 +57,31 @@ fn layout(shape: &str, g: i64) -> Layout {
             let step = span / (SLOTS as f32 - 1.0);
             let r = (gf + 4.0) / (2.0 * (step / 2.0).sin());
             let dip = r * (20f32.to_radians()).sin();
-            let w = (2.0 * r + gf) as i64 + 2 * PAD;
+            let w0 = (2.0 * r + gf) as i64 + 2 * PAD;
             let h = (r + dip + gf) as i64 + 2 * PAD;
-            let (cx, cy) = (w as f32 / 2.0, PAD as f32 + gf / 2.0 + r);
-            let gems = (0..SLOTS)
+            let (cx0, cy) = (w0 as f32 / 2.0, PAD as f32 + gf / 2.0 + r);
+            let gems0: Vec<(i64, i64)> = (0..SLOTS)
                 .map(|i| {
                     let a = 200f32.to_radians() - i as f32 * step;
-                    ((cx + r * a.cos() - gf / 2.0).round() as i64, (cy - r * a.sin() - gf / 2.0).round() as i64)
+                    ((cx0 + r * a.cos() - gf / 2.0).round() as i64, (cy - r * a.sin() - gf / 2.0).round() as i64)
                 })
                 .collect();
-            let book = ((cx - BOOK.0 as f32 / 2.0).round() as i64, (cy - r * 0.38 - BOOK.1 as f32 / 2.0).round() as i64);
+            // the book beside the first (lower left) gem, in its medallion;
+            // the panel widens on that side to make room
+            let rr = medallion_r();
+            let (x0, y0) = gems0[0];
+            let bcx = x0 as f32 - 6.0 - rr;
+            let grow = (rr + 2.0 - bcx).ceil().max(0.0) as i64;
+            let w = w0 + grow;
+            let mut gems: Vec<(i64, i64)> = gems0.iter().map(|&(x, y)| (x + grow, y)).collect();
+            let mut book = ((bcx + grow as f32 - BOOK.0 as f32 / 2.0).round() as i64, y0 + (g - BOOK.1) / 2);
+            let mut cx = cx0 + grow as f32;
+            // or beside the last (lower right) one: the same, mirrored
+            if book_right {
+                gems = gems.iter().map(|&(x, y)| (w - x - g, y)).rev().collect();
+                book.0 = w - book.0 - BOOK.0;
+                cx = w as f32 - cx;
+            }
             Layout { w, h, gems, book, arc: Some((cx, cy, r)) }
         }
         "vine" => {
@@ -106,10 +126,34 @@ fn layout(shape: &str, g: i64) -> Layout {
     }
 }
 
+fn medallion_r() -> f32 {
+    BOOK.1 as f32 / 2.0 + 5.0
+}
+
+/// The same layout turned on its side (a column becomes a row): x and y
+/// swap, the book keeps its center.
+fn flip(l: &Layout) -> Layout {
+    let (cx, cy) = (l.book.0 + BOOK.0 / 2, l.book.1 + BOOK.1 / 2);
+    Layout { w: l.h, h: l.w, gems: l.gems.iter().map(|&(x, y)| (y, x)).collect(), book: (cy - BOOK.0 / 2, cx - BOOK.1 / 2), arc: None }
+}
+
+fn transpose(img: &RgbaImage) -> RgbaImage {
+    RgbaImage::from_fn(img.height(), img.width(), |x, y| *img.get_pixel(y, x))
+}
+
+/// The shape as built: its layout and (for a row) whether the art is the
+/// column's turned on its side.
+fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
+    let base = layout(shape, g, sb.book == "right");
+    let side = shape == "vine" && sb.orientation == "horizontal";
+    let lay = if side { flip(&base) } else { base.clone() };
+    (lay, base, side)
+}
+
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
     let (bx, by) = (lay.book.0 as f32 + BOOK.0 as f32 / 2.0, lay.book.1 as f32 + BOOK.1 as f32 / 2.0);
-    let rr = BOOK.1 as f32 / 2.0 + 5.0;
+    let rr = medallion_r();
     c.ellipse([(bx - rr) * kf, (by - rr) * kf, (bx + rr) * kf, (by + rr) * kf], Some([255, 255, 255, 255]), None, 1.0);
 }
 
@@ -251,11 +295,12 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
 
     // the shape's panel art
     let g: i64 = if large { 40 } else { 30 };
-    let lay = (!shape.is_empty()).then(|| layout(shape, g));
+    let built = (!shape.is_empty()).then(|| final_layout(&sb, shape, g));
+    let lay = built.as_ref().map(|b| &b.0);
     let mut art = false;
-    if let Some(lay) = &lay {
+    if let Some((_, base, side)) = &built {
         let leaf = parse_hex(&b.recipe.palette.main).map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8)).unwrap_or((64, 120, 44));
-        if let Some(img) = shape_art(shape, lay, g, &tr.metal, leaf) {
+        if let Some(img) = shape_art(shape, base, g, &tr.metal, leaf).map(|i| if *side { transpose(&i) } else { i }) {
             let (w, h) = img.dimensions();
             let mut tex = RgbaImage::new(w.next_power_of_two().max(64), h.next_power_of_two().max(64));
             crate::img::ops::blit(&mut tex, &img, 0, 0);
@@ -305,11 +350,11 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
             for (tag, v) in [("SpellIconOffsetX", off), ("SpellIconOffsetY", off), ("SpellIconSizeX", icon), ("SpellIconSizeY", icon)] {
                 x.set(&it, tag, v);
             }
-            if let Some(l) = &lay {
+            if let Some(l) = lay {
                 x.set_loc(&it, l.gems[i].0, l.gems[i].1);
             }
         }
-        if let Some(l) = &lay {
+        if let Some(l) = lay {
             place_shape(x, l, art, shape, large);
         }
         n_files += 1;
@@ -332,30 +377,47 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
         .unwrap_or((40, 40))
 }
 
-/// Put the gems on one panel in the layout box, lock the window to it.
+/// Put the art and the gems straight on the window at fixed spots, the way
+/// the game's older spell bars were built, and lock the window to the
+/// shape's size. Not inside the gem layout box: the game shrinks the window
+/// to that box, which comes out empty when some slots are still locked (the
+/// whole bar vanished). Locked gems just hide.
 fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
     let nl = x.nl;
-    let mut defs = String::new();
-    let mut pieces = String::new();
     if art {
-        defs += &format!("\t<StaticAnimation item=\"EF_SpellShapeArt\">{nl}\t\t<ScreenID>EF_SpellShapeArt</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellShape</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
-        pieces += &format!("\t\t<Pieces>EF_SpellShapeArt</Pieces>{nl}");
+        let defs = format!("\t<StaticAnimation item=\"EF_SpellShapeArt\">{nl}\t\t<ScreenID>EF_SpellShapeArt</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellShape</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
+        x.insert_before_item("CastSpellWnd", &defs);
     }
-    for i in 0..SLOTS {
-        pieces += &format!("\t\t<Pieces>SpellGem:CSPW_Spell{i}</Pieces>{nl}");
-    }
-    defs += &format!(
-        "\t<Screen item=\"EF_SpellShape\">{nl}\t\t<ScreenID>EF_SpellShape</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t\t<Style_Border>false</Style_Border>{nl}\t\t<Style_TransparentControl>true</Style_TransparentControl>{nl}{pieces}\t</Screen>{nl}",
-        l.w, l.h
-    );
-    x.insert_before_item("CSPW_SpellGemLayout", &defs);
-    // the layout box holds just the panel
+    // the gem layout box stays (empty, out of the way): the gems leave it
     if let Some(body) = x.body("CSPW_SpellGemLayout") {
         let nb = rx(r"[ \t]*<Pieces>\s*SpellGem:[^<]*</Pieces>[ \t]*\r?\n?").replace_all(body.as_bytes(), &b""[..]);
-        let nb = crate::xml::latin1(&nb);
-        x.put_body("CSPW_SpellGemLayout", &format!("{}{nl}\t\t<Pieces>Screen:EF_SpellShape</Pieces>{nl}\t", nb.trim_end()));
+        x.put_body("CSPW_SpellGemLayout", &crate::xml::latin1(&nb));
     }
-    // both orientations: the box fills the window, the book sits on the shape
+    for t in ["UseInLayoutVertical", "UseInLayoutHorizontal"] {
+        x.set("CSPW_SpellGemLayout", t, "false");
+    }
+    x.anchors("CSPW_SpellGemLayout", 0, 0, 0, 0, true, true, true, true);
+    // no automatic sizing: the window is the shape
+    x.remove("CastSpellWnd", "Layout");
+    // the art first (drawn under the gems), then the gems
+    if let Some(body) = x.body("CastSpellWnd") {
+        let mut add = String::new();
+        if art {
+            add += &format!("{nl}\t\t<Pieces>EF_SpellShapeArt</Pieces>");
+        }
+        for i in 0..SLOTS {
+            add += &format!("{nl}\t\t<Pieces>SpellGem:CSPW_Spell{i}</Pieces>");
+        }
+        let nb = match body.find("<Pieces>") {
+            Some(p) => {
+                let ls = body[..p].rfind('\n').map(|k| k + 1).unwrap_or(p);
+                format!("{}{}{nl}{}", body[..ls].trim_end(), add, &body[ls..])
+            }
+            None => format!("{}{add}{nl}\t", body.trim_end()),
+        };
+        x.put_body("CastSpellWnd", &nb);
+    }
+    // both orientations: the book sits on the shape, centered in its medallion
     for t in ["CSPW_HorizontalOrientationTemplate", "CSPW_VerticalOrientationTemplate"] {
         if x.has(t) {
             x.anchors(t, 0, 0, 0, 0, true, false, true, false);
@@ -366,12 +428,17 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
             x.anchors(t, l.book.1, l.book.1 + BOOK.1, l.book.0, l.book.0 + BOOK.0, true, true, true, true);
         }
     }
+    for t in ["CSPW_SpellBookH", "CSPW_SpellBookV"] {
+        if x.has(t) {
+            x.set_loc(t, BOOK_BTN.0, BOOK_BTN.1);
+            x.set_size(t, BOOK_BTN.2, BOOK_BTN.3);
+        }
+    }
     let name = match shape {
         "arch" => "Arch",
         "vine" => "Vine",
         _ => "Cluster",
     };
-    x.set("CSPW_SpellGemLayout", "Style_Transparent", "true");
     x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
     x.set("CastSpellWnd", "Style_Sizable", "false");
     x.set("CastSpellWnd", "Style_Border", "false");
@@ -394,7 +461,7 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
         let gems = (0..SLOTS).map(|i| (PAD + i as i64 * (g + 2), PAD)).collect();
         Layout { w: PAD * 2 + SLOTS as i64 * (g + 2) + BOOK.0, h: g + 2 * PAD, gems, book: (PAD + SLOTS as i64 * (g + 2), PAD + (g - BOOK.1) / 2), arc: None }
     } else {
-        layout(shape, g)
+        final_layout(&sb, shape, g).0
     };
     let mut panel = RgbaImage::new(lay.w as u32, lay.h as u32);
     if !shape.is_empty() {
@@ -429,8 +496,8 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
         }
     }
     if let Some(p) = piece(b, "A_BookBtnNormal", 0) {
-        let p = image::imageops::resize(&p, BOOK.0 as u32, BOOK.1 as u32, image::imageops::FilterType::Triangle);
-        crate::img::ops::over_at(&mut panel, &p, lay.book.0, lay.book.1);
+        let p = image::imageops::resize(&p, BOOK_BTN.2 as u32, BOOK_BTN.3 as u32, image::imageops::FilterType::Triangle);
+        crate::img::ops::over_at(&mut panel, &p, lay.book.0 + BOOK_BTN.0, lay.book.1 + BOOK_BTN.1);
     }
     // a tall column (the vine) is shown in two halves side by side
     let (pw, ph) = panel.dimensions();

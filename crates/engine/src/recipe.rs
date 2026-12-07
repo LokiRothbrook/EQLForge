@@ -400,11 +400,15 @@ pub struct SpellBar {
     pub gems: String,
     /// Gem colors: "rainbow" (a color per slot) or "accent".
     pub colors: String,
+    /// Arch: the spellbook beside the lower "left" or "right" gem.
+    pub book: String,
+    /// Vine: "vertical" (a column) or "horizontal" (a row).
+    pub orientation: String,
 }
 
 impl Default for SpellBar {
     fn default() -> Self {
-        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into() }
+        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into(), book: "left".into(), orientation: "vertical".into() }
     }
 }
 

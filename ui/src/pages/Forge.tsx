@@ -905,7 +905,7 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
   magician: ["runes", "boss"], enchanter: ["gems", "star"], beastlord: ["beads", "knot"], berserker: ["chain", "boss"],
 };
 
-const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow" };
+const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical" };
 
 const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" };
 
@@ -946,8 +946,8 @@ function SpellBarChoices(p: Props) {
     <>
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
         ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
-        ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion in the middle."],
-        ["vine", "Vine", "A column of gems hanging off a winding vine with leaves, the spellbook at the root."],
+        ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion beside the bottom gem."],
+        ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
         ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
       ]} />
       <div className="card">
@@ -970,6 +970,24 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
+          {sb.shape === "arch" && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Spellbook</label>
+              <select value={sb.book} onChange={(e) => set("book", e.target.value)} style={{ minWidth: 160 }}>
+                <option value="left">Beside the bottom left gem</option>
+                <option value="right">Beside the bottom right gem</option>
+              </select>
+            </div>
+          )}
+          {sb.shape === "vine" && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Direction</label>
+              <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>
+                <option value="vertical">A column (top to bottom)</option>
+                <option value="horizontal">A row (left to right)</option>
+              </select>
+            </div>
+          )}
           {sb.shape !== "stock" && (
             <div className="field" style={{ margin: 0 }}>
               <label>Size</label>
@@ -983,7 +1001,7 @@ function SpellBarChoices(p: Props) {
         <p className="hint" style={{ marginTop: 8 }}>
           {sb.shape === "stock"
             ? "The game's spell bar layouts. Jewels and sockets go into its square gem layouts; the wide layouts with spell names keep the game's gems."
-            : "A shaped spell bar is one fixed piece: it can't be resized or switched to another layout in game. Change it here and rebuild instead. The window's right-click menu shows its name so you can tell it's ours."}
+            : "A shaped spell bar is one fixed piece: it can't be resized or switched to another layout in game. Change it here and rebuild instead. Gems for spell slots you haven't unlocked yet stay hidden, so the shape shows a gap at the end until you earn them. The window's right-click menu shows its name so you can tell it's ours."}
         </p>
       </div>
       {(sb.shape !== "stock" || sb.gems !== "stock") && <Closeup game={p.game} recipe={r} kind="spellbar" title="Spell bar close-up" />}
