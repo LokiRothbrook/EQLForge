@@ -24,7 +24,7 @@ export interface Bags { mode: string; bankMode?: string; inventory: number[]; ba
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
 export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackFlashMs?: number; petBuffSize?: number; buffLayouts?: boolean; orb?: boolean }
 export interface Spellbook { style: string; sigil: string }
-export interface Group { slots: number; fKeys: boolean; you: boolean; youStats: boolean; youSlots: boolean; style: string }
+export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; youStats: boolean; youSlots: boolean; style: string }
 export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }

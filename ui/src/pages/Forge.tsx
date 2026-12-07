@@ -907,33 +907,34 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
 
 const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1 };
 
-const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, youStats: true, youSlots: true, style: "stock" };
+const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, sidePanel: false, youStats: true, youSlots: true, style: "stock" };
 
 function GroupCard(p: Props) {
   const r = p.recipe;
   const g = { ...GROUP_DEFAULT, ...(r.group ?? {}) };
   const set = (o: Partial<typeof g>) => p.setRecipe({ ...r, group: { ...g, ...o } });
+  const always = g.slots > 0;
   return (
     <div className="card">
       <h3>Group window</h3>
       <span className="lbl2">Member rows</span>
-      <div className="row">
-        {([["0", "Grow as members join (the game's)"], ["5", "Always show 5"], ["6", "Always show 6"]] as [string, string][]).map(([v, l]) => (
-          <label key={v} className="check">
-            <input type="radio" checked={String(g.slots) === v} onChange={() => set({ slots: parseInt(v) })} />{l}
-          </label>
-        ))}
-      </div>
-      <Check label="Show the F key that targets each member (F2 to F6)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
-      <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
+      <label className="check"><input type="radio" checked={!always} onChange={() => set({ slots: 0 })} />Grow as members join (the game's)</label>
+      <label className="check"><input type="radio" checked={always} onChange={() => set({ slots: 7 })} />Always show all 7 members (a full raid: you and 7)</label>
       <Check label="A row for yourself on top (health, mana, endurance)" checked={g.you} onChange={(v) => set({ you: v })} />
-      {g.you && (
-        <div style={{ marginLeft: 22 }}>
-          <Check label="Your stats under it (the ones picked for the player window)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
-          <Check label="Your item slots under it (the ones picked for the player window)" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
-        </div>
+      {always && (
+        <>
+          <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
+          <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
+          <Check label="A stats panel down the right side (like the one on the player window)" checked={g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
+          {g.sidePanel && (
+            <div style={{ marginLeft: 22 }}>
+              <Check label="Your stats (the ones picked for the player window)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
+              <Check label="Your item slots (the ones picked for the player window)" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
+            </div>
+          )}
+        </>
       )}
-      <p className="hint">Your own row is handy with a small player window: the stats and slots go along with your group. Empty member rows stay visible when the rows are always shown.</p>
+      <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and stats panel need that, so they're only here." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or a stats panel. Pick \"Always show all 7\" for those."}</p>
     </div>
   );
 }

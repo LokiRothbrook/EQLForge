@@ -1,7 +1,8 @@
-//! The group window: member rows always shown, the F keys that target each
-//! member, a row for yourself on top (with the player window's stats and
-//! item slots under it, for player windows that have no room for them) and
-//! a medallion style.
+//! The group window: either the game's (it grows as members join) or every
+//! member row always shown (a party is you and 3, a raid you and 7), with
+//! the F keys that target each one (F1 you, F2..F8 the members), medallions,
+//! and a panel down the right side with the player window's stats and item
+//! slots. A row for yourself on top works with either.
 //!
 //! The game has one group window layout. It lists a window size for each
 //! number of members (`Size` alone, `GroupSize1..11`) and every member's
@@ -26,6 +27,10 @@ const BUTTONS: i64 = 38;
 const MED_W: i64 = 32;
 const MED: i64 = 28;
 const MAX_ROWS: u32 = 11;
+/// Member rows when they're always shown: the whole raid (you and 7).
+const RAID: i64 = 7;
+/// The side panel's width.
+const SIDE_W: i64 = 108;
 
 /// Grow every `GroupSize{n}` of `item` by dw x dh (the per-member-count sizes
 /// of the group window; nothing in other windows).
@@ -107,7 +112,10 @@ fn picture(nl: &str, item: &str, anim: &str, x: i64, y: i64, s: i64) -> String {
 pub fn group_window(b: &mut Builder) -> Result<()> {
     let g = b.recipe.group.clone();
     let pw = b.recipe.player_window.clone();
-    let medal = g.style == "medallion";
+    // F keys, medallions and the side panel need the rows to stay put
+    let always = g.slots > 0;
+    let medal = always && g.style == "medallion";
+    let f_keys = always && g.f_keys;
     if medal {
         let t = trim(b);
         let img = H::round_socket(MED as u32, MED as u32, Frame::Empty, 12, &t);
@@ -122,7 +130,6 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         return Ok(());
     }
     let nl = x.nl;
-    let (w0, _) = size(x, TOP);
     let mw = if medal { MED_W } else { 0 };
     let kids = pieces(x, TOP);
     // the member rows are the pieces tied to the top
@@ -140,30 +147,6 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
             }
         }
         p = ROW;
-        let inner = w0 - mw - 8;
-        if g.you_stats {
-            let st: Vec<(&str, &str, &[u32])> = pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect();
-            if !st.is_empty() {
-                let (d, item, h) = column(nl, "EF_GWYouStats", &st, inner, p);
-                defs += &d;
-                added.push(format!("VerticalLayoutBox:{item}"));
-                p += h + 4;
-            }
-        }
-        if g.you_slots {
-            let ids: Vec<u32> = pw.slots.iter().copied().filter(|n| *n <= 34).collect();
-            let s = (pw.slot_size.clamp(20, 40)) as i64;
-            let per = ((inner + 4) / (s + 4)).max(1) as usize;
-            for (i, n) in ids.iter().enumerate() {
-                let it = format!("EF_GWYouSlot{i}");
-                let (r, c) = ((i / per) as i64, (i % per) as i64);
-                defs += &inv_slot(nl, &it, *n, slot_bg(*n), 4 + mw + c * (s + 4), p + r * (s + 4), s);
-                added.push(it);
-            }
-            if !ids.is_empty() {
-                p += ids.len().div_ceil(per) as i64 * (s + 4) + 2;
-            }
-        }
     }
 
     // move the member rows down past our rows and right past the medallions
@@ -191,7 +174,8 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     }
     // medallions and F keys: you (F1), then members 1..5 (F2..F6)
     let gold = (232, 206, 140);
-    let n_rows = MAX_ROWS as i64;
+    // (only in the rows always shown: more would sit over the buttons)
+    let n_rows = RAID;
     for r in 0..=n_rows {
         let top = if r == 0 {
             if !g.you {
@@ -201,7 +185,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         } else {
             p + (r - 1) * ROW
         };
-        let key = if g.f_keys && r <= 5 { format!("F{}", r + 1) } else { String::new() };
+        let key = if f_keys && r <= RAID { format!("F{}", r + 1) } else { String::new() };
         if medal {
             let it = format!("EF_GWMedal{r}");
             defs += &picture(nl, &it, "A_EFGroupMedal", 2, top + 3, MED);
@@ -222,11 +206,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     for a in &added {
         x.add_piece(TOP, a);
     }
-    // the stats column sits beside the medallions; our row's pieces were
-    // copied from member 1's, so they move right with the members
-    if x.has("EF_GWYouStats") {
-        x.set_field("EF_GWYouStats", "Location/X", mw + 4);
-    }
+    // our row's pieces were copied from member 1's, so they move right with the members
     if mw > 0 {
         for k in ["EF_GWYouHP", "EF_GWYouMana", "EF_GWYouEnd", "EF_GWYouHPPct"] {
             if x.has(k) && flag(x, k, "LeftAnchorToLeft") {
@@ -236,17 +216,66 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         }
     }
 
-    // window sizes: our rows on top, the medallion column, and with fixed
-    // slots every member count uses the same height
+    // the side panel: everything already there keeps its place (pieces tied
+    // to the right edge move in by the panel's width), the panel is tied to
+    // the right edge
+    let mut side = 0;
+    if always && g.side_panel {
+        let st: Vec<(&str, &str, &[u32])> = if g.you_stats { pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect() } else { vec![] };
+        let ids: Vec<u32> = if g.you_slots { pw.slots.iter().copied().filter(|n| *n <= 34).collect() } else { vec![] };
+        if !st.is_empty() || !ids.is_empty() {
+            side = SIDE_W;
+            for k in pieces(x, TOP) {
+                if !stretches(x, &k) {
+                    continue;
+                }
+                for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
+                    if !flag(x, &k, to) {
+                        let v = int(x, &k, off);
+                        x.set(&k, off, v + side);
+                    }
+                }
+            }
+            let inner = SIDE_W - 8;
+            let mut defs = String::new();
+            let mut added = vec![];
+            let mut y = 4;
+            if !st.is_empty() {
+                let (d, item, h) = column(nl, "EF_GWStats", &st, inner, y);
+                defs += &d;
+                added.push((format!("VerticalLayoutBox:{item}"), item, y, h, 4));
+                y += h + 6;
+            }
+            let s = (pw.slot_size.clamp(20, 40)) as i64;
+            let per = ((inner + 4) / (s + 4)).max(1) as usize;
+            for (i, n) in ids.iter().enumerate() {
+                let it = format!("EF_GWSlot{i}");
+                let (r, c) = ((i / per) as i64, (i % per) as i64);
+                defs += &inv_slot(nl, &it, *n, slot_bg(*n), 0, 0, s);
+                added.push((it.clone(), it, y + r * (s + 4), s, 4 + c * (s + 4)));
+            }
+            x.insert_before_item(TOP, &defs);
+            for (piece, item, top, h, left) in &added {
+                x.add_piece(TOP, piece);
+                // from the right edge: the panel's left side is SIDE_W in
+                let w = if item.starts_with("EF_GWSlot") { *h } else { inner };
+                x.anchors(item, *top, top + h, SIDE_W - left, SIDE_W - left - w, true, true, false, false);
+            }
+        }
+    }
+
+    // window sizes: our row on top, the medallion column, the side panel,
+    // and with all rows shown every member count uses the same height (more
+    // members than that still get their rows)
     let (w, h) = size(x, TOP);
-    let fixed = g.slots.min(MAX_ROWS) as i64;
+    let fixed = if always { RAID } else { 0 };
     let height = |n: i64| p + n * ROW + BUTTONS;
     if fixed > 0 {
-        x.set_size(TOP, w + mw, height(fixed));
+        x.set_size(TOP, w + mw + side, height(fixed));
         for n in 1..=MAX_ROWS as i64 {
             let tag = format!("GroupSize{n}");
             if group_size(x, TOP, &tag).is_some() {
-                x.set_field(TOP, &format!("{tag}/CX"), w + mw);
+                x.set_field(TOP, &format!("{tag}/CX"), w + mw + side);
                 x.set_field(TOP, &format!("{tag}/CY"), height(n.max(fixed)));
             }
         }
@@ -255,10 +284,11 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         bump_group_sizes(x, TOP, mw, p);
     }
     b.say(format!(
-        "group window: {}{}{}{}",
-        if fixed > 0 { format!("{fixed} member rows always shown") } else { "rows as members join".into() },
-        if g.f_keys { ", F keys" } else { "" },
-        if g.you { format!(", your row{}", if p > ROW { " with stats and slots" } else { "" }) } else { String::new() },
+        "group window: {}{}{}{}{}",
+        if fixed > 0 { format!("all {fixed} member rows always shown") } else { "rows as members join".into() },
+        if f_keys { ", F keys" } else { "" },
+        if g.you { ", your row" } else { "" },
+        if side > 0 { ", stats panel" } else { "" },
         if medal { ", medallions" } else { "" },
     ));
     Ok(())

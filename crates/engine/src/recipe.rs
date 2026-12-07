@@ -419,30 +419,35 @@ impl Default for SpellBar {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Group {
-    /// Member rows always shown, 1..=11; 0 = the game's (the window grows as
-    /// members join).
+    /// 0 = the game's (the window grows as members join); anything else =
+    /// all 7 member rows always shown (older recipes saved 5 or 6).
     pub slots: u32,
-    /// F2..F6 beside the members (the keys that target them), F1 beside you.
+    /// With all rows shown: F1 beside you, F2..F8 beside the members (the
+    /// keys that target them).
     pub f_keys: bool,
     /// A row for yourself on top (health, mana, endurance).
     pub you: bool,
-    /// Under your row: the stats picked for the player window.
+    /// With all rows shown: a panel down the right side with the player
+    /// window's stats and item slots.
+    pub side_panel: bool,
+    /// The side panel shows the stats picked for the player window.
     pub you_stats: bool,
-    /// Under your row: the item slots picked for the player window.
+    /// The side panel shows the item slots picked for the player window.
     pub you_slots: bool,
-    /// "stock" or "medallion" (a metal medallion beside each row).
+    /// With all rows shown: "stock" or "medallion" (a metal medallion
+    /// beside each row).
     pub style: String,
 }
 
 impl Default for Group {
     fn default() -> Self {
-        Group { slots: 0, f_keys: false, you: false, you_stats: true, you_slots: true, style: "stock".into() }
+        Group { slots: 0, f_keys: false, you: false, side_panel: false, you_stats: true, you_slots: true, style: "stock".into() }
     }
 }
 
 impl Group {
     pub fn changed(&self) -> bool {
-        self.slots > 0 || self.f_keys || self.you || self.style == "medallion"
+        self.slots > 0 || self.you
     }
 }
 
