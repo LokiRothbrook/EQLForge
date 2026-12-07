@@ -225,6 +225,36 @@ impl SkinFs {
     }
 }
 
+/// A UI folder name the game accepts and that can't point anywhere else:
+/// letters, digits and `_` only (no dots, slashes or drive letters).
+pub fn valid_skin_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A relative path that stays inside the folder it's joined to: no root,
+/// no drive letter, no `..`.
+pub fn safe_rel(rel: &str) -> bool {
+    use std::path::Component;
+    let rel = rel.replace('\\', "/");
+    let p = Path::new(&rel);
+    !rel.is_empty() && !rel.contains(':') && p.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// A new, empty temp folder only we made (random name, created with
+/// `create_dir` so a folder or link someone else left there is never reused).
+pub fn private_temp_dir(what: &str) -> Result<PathBuf> {
+    use rand::Rng;
+    for _ in 0..16 {
+        let p = std::env::temp_dir().join(format!("eqlforge-{what}-{:016x}", rand::thread_rng().gen::<u64>()));
+        match std::fs::create_dir(&p) {
+            Ok(()) => return Ok(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    bail!("couldn't make a temp folder")
+}
+
 /// A folder we may (re)write: new, empty, or built by EQL Forge before.
 pub fn check_target(dst: &Path) -> Result<()> {
     let name = dst.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -257,7 +287,19 @@ pub fn safe_size(name: &str, mut d: Vec<u8>) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_size;
+    use super::{safe_rel, safe_size, valid_skin_name};
+
+    #[test]
+    fn names_and_paths() {
+        assert!(valid_skin_name("Crimson_Default"));
+        for bad in ["", "..", "a/b", "a\\b", "C:", "C:x", "a.b", "a b"] {
+            assert!(!valid_skin_name(bad), "{bad}");
+        }
+        assert!(safe_rel("eqclient.ini") && safe_rel("userdata/x.ini"));
+        for bad in ["", "../x.ini", "a/../../x", "/etc/x.ini", "C:x.ini", "C:\\x.ini", "\\\\srv\\x"] {
+            assert!(!safe_rel(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn page_sized_xml_padded() {

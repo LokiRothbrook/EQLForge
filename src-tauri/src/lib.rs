@@ -182,6 +182,7 @@ fn library(app: &tauri::AppHandle) -> Res<PathBuf> {
 /// into the app's image library).
 #[tauri::command]
 fn load_forged_recipe(app: tauri::AppHandle, game: PathBuf, skin: String) -> Res<Recipe> {
+    check_skin(&skin)?;
     Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &library(&app)?).map_err(err)
 }
 
@@ -192,6 +193,12 @@ fn open_skin_folder(app: tauri::AppHandle, path: PathBuf) -> Res<Recipe> {
 }
 
 // ------------------------------------------------------------ My UIs
+
+/// A UI folder name from the page: letters, digits and _ only, so it can't
+/// reach outside the game's uifiles folder.
+fn check_skin(skin: &str) -> Res<()> {
+    if eqlforge_engine::skin::valid_skin_name(skin) { Ok(()) } else { Err("bad UI name".into()) }
+}
 
 fn uis_dir(app: &tauri::AppHandle) -> Res<PathBuf> {
     Ok(app.path().app_data_dir().map_err(err)?.join("uis"))
@@ -534,6 +541,7 @@ async fn export_share(game: Option<PathBuf>, recipe: Recipe, path: PathBuf) -> R
 /// Share a UI straight from the list (without opening it).
 #[tauri::command]
 async fn export_share_skin(app: tauri::AppHandle, game: PathBuf, skin: String, path: PathBuf) -> Res<()> {
+    check_skin(&skin)?;
     let lib = library(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let recipe = Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &lib)?;
@@ -590,6 +598,7 @@ async fn export_ui_zip(app: tauri::AppHandle, game: PathBuf, recipe: Recipe, pat
 /// Zip a UI that's already built (from the list), as it is now.
 #[tauri::command]
 async fn zip_existing_ui(app: tauri::AppHandle, game: PathBuf, skin: String, path: PathBuf) -> Res<ZipReport> {
+    check_skin(&skin)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut cb = |f: f32, m: &str| {
             let _ = app.emit("export-progress", Progress { fraction: f, message: m.to_string() });

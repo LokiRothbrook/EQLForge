@@ -929,7 +929,7 @@ impl Recipe {
     /// Problems that make the recipe unusable even for a preview.
     pub fn validate_core(&self) -> Vec<String> {
         let mut out = vec![];
-        if self.name.is_empty() || !self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        if !crate::skin::valid_skin_name(&self.name) {
             out.push("The skin name can only use letters, digits and _ (no spaces).".into());
         }
         let reserved = ["default", "default_modern", "default_light", "default_old"];
@@ -990,34 +990,57 @@ impl Recipe {
         let p = skin.join(crate::skin::MARKER);
         let t = std::fs::read_to_string(&p).map_err(|_| anyhow::anyhow!("This folder has no EQL Forge recipe ({}).", crate::skin::MARKER))?;
         let mut r = Recipe::from_json(&t)?;
+        // only an image inside the folder itself is used (never a path elsewhere on the computer)
         if let Some(img) = r.background.image.clone() {
-            let path = std::path::PathBuf::from(&img);
-            let full = if path.is_absolute() { path } else { skin.join(&img) };
-            if full.is_file() {
+            let full = skin.join(&img);
+            if crate::skin::safe_rel(&img) && full.is_file() {
                 r.background.image = Some(import_image(&full, library)?.to_string_lossy().to_string());
             }
         }
+        r.keep_library_images(library);
         // a skin copied under another folder name keeps the folder's name
         if let Some(n) = skin.file_name().map(|n| n.to_string_lossy().to_string()) {
-            if !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            if crate::skin::valid_skin_name(&n) {
                 r.name = n;
             }
         }
         Ok(r)
+    }
+
+    /// Drop image paths that point outside the app's image library. A recipe
+    /// someone shared could otherwise name any file on this computer, which
+    /// would then be copied into the UI folder or into the next share file.
+    pub fn keep_library_images(&mut self, library: &std::path::Path) {
+        if let Some(p) = &self.background.image {
+            let p = std::path::Path::new(p);
+            let inside = p.is_absolute()
+                && p.components().all(|c| !matches!(c, std::path::Component::ParentDir))
+                && p.starts_with(library);
+            if !inside {
+                self.background.image = None;
+            }
+        }
     }
 }
 
 /// Copy an image into the app's library (named by its contents, so the same
 /// image is stored once). Returns the library path.
 pub fn import_image(src: &std::path::Path, library: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
-    use sha2::{Digest, Sha256};
     let data = std::fs::read(src)?;
-    image::load_from_memory(&data).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
-    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    import_image_bytes(&data, ext, library)
+}
+
+/// Store image bytes in the app's library (checked to be a real image first).
+pub fn import_image_bytes(data: &[u8], ext: &str, library: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
+    use sha2::{Digest, Sha256};
+    image::load_from_memory(data).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
+    let ext = ext.to_ascii_lowercase();
+    let ext = if !ext.is_empty() && ext.len() <= 5 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "png".into() };
     std::fs::create_dir_all(library)?;
     let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(&data)[..8])));
     if !dst.is_file() {
-        std::fs::write(&dst, &data)?;
+        std::fs::write(&dst, data)?;
     }
     Ok(dst)
 }

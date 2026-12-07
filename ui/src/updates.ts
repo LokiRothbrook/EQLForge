@@ -50,7 +50,7 @@ export async function latestRelease(): Promise<Release | null> {
     if (!r.ok) return null;
     const j = await r.json();
     if (!j?.tag_name) return null;
-    return { version: String(j.tag_name).replace(/^v/i, ""), url: j.html_url ?? RELEASES_URL, notes: j.body ?? "", published: j.published_at ?? "" };
+    return { version: String(j.tag_name).replace(/^v/i, ""), url: typeof j.html_url === "string" && j.html_url.startsWith(`${REPO_URL}/`) ? j.html_url : RELEASES_URL, notes: j.body ?? "", published: j.published_at ?? "" };
   } catch {
     return null;
   }
@@ -63,6 +63,8 @@ export async function findUpdate(current: string): Promise<Release | null> {
 }
 
 export async function openLink(url: string) {
+  // only web pages, never local files or other programs
+  if (!/^https:\/\//i.test(url)) return;
   try {
     await openUrl(url);
   } catch {

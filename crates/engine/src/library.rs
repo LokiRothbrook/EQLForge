@@ -161,7 +161,7 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
 /// into the backup folder (not deleted), so it can be put back by hand.
 /// Refuses folders EQL Forge didn't make.
 pub fn remove_built_skin(game: &Path, name: &str) -> Result<PathBuf> {
-    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+    if !crate::skin::valid_skin_name(name) {
         bail!("bad UI name");
     }
     let dir = crate::install::uifiles(game).join(name);

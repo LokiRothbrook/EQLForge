@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
 import { skippedText } from "../buildNotes";
@@ -1920,7 +1920,7 @@ function BuildStep(p: Props & { autoBuild: number }) {
           {r.hudLayouts && <p><code>/loadskin {r.name} 0</code> &nbsp;<span className="muted small">uses EQL Forge's designed layout (resets window positions)</span></p>}
           <div className="notice small">If chat windows go missing after loading a UI, camp to the character screen and log back in instead of using <code>/loadskin</code> again.</div>
           <div className="row">
-            <button className="btn" onClick={() => openPath(report.folder)}>Open the folder</button>
+            <button className="btn" onClick={() => revealItemInDir(report.folder).catch(() => {})}>Open the folder</button>
           </div>
           <details style={{ marginTop: 10 }}>
             <summary className="small muted">Build details</summary>

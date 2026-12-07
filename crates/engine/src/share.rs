@@ -8,7 +8,7 @@
 //!   left out (the game falls back to those), and the recipe rides along so
 //!   EQL Forge users can rebuild it on their own game.
 
-use crate::recipe::{import_image, Recipe};
+use crate::recipe::{import_image_bytes, Recipe};
 use crate::skin::MARKER;
 use anyhow::{bail, Context, Result};
 use std::io::{Read, Write};
@@ -18,6 +18,10 @@ use zip::write::SimpleFileOptions;
 pub const EXT: &str = "eqlforge";
 const SHARE_RECIPE: &str = "recipe.json";
 const SHARE_PREVIEW: &str = "preview.png";
+/// Largest recipe we read from a shared file (real ones are a few KB).
+const MAX_RECIPE: u64 = 2 << 20;
+/// Largest image or preview we read from a shared file.
+const MAX_IMAGE: u64 = 64 << 20;
 
 fn opts() -> SimpleFileOptions {
     SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)
@@ -70,12 +74,17 @@ pub fn import_any(path: &Path, library: &Path) -> Result<Imported> {
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "json" {
+        if std::fs::metadata(path)?.len() > MAX_RECIPE {
+            bail!("That file is too big to be an EQL Forge recipe.");
+        }
         let t = std::fs::read_to_string(path)?;
-        return Ok(Imported { recipe: Recipe::from_json(&t)?, preview_png: None, kind: "recipe file" });
+        let mut recipe = Recipe::from_json(&t)?;
+        recipe.keep_library_images(library);
+        return Ok(Imported { recipe, preview_png: None, kind: "recipe file" });
     }
     let f = std::fs::File::open(path).with_context(|| format!("can't open {}", path.display()))?;
     let mut z = zip::ZipArchive::new(f).context("This isn't an EQL Forge file or a zip.")?;
-    let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|e| e.name().replace('\\', "/"))).collect();
+    let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.replace('\\', "/")))).collect();
     // the recipe: recipe.json (share) or <Skin>/EQLForge_recipe.json (UI zip)
     let (recipe_name, base, kind) = if names.iter().any(|n| n == SHARE_RECIPE) {
         (SHARE_RECIPE.to_string(), String::new(), "share")
@@ -85,31 +94,38 @@ pub fn import_any(path: &Path, library: &Path) -> Result<Imported> {
     } else {
         bail!("This zip has no EQL Forge recipe in it.");
     };
-    let read = |z: &mut zip::ZipArchive<std::fs::File>, n: &str| -> Result<Vec<u8>> {
-        let mut e = z.by_name(n)?;
+    // Read one entry, refusing anything bigger than `max` (a tiny zip can unpack to gigabytes).
+    let read = |z: &mut zip::ZipArchive<std::fs::File>, n: &str, max: u64| -> Result<Vec<u8>> {
+        let e = z.by_name(n)?;
+        if e.size() > max {
+            bail!("{n} in this file is too big.");
+        }
         let mut v = Vec::new();
-        e.read_to_end(&mut v)?;
+        e.take(max + 1).read_to_end(&mut v)?;
+        if v.len() as u64 > max {
+            bail!("{n} in this file is too big.");
+        }
         Ok(v)
     };
-    let mut recipe = Recipe::from_json(&String::from_utf8_lossy(&read(&mut z, &recipe_name)?))?;
+    let mut recipe = Recipe::from_json(&String::from_utf8_lossy(&read(&mut z, &recipe_name, MAX_RECIPE)?))?;
+    // Only images packed inside the file are used; a path pointing anywhere
+    // else on this computer is dropped (the player picks an image instead).
     if let Some(img) = recipe.background.image.clone() {
         let inner = format!("{base}{img}");
-        if !Path::new(&img).is_absolute() && names.contains(&inner) {
-            let data = read(&mut z, &inner)?;
-            let tmp = std::env::temp_dir().join(format!("eqlf-import-{}-{}", std::process::id(), Path::new(&img).file_name().unwrap().to_string_lossy()));
-            std::fs::write(&tmp, data)?;
-            let kept = import_image(&tmp, library);
-            let _ = std::fs::remove_file(&tmp);
-            recipe.background.image = Some(kept?.to_string_lossy().to_string());
+        if crate::skin::safe_rel(&img) && names.contains(&inner) {
+            let data = read(&mut z, &inner, MAX_IMAGE)?;
+            let ext = Path::new(&img).extension().and_then(|e| e.to_str()).unwrap_or("png");
+            recipe.background.image = Some(import_image_bytes(&data, ext, library)?.to_string_lossy().to_string());
         }
     }
+    recipe.keep_library_images(library);
     if kind == "ui zip" {
         let folder = base.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
-        if !folder.is_empty() && folder.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        if crate::skin::valid_skin_name(&folder) {
             recipe.name = folder;
         }
     }
-    let preview_png = if names.iter().any(|n| n == SHARE_PREVIEW) { read(&mut z, SHARE_PREVIEW).ok() } else { None };
+    let preview_png = if names.iter().any(|n| n == SHARE_PREVIEW) { read(&mut z, SHARE_PREVIEW, MAX_IMAGE).ok() } else { None };
     Ok(Imported { recipe, preview_png, kind })
 }
 
@@ -179,11 +195,7 @@ pub fn zip_ui_folder(skin: &Path, default: Option<PathBuf>, out: &Path, progress
 
 /// Build a recipe and zip it in one go (nothing is written to the game).
 pub fn export_ui_zip(game: &Path, recipe: &Recipe, out: &Path, progress: crate::build::Progress) -> Result<(usize, usize)> {
-    let tmp = std::env::temp_dir().join(format!("eqlforge-export-{}", std::process::id()));
-    if tmp.exists() {
-        std::fs::remove_dir_all(&tmp)?;
-    }
-    std::fs::create_dir_all(&tmp)?;
+    let tmp = crate::skin::private_temp_dir("export")?;
     let dst = tmp.join(&recipe.name);
     let r = (|| {
         crate::build::build(game, recipe, Some(dst.clone()), &mut |f, m| progress(f * 0.7, m))?;
@@ -230,6 +242,40 @@ mod tests {
         assert_eq!(back.recipe.name, "Shared1");
         assert!(back.recipe.missing_images().is_empty());
         assert_eq!(back.preview_png.as_deref(), Some(&b"png"[..]));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A shared file can't make EQL Forge pick up a file from elsewhere on the computer.
+    #[test]
+    fn shared_recipe_cant_name_outside_files() {
+        let tmp = std::env::temp_dir().join(format!("eqlf-share-evil-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let secret = tmp.join("secret.png");
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255])).save(&secret).unwrap();
+        let lib = tmp.join("lib");
+        for img in [secret.to_string_lossy().to_string(), "../secret.png".into(), "../../secret.png".into()] {
+            let mut r = Recipe::default();
+            r.name = "Evil".into();
+            r.background.material = "custom".into();
+            r.background.image = Some(img.clone());
+            // as a recipe .json
+            let json = tmp.join("evil.json");
+            std::fs::write(&json, r.to_json()).unwrap();
+            assert_eq!(import_any(&json, &lib).unwrap().recipe.background.image, None, "{img}");
+            // inside a share zip
+            let out = tmp.join("evil.eqlforge");
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&out).unwrap());
+            z.start_file(SHARE_RECIPE, opts()).unwrap();
+            z.write_all(r.to_json().as_bytes()).unwrap();
+            z.finish().unwrap();
+            assert_eq!(import_any(&out, &lib).unwrap().recipe.background.image, None, "{img}");
+            // inside a UI folder
+            let dir = tmp.join("sub").join("EvilUi");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(MARKER), r.to_json()).unwrap();
+            assert_eq!(import_any(&dir, &lib).unwrap().recipe.background.image, None, "{img}");
+        }
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

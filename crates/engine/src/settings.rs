@@ -181,8 +181,19 @@ pub fn list_snapshots(game: &Path) -> Result<Vec<Snapshot>> {
     Ok(out)
 }
 
+/// Snapshot ids look like `20261207-153012.123`.
+fn valid_snapshot_id(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('.') && !id.contains("..") && id.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '.')
+}
+
+/// A settings file EQL Forge backs up, given relative to the game folder.
+fn known_config_file(game: &Path, rel: &str) -> bool {
+    crate::skin::safe_rel(rel)
+        && config_files(game).iter().any(|f| f.strip_prefix(game).map(|r| r.to_string_lossy().replace('\\', "/").eq_ignore_ascii_case(&rel.replace('\\', "/"))).unwrap_or(false))
+}
+
 pub fn delete_snapshot(game: &Path, id: &str) -> Result<()> {
-    if id.contains(['/', '\\', '.']) {
+    if !valid_snapshot_id(id) {
         bail!("bad snapshot id");
     }
     std::fs::remove_dir_all(snap_dir(game).join(id))?;
@@ -200,6 +211,9 @@ pub fn restore_snapshot(game: &Path, id: &str, only: Option<&[String]>) -> Resul
     let base = snap_dir(game).join(id).join("files");
     let mut n = 0;
     for rel in &snap.files {
+        if !crate::skin::safe_rel(rel) {
+            continue;
+        }
         if let Some(o) = only {
             if !o.contains(rel) {
                 continue;
@@ -217,7 +231,7 @@ pub fn restore_snapshot(game: &Path, id: &str, only: Option<&[String]>) -> Resul
 
 /// Text of a file inside a snapshot (for showing differences).
 pub fn snapshot_file(game: &Path, id: &str, rel: &str) -> Result<String> {
-    if rel.contains("..") {
+    if !valid_snapshot_id(id) || !crate::skin::safe_rel(rel) {
         bail!("bad path");
     }
     let p = snap_dir(game).join(id).join("files").join(rel);
@@ -310,8 +324,8 @@ pub fn edit_ini(game: &Path, rel: &str, changes: &[IniEntry]) -> Result<Snapshot
     if game_running() {
         bail!("Close EverQuest Legends first: the game rewrites its settings files when it exits, which would undo these changes.");
     }
-    if rel.contains("..") || !rel.to_ascii_lowercase().ends_with(".ini") {
-        bail!("only .ini files in the game folder can be edited");
+    if !rel.to_ascii_lowercase().ends_with(".ini") || !known_config_file(game, rel) {
+        bail!("only the game's own .ini settings files can be edited");
     }
     let p = game.join(rel);
     let raw = std::fs::read(&p).with_context(|| format!("reading {rel}"))?;
@@ -378,6 +392,9 @@ pub fn reset_window_layouts(game: &Path, skin: &str, files: &[String]) -> Result
     if game_running() {
         bail!("Close EverQuest Legends first: the game rewrites its settings files when it exits, which would undo these changes.");
     }
+    if !crate::skin::valid_skin_name(skin) {
+        bail!("bad UI name");
+    }
     let known: Vec<String> = ui_files(game).into_iter().map(|(_, f)| f).collect();
     let files: Vec<&String> = files.iter().filter(|f| known.contains(f)).collect();
     if files.is_empty() {
@@ -405,7 +422,7 @@ pub fn reset_window_layouts(game: &Path, skin: &str, files: &[String]) -> Result
 }
 
 pub fn read_ini(game: &Path, rel: &str) -> Result<Vec<IniEntry>> {
-    if rel.contains("..") {
+    if !known_config_file(game, rel) {
         bail!("bad path");
     }
     let raw = std::fs::read(game.join(rel))?;
@@ -475,6 +492,14 @@ pub fn game_running() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snapshot_ids() {
+        assert!(super::valid_snapshot_id("20261207-153012.123"));
+        for bad in ["", ".", "..", "../x", "a/b", "C:", "x\\y"] {
+            assert!(!super::valid_snapshot_id(bad), "{bad}");
+        }
+    }
+
     #[test]
     fn window_sizes_forgotten() {
         let t = "[PlayerWindow]\r\nXPos=1%\r\nWidth=400\r\nHeight=300\r\n[PlayerWindow_3]\r\nWidth=5\r\n[CompassWindow]\r\nWidth=190\r\n";
