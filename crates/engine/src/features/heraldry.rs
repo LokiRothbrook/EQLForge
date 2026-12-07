@@ -24,7 +24,7 @@ pub fn trim(b: &mut Builder) -> std::sync::Arc<H::Trim> {
     let rgb = Fz::paint(&r.background.texture, &r.texture_colors(), 1024, seed);
     let gem = crate::color::parse_hex(&r.palette.accent).unwrap_or((220, 36, 36));
     let t = std::sync::Arc::new(H::Trim {
-        metal: H::metal(&r.trim_metal()),
+        metal: r.metal_tones(&r.trim_metal()),
         gem: [gem.0 as f32, gem.1 as f32, gem.2 as f32],
         tile: Fz::background(&rgb, 1024, 0, 1.0),
     });
@@ -34,7 +34,11 @@ pub fn trim(b: &mut Builder) -> std::sync::Arc<H::Trim> {
 
 pub fn metal_titles(b: &mut Builder) -> Result<()> {
     const T: &str = "eqlf_metal_titles.tga";
-    let metal_id = b.recipe.trim_metal();
+    let metal_id = match b.recipe.trim_metal() {
+        m if m.starts_with('#') => format!("custom {m}"),
+        m if m.starts_with("follow") => "your-color".to_string(),
+        m => m,
+    };
     let tr = trim(b);
     let pan = tr.patch(37, 211, 256, 16, 0.55);
     let st = TitleStyle { metal: tr.metal, gem: tr.gem, panel: &pan };

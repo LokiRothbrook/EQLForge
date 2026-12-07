@@ -43,6 +43,25 @@ pub fn metal(id: &str) -> Metal {
     t.map(|c| [c.0 as f32, c.1 as f32, c.2 as f32])
 }
 
+/// A metal made from any color: four tones in that hue, lit like the named
+/// metals. Saturation is held down so a bright color still reads as tinted
+/// metal instead of painted plastic; dark colors give a darker metal.
+pub fn metal_from(c: Rgb) -> Metal {
+    use crate::color::{hsv, rgb_from_hsv};
+    let (h, s, v) = hsv(c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0);
+    // warm golds and coppers can carry more color than other hues
+    let warm = (20.0..=55.0).contains(&h);
+    let s = s.min(if warm { 0.8 } else { 0.5 });
+    let k = (v / 0.85).clamp(0.5, 1.0);
+    let tone = |dh: f32, ds: f32, v: f32| {
+        let (r, g, b) = rgb_from_hsv(h + dh, (s * ds).min(1.0), v.min(1.0));
+        [r * 255.0, g * 255.0, b * 255.0]
+    };
+    // shaped on the gold and silver ramps above; the highlight stays bright
+    // even on dark metals so the shine still shows
+    [tone(-8.0, 1.05, 0.2 * k), tone(-3.0, 1.0, 0.58 * k), tone(2.0, 0.72, 0.87 * k), tone(8.0, 0.28, k.max(0.8))]
+}
+
 fn light() -> ([f32; 3], [f32; 3]) {
     let n = |v: [f32; 3]| {
         let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();

@@ -32,8 +32,9 @@ pub struct Texture {
     pub has_detail2: bool,
     /// Detail defaults to a lighter shade of the surface (not the accent).
     pub detail_is_lighter: bool,
-    /// Natural material: the surface keeps its own colors when following a
-    /// palette (blue fur or purple bark looks fake); details still follow.
+    /// Natural material: starts in its own colors, and when following your
+    /// colors the surface stays natural (blue fur or purple bark looks fake)
+    /// while the details follow, held to colors that suit them.
     pub natural: bool,
     /// The original class colors (thumbnails, and the Fantasy presets).
     pub original: TexColors,
@@ -49,7 +50,7 @@ pub const TEXTURES: [Texture; 10] = [
     Texture { id: "plate", label: "Hammered plate", desc: "Riveted armor plates, with optional rust", detail_name: "Rust / cloth", has_detail2: false, natural: false, detail_is_lighter: false, original: TexColors { base: (62, 68, 80), dark: (22, 25, 32), detail: (120, 54, 24), detail2: (0, 0, 0), detail_amount: 0.0 } },
     Texture { id: "stone", label: "Cracked stone", desc: "Dark stone with glowing cracks", detail_name: "Glowing cracks", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((26, 22, 26), (6, 5, 7), (220, 24, 30)) },
     Texture { id: "bark", label: "Mossy bark", desc: "Furrowed bark with moss in the grooves", detail_name: "Moss", has_detail2: false, natural: true, detail_is_lighter: false, original: tc((58, 44, 30), (18, 13, 8), (70, 104, 40)) },
-    Texture { id: "wood", label: "Lacquered wood", desc: "Glossy planks", detail_name: "Highlights", has_detail2: false, natural: true, detail_is_lighter: true, original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)) },
+    Texture { id: "wood", label: "Lacquered wood", desc: "Glossy planks", detail_name: "Highlights", has_detail2: false, natural: false, detail_is_lighter: true, original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)) },
     Texture { id: "damask", label: "Damask cloth", desc: "Woven cloth with a lily pattern", detail_name: "Pattern", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((74, 18, 34), (26, 5, 12), (150, 60, 84)) },
     Texture { id: "hide", label: "Painted hide", desc: "Hide with worn tribal paint", detail_name: "Paint", has_detail2: true, natural: true, detail_is_lighter: false, original: TexColors { base: (86, 62, 40), dark: (32, 22, 14), detail: (40, 150, 150), detail2: (150, 54, 30), detail_amount: 1.0 } },
     Texture { id: "starchart", label: "Star chart", desc: "Night sky with arcane circles and constellations", detail_name: "Lines", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((16, 24, 56), (4, 6, 18), (150, 190, 255)) },
@@ -691,38 +692,84 @@ pub fn background(rgb: &[C3], n: usize, variant: u8, brightness: f32) -> image::
 /// Texture colors that follow a palette: the surface from the main color
 /// (kept dark enough for text), details from the accent (or a lighter
 /// shade of the surface for leather, wood and fur).
-pub fn colors_from_palette(tex: &Texture, main: Rgb, accent: Rgb) -> TexColors {
-    if tex.natural {
-        let o = tex.original;
-        return TexColors {
-            base: o.base,
-            dark: o.dark,
-            detail: if tex.detail_is_lighter { o.detail } else { accent },
-            detail2: if tex.has_detail2 { o.detail2 } else { o.detail2 },
-            detail_amount: 1.0,
-        };
+/// The classes whose Heraldry / Mythos theme used this texture: the color
+/// sets that look best on it.
+pub fn best_sets(tex_id: &str) -> Vec<&'static str> {
+    const ALL: [&str; 16] = ["warrior", "cleric", "paladin", "ranger", "shadowknight", "druid", "monk", "bard", "rogue", "shaman", "necromancer", "wizard", "magician", "enchanter", "beastlord", "berserker"];
+    ALL.into_iter().filter(|c| crate::recipe::class_texture(&format!("fantasy-{c}")) == Some(tex_id)).collect()
+}
+
+/// `c` with its hue held inside `hues` (degrees, None = any) and its
+/// saturation and brightness held inside the given ranges.
+fn tame(c: Rgb, hues: Option<(f32, f32)>, sat: (f32, f32), val: (f32, f32)) -> Rgb {
+    use crate::color::{hsv, rgb_from_hsv};
+    let (mut h, s, v) = hsv(c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0);
+    if let Some((lo, hi)) = hues {
+        if h < lo || h > hi {
+            // the nearer edge, going around the color wheel
+            let d = |a: f32, b: f32| ((a - b).rem_euclid(360.0)).min((b - a).rem_euclid(360.0));
+            h = if d(h, lo) <= d(h, hi) { lo } else { hi };
+        }
     }
-    let lum = |c: Rgb| 0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32;
-    let fit = |c: Rgb, target: f32| -> Rgb {
-        let l = lum(c).max(1.0);
-        let k = target / l;
-        let f = |v: u8| (v as f32 * k).clamp(0.0, 255.0) as u8;
-        (f(c.0), f(c.1), f(c.2))
-    };
-    let base = fit(main, 52.0);
-    let dark = fit(main, 16.0);
-    let lighter = fit(main, 88.0);
-    TexColors {
-        base,
-        dark,
-        detail: if tex.detail_is_lighter { lighter } else { accent },
-        detail2: fit(accent, 70.0),
-        detail_amount: if tex.id == "plate" { 0.0 } else { 1.0 },
+    // grays have no hue to keep: give them a little of the range's middle
+    let s = if s < 0.05 && hues.is_some() { sat.0 } else { s.clamp(sat.0, sat.1) };
+    let (r, g, b) = rgb_from_hsv(h, s, v.clamp(val.0, val.1));
+    ((r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
+}
+
+fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    (m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
+fn lum(c: Rgb) -> f32 {
+    0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32
+}
+
+/// `c` scaled to the given luminance (0..255).
+fn fit(c: Rgb, target: f32) -> Rgb {
+    let k = target / lum(c).max(1.0);
+    let f = |v: u8| (v as f32 * k).clamp(0.0, 255.0) as u8;
+    (f(c.0), f(c.1), f(c.2))
+}
+
+/// The texture's own colors.
+pub fn natural_colors(tex: &Texture) -> TexColors {
+    tex.original
+}
+
+/// Colors that follow a palette, with each texture's own rules: most take
+/// the main color for the surface and the accent for details; natural ones
+/// keep their surface and get details held to colors that suit them (moss
+/// stays a moss color, paint stays earthy, light fur stays fur).
+pub fn colors_from_palette(tex: &Texture, main: Rgb, accent: Rgb) -> TexColors {
+    let o = tex.original;
+    match tex.id {
+        "bark" => TexColors { detail: tame(accent, Some((70.0, 145.0)), (0.3, 0.62), (0.28, 0.45)), ..o },
+        "hide" => TexColors { detail: tame(accent, None, (0.0, 0.7), (0.4, 0.62)), ..o },
+        "fur" => TexColors { detail: mix(o.detail, fit(tame(accent, None, (0.0, 0.5), (0.0, 1.0)), lum(o.detail)), 0.3), ..o },
+        _ => TexColors {
+            base: fit(main, 52.0),
+            dark: fit(main, 16.0),
+            detail: if tex.detail_is_lighter { fit(main, 88.0) } else { accent },
+            detail2: fit(accent, 70.0),
+            detail_amount: if tex.id == "plate" { 0.0 } else { 1.0 },
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bright_accent_moss_stays_moss() {
+        let bark = super::texture("bark").unwrap();
+        let c = super::colors_from_palette(bark, (168, 85, 255), (255, 70, 214));
+        let (h, s, v) = crate::color::hsv(c.detail.0 as f32 / 255.0, c.detail.1 as f32 / 255.0, c.detail.2 as f32 / 255.0);
+        assert!((69.0..=146.0).contains(&h) && s <= 0.63 && v <= 0.46, "moss {:?}", c.detail);
+        assert_eq!(c.base, bark.original.base);
+        assert_eq!(super::best_sets("bark"), vec!["druid"]);
+    }
+
     #[test]
     fn damask_petals_drawn() {
         let m = super::damask_motif(128);

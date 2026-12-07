@@ -202,7 +202,12 @@ pub struct Background {
     /// Fantasy texture (material "fantasy"): leather, marble, plate, stone,
     /// bark, wood, damask, hide, starchart, fur.
     pub texture: String,
-    /// Fantasy texture colors; None = follow the palette.
+    /// Where the fantasy texture's colors come from: "" = the texture's
+    /// default (natural ones "natural", the rest "follow"), "natural",
+    /// "follow" (your colors, with the texture's rules) or a Fantasy color
+    /// set ("fantasy-druid"). `colors` overrides all of it.
+    pub color_mode: String,
+    /// Your own fantasy texture colors; None = from `color_mode`.
     pub colors: Option<TextureColors>,
     /// How strongly the texture's detail shows (veins, lines, moss...);
     /// None = the texture's default.
@@ -216,7 +221,7 @@ pub struct Background {
 
 impl Default for Background {
     fn default() -> Self {
-        Background { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), colors: None, detail_amount: None, image: None, brightness: 1.0, seed: 1234 }
+        Background { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), color_mode: String::new(), colors: None, detail_amount: None, image: None, brightness: 1.0, seed: 1234 }
     }
 }
 
@@ -237,13 +242,44 @@ impl Default for TextureColors {
 
 impl Recipe {
     /// The colors the fantasy texture is painted with.
-    /// The trim metal in use: your pick, else your Fantasy class's metal, else gold.
+    /// The trim metal in use, by name: your pick, else your Fantasy class's
+    /// metal, else gold. "follow", "follow-accent" and "#rrggbb" are metals
+    /// made from a color.
     pub fn trim_metal(&self) -> String {
         use crate::paint::heraldry as H;
-        if H::METALS.iter().any(|m| m.0 == self.frames.metal) {
-            return self.frames.metal.clone();
+        let m = &self.frames.metal;
+        if H::METALS.iter().any(|x| x.0 == m) || m == "follow" || m == "follow-accent" || (m.starts_with('#') && parse_hex(m).is_some()) {
+            return m.clone();
         }
         self.palette.preset.strip_prefix("fantasy-").and_then(H::class_metal).unwrap_or("gold").to_string()
+    }
+
+    /// The tones of a metal choice (see `trim_metal`) with this recipe's colors.
+    pub fn metal_tones(&self, choice: &str) -> crate::paint::heraldry::Metal {
+        use crate::paint::heraldry as H;
+        let main = parse_hex(&self.palette.main).unwrap_or(DESIGN_MAIN);
+        let accent = parse_hex(&self.palette.accent).unwrap_or(DESIGN_ACCENT);
+        match choice {
+            "follow" => H::metal_from(main),
+            "follow-accent" => H::metal_from(accent),
+            c if c.starts_with('#') => H::metal_from(parse_hex(c).unwrap_or(main)),
+            c => H::metal(c),
+        }
+    }
+
+    /// Where the texture's colors come from, with "" resolved.
+    pub fn texture_color_mode(&self) -> String {
+        use crate::paint::fantasy as Fz;
+        let tex = Fz::texture(&self.background.texture).unwrap_or(&Fz::TEXTURES[0]);
+        let m = &self.background.color_mode;
+        let set_ok = m.starts_with("fantasy-") && fantasy_presets().iter().any(|p| &p.id == m);
+        if m == "natural" || m == "follow" || set_ok {
+            m.clone()
+        } else if tex.natural {
+            "natural".into()
+        } else {
+            "follow".into()
+        }
     }
 
     /// The grimoire sigil: the chosen one, else the class preset's, else a star.
@@ -260,7 +296,15 @@ impl Recipe {
         let tex = Fz::texture(&self.background.texture).unwrap_or(&Fz::TEXTURES[0]);
         let main = parse_hex(&self.palette.main).unwrap_or(DESIGN_MAIN);
         let accent = parse_hex(&self.palette.accent).unwrap_or(DESIGN_ACCENT);
-        let mut c = Fz::colors_from_palette(tex, main, accent);
+        let mode = self.texture_color_mode();
+        let mut c = match mode.as_str() {
+            "natural" => Fz::natural_colors(tex),
+            "follow" => Fz::colors_from_palette(tex, main, accent),
+            set => {
+                let p = fantasy_presets().into_iter().find(|p| p.id == set).expect("checked in texture_color_mode");
+                Fz::colors_from_palette(tex, parse_hex(&p.main).unwrap_or(main), parse_hex(&p.accent).unwrap_or(accent))
+            }
+        };
         if let Some(o) = &self.background.colors {
             c.base = parse_hex(&o.base).unwrap_or(c.base);
             c.dark = parse_hex(&o.dark).unwrap_or(c.dark);
@@ -664,6 +708,7 @@ impl Recipe {
                 self.background.material = "fantasy".into();
                 self.background.seed = 7;
                 self.background.colors = None;
+                self.background.color_mode = String::new();
                 self.background.detail_amount = None;
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();

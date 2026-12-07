@@ -103,6 +103,8 @@ struct TextureTile {
     detail_name: String,
     has_detail2: bool,
     natural: bool,
+    /// Fantasy color sets that look best on this texture.
+    best: Vec<String>,
     thumb: String,
 }
 
@@ -119,6 +121,7 @@ async fn fantasy_tiles(recipe: Recipe) -> Vec<TextureTile> {
                 r.background.texture = t.id.into();
                 if recipe.background.texture != t.id {
                     r.background.colors = None;
+                    r.background.color_mode = String::new();
                     r.background.detail_amount = None;
                 }
                 let rgb = Fz::paint(t.id, &r.texture_colors(), 256, 7);
@@ -126,7 +129,7 @@ async fn fantasy_tiles(recipe: Recipe) -> Vec<TextureTile> {
                 let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
                 let mut out = std::io::Cursor::new(Vec::new());
                 let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
-                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, natural: t.natural, thumb: png_data_url(&out.into_inner()) }
+                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, natural: t.natural, best: Fz::best_sets(t.id).iter().map(|c| format!("fantasy-{c}")).collect(), thumb: png_data_url(&out.into_inner()) }
             })
             .collect()
     })
@@ -150,6 +153,16 @@ fn texture_colors(recipe: Recipe) -> TextureColorsOut {
     use eqlforge_engine::color::to_hex;
     let c = recipe.texture_colors();
     TextureColorsOut { base: to_hex(c.base), dark: to_hex(c.dark), detail: to_hex(c.detail), detail2: to_hex(c.detail2), detail_amount: c.detail_amount }
+}
+
+/// The four tones (dark to highlight) of each metal choice, for swatches.
+#[tauri::command]
+fn metal_tones(recipe: Recipe, choices: Vec<String>) -> Vec<Vec<String>> {
+    use eqlforge_engine::color::to_hex;
+    choices
+        .iter()
+        .map(|c| recipe.metal_tones(c).iter().map(|t| to_hex((t[0].round() as u8, t[1].round() as u8, t[2].round() as u8))).collect())
+        .collect()
 }
 
 #[tauri::command]
@@ -667,6 +680,7 @@ pub fn run() {
             starting_look,
             fantasy_tiles,
             texture_colors,
+            metal_tones,
             load_forged_recipe,
             open_skin_folder,
             import_image,

@@ -14,7 +14,7 @@ export interface Look {
 
 export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
 export interface TextureColors { base: string; dark: string; detail: string; detail2: string }
-export interface Background { material: string; preset: string; texture: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
+export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
 export interface TitleBars { color: string | null; brightness: number }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string }
 export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
@@ -70,7 +70,7 @@ export interface SavedUi { id: string; recipe: Recipe; created: string; modified
 export interface UiSummary extends SavedUi { name: string; needsBuild: boolean; preview: string | null }
 export interface AppInfo { version: string; implemented: string[]; backupFolder: string }
 export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
-export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; thumb: string }
+export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; best?: string[]; thumb: string }
 export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
 export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
 export interface ZipReport { kept: number; skipped: number }
@@ -90,6 +90,7 @@ export const api = {
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
   startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) => invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
   fantasyTiles: (recipe: Recipe) => invoke<TextureTile[]>("fantasy_tiles", { recipe }),
+  metalTones: (recipe: Recipe, choices: string[]) => invoke<string[][]>("metal_tones", { recipe, choices }),
   textureColors: (recipe: Recipe) => invoke<TextureColors & { detailAmount: number }>("texture_colors", { recipe }),
   backgroundTiles: (recipe: Recipe) => invoke<BackgroundTile[]>("background_tiles", { recipe }),
   validateRecipe: (recipe: Recipe) => invoke<string[]>("validate_recipe", { recipe }),
