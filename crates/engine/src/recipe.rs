@@ -295,7 +295,7 @@ impl Default for Frames {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TitleBars {
-    /// The bar color (hex); None = your accent color.
+    /// The bar color (hex); None = match the borders (border color, else main).
     pub color: Option<String>,
     /// How bright the bar is, 0.1..1 (1 = exactly the picked color).
     pub brightness: f32,
@@ -659,7 +659,12 @@ impl Recipe {
             "classic" => {
                 self.look = Look::neon();
                 self.look.titles = "tinted".into();
+                // title bars the same color as the borders; very light colors
+                // are dimmed just enough for the white title text to read
                 self.title_bars.color = None;
+                let m = parse_hex(&self.palette.main).unwrap_or(DESIGN_MAIN);
+                let lum = (0.2126 * m.0 as f32 + 0.7152 * m.1 as f32 + 0.0722 * m.2 as f32) / 255.0;
+                self.title_bars.brightness = ((0.58 / lum.max(0.01)) * 20.0).round().clamp(8.0, 20.0) / 20.0;
                 self.background.material = "plain".into();
                 self.gauges.liquid = false;
                 self.cursors.set = "stock".into();

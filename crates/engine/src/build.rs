@@ -73,13 +73,13 @@ impl Builder {
                 e.main = Some(bc);
             }
         }
-        // "Game's own, custom color" title bars = the titles part's accent
+        // "Game's own, custom color" title bars = the titles part's accent;
+        // with no color picked they match the borders (border color, else main)
         if self.recipe.look.titles == "tinted" {
-            if let Some(tc) = self.recipe.title_bars.color.clone() {
-                let e = parts.entry("titles".into()).or_default();
-                if e.accent.is_none() {
-                    e.accent = Some(tc);
-                }
+            let tc = self.recipe.title_bars.color.clone().or_else(|| self.recipe.frames.border_color.clone()).unwrap_or_else(|| self.recipe.palette.main.clone());
+            let e = parts.entry("titles".into()).or_default();
+            if e.accent.is_none() {
+                e.accent = Some(tc);
             }
         }
         for (id, ov) in parts {

@@ -559,7 +559,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           <>
             <PartChoice title="Title bars" value={L.titles} onChange={(v) => setLook({ titles: v })} options={[
               ["stock", "Game's own", "The game's plain dark title bars."],
-              ["tinted", "Game's own, custom color", "The game's flat title bars in a color you pick. Starts as your accent color (the second color in Colors)."],
+              ["tinted", "Game's own, custom color", "The game's flat title bars in a color you pick. Starts the same color as your borders."],
               ["metal", "Fantasy metal", "Shaded metal rims, a scrollwork panel and a slowly glowing gem in your accent color, from the Heraldry themes."],
               ["neon", "Nebula band", "A slowly drifting nebula band with a colored base line."],
             ]} />
@@ -567,9 +567,9 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <div className="card">
                 <h3>Title bar color</h3>
                 <div className="row" style={{ marginTop: 6 }}>
-                  <ColorInput label={r.titleBars.color ? "Your color" : "Your accent color"} value={r.titleBars.color ?? r.palette.accent}
+                  <ColorInput label={r.titleBars.color ? "Your color" : "Same as your borders"} value={r.titleBars.color ?? r.frames.borderColor ?? r.palette.main}
                     onChange={(v) => set({ titleBars: { ...r.titleBars, color: v } })} />
-                  {r.titleBars.color && <button className="btn small" onClick={() => set({ titleBars: { ...r.titleBars, color: null } })}>Use my accent color</button>}
+                  {r.titleBars.color && <button className="btn small" onClick={() => set({ titleBars: { ...r.titleBars, color: null } })}>Match my borders</button>}
                 </div>
                 <div className="row" style={{ marginTop: 10 }}>
                   <span className="lbl2">Brightness</span>
