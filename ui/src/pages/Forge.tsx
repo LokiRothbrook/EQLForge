@@ -977,6 +977,12 @@ function GroupCard(p: Props) {
   );
 }
 
+/** Spell bar shapes still being tested: picked in the Experimental section. */
+const EXPERIMENTAL_SHAPES: [string, string, string][] = [
+  ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion beside the bottom gem."],
+  ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
+];
+
 function SpellBarChoices(p: Props) {
   const r = p.recipe;
   const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
@@ -988,10 +994,11 @@ function SpellBarChoices(p: Props) {
     <>
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
         ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
-        ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion beside the bottom gem."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
-        ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
       ]} />
+      {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
+        <div className="notice small">This UI uses the <b>{EXPERIMENTAL_SHAPES.find(([v]) => v === sb.shape)?.[1]}</b> spell bar from the Experimental section. Pick a shape above to use that instead.</div>
+      )}
       <div className="card">
         <h3>Spell gems</h3>
         <div className="row">
@@ -1965,6 +1972,23 @@ function ExperimentalSection(p: Props) {
           <button className="btn link small" onClick={() => p.setRecipe({ ...r, parts: Object.fromEntries(Object.entries(r.parts).filter(([k]) => ["scrollbars", "slots", "titles"].includes(k))) })}>Clear them</button>
         </div>
       )}
+      <div className="card">
+        <h3>Spell bar shapes <span className="small muted">(still being tested)</span></h3>
+        {(() => {
+          const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
+          const setShape = (shape: string) => p.setRecipe({ ...r, spellBar: { ...sb, shape } });
+          const on = EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape);
+          return (
+            <>
+              <label className="check"><input type="radio" checked={!on} onChange={() => on && setShape("stock")} />Off <span className="small muted">(use the shape from the Spell bar step)</span></label>
+              {EXPERIMENTAL_SHAPES.map(([v, l, d]) => (
+                <label key={v} className="check"><input type="radio" checked={sb.shape === v} onChange={() => setShape(v)} /><span><b>{l}</b> <span className="small muted">· {d}</span></span></label>
+              ))}
+              <p className="hint">Gems, gem colors, size and the arch's spellbook side are set in the Spell bar step.</p>
+            </>
+          );
+        })()}
+      </div>
       <div className="card">
         <h3>Health and mana orbs <span className="small muted">(mostly broken)</span></h3>
         <Check label="Make the first player window layout health and mana orbs" checked={r.playerWindow.orb ?? false} onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, orb: v, statsLayout: v ? true : r.playerWindow.statsLayout } })} />
