@@ -373,9 +373,13 @@ fn plaque(gem: &RgbaImage, tr: &H::Trim) -> RgbaImage {
     img
 }
 
+/// The "gems" (spaced) and "names" bars aren't right yet: off for now, so
+/// recipes that picked them get the game's own bar (with their gem style).
+const NATIVE_SHAPES: bool = false;
+
 pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let sb = b.recipe.spell_bar.clone();
-    if sb.shape == "gems" || sb.shape == "names" {
+    if NATIVE_SHAPES && (sb.shape == "gems" || sb.shape == "names") {
         let tr = trim(b);
         let accent = parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40));
         let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
@@ -575,7 +579,7 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     let (sw, sh) = (560u32, 300u32);
     let mut im = crate::img::ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let sb = b.recipe.spell_bar.clone();
-    if sb.shape == "gems" || sb.shape == "names" {
+    if NATIVE_SHAPES && (sb.shape == "gems" || sb.shape == "names") {
         let panel = native_scene(b, &sb);
         let (pw, ph) = panel.dimensions();
         let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);

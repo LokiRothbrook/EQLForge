@@ -381,6 +381,49 @@ pub fn ui_files(game: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// The characters whose UI file picks `skin` ([Main] UISkin), as
+/// ("Name (server)", file name).
+pub fn skin_users(game: &Path, skin: &str) -> Vec<(String, String)> {
+    ui_files(game)
+        .into_iter()
+        .filter(|(_, f)| {
+            let Ok(raw) = std::fs::read(game.join(f)) else { return false };
+            let text: String = raw.iter().map(|&c| c as char).collect();
+            parse_ini(&text).iter().any(|e| e.section.eq_ignore_ascii_case("Main") && e.key.eq_ignore_ascii_case("UISkin") && e.value.trim().eq_ignore_ascii_case(skin))
+        })
+        .collect()
+}
+
+/// Point the given characters' UI files at another UI ([Main] UISkin).
+/// Refuses while the game runs; snapshots first. Returns how many changed.
+pub fn switch_skin(game: &Path, files: &[String], to: &str) -> Result<usize> {
+    if game_running() {
+        bail!("Close EverQuest Legends first: the game rewrites its settings files when it exits, which would undo this change.");
+    }
+    if !crate::skin::valid_skin_name(to) || !crate::install::uifiles(game).join(to).is_dir() {
+        bail!("That UI isn't in the game folder.");
+    }
+    let known: Vec<String> = ui_files(game).into_iter().map(|(_, f)| f).collect();
+    let files: Vec<&String> = files.iter().filter(|f| known.contains(f)).collect();
+    if files.is_empty() {
+        return Ok(0);
+    }
+    create_snapshot(game, &format!("Before switching characters to {to}"), true)?;
+    let pick = [IniEntry { section: "Main".into(), key: "UISkin".into(), value: to.to_string() }];
+    let mut changed = 0;
+    for f in files {
+        let p = game.join(f);
+        let raw = std::fs::read(&p).with_context(|| format!("reading {f}"))?;
+        let text: String = raw.iter().map(|&c| c as char).collect();
+        let t = set_ini_values(&text, &pick);
+        if t != text {
+            std::fs::write(&p, crate::xml::to_latin1(&t))?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
 /// The windows whose layouts EQL Forge replaces, with their layout count.
 pub const LAYOUT_WINDOWS: [(&str, usize); 5] = [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3), ("BuffWindow", 18), ("ShortDurationBuffWindow", 18)];
 

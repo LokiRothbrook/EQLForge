@@ -23,6 +23,8 @@ const PARTS: [&str; 12] = ["TopLeft", "Top", "TopRight", "RightTop", "Right", "R
 const BAGTEX: &str = "eqlf_bagcols.tga";
 const S: i64 = 36;
 const INV_W: i64 = 4 * 2 + 11 * (S + 5) + S + 4 + 115 + 10 + 8;
+/// Height of the button row along the bottom of the redesigned inventory.
+const BTN_ROW: i64 = 26;
 const STOCK_INV_W: i64 = 504;
 const GRID_COLS: i64 = 10;
 const BANK_S: i64 = 36;
@@ -357,6 +359,22 @@ fn default_layout(x: &mut XFile) {
     for i in 0..4 {
         x.anchors(&format!("IW_Money{i}"), 138 + i * 24, 160 + i * 24, 113, 2, true, true, false, false);
     }
+    // the buttons take the coins' old place: one row along the bottom with
+    // full names, Done on its own at the right
+    x.set_size("InventoryWindow", INV_W, 495 + BTN_ROW);
+    x.set("IW_Subwindows", "BottomAnchorOffset", 4 + BTN_ROW);
+    let buttons = [("IW_FacePick", "Appearance", 78), ("IW_Skills", "Skills", 52), ("IW_AltAdvBtn", "Alternate Advancement", 136), ("IW_Achievements", "Achievements", 90), ("IW_Collections", "Collections", 80), ("IW_FindItemButton", "Find Items", 74)];
+    let mut left = 2;
+    for (it, text, w) in buttons {
+        if !x.has(it) {
+            continue;
+        }
+        x.anchors(it, 24, 2, left, left + w, false, false, true, true);
+        x.set(it, "Text", text);
+        x.set(it, "Font", 2);
+        left += w + 3;
+    }
+    x.anchors("IW_DoneButton", 24, 2, 72, 2, false, false, false, false);
     // stock tabs re-centered in the wider window
     let dx = ((INV_W - 10 - 115) - (STOCK_INV_W - 10 - 115)) / 2;
     for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage"] {
@@ -388,6 +406,10 @@ fn legacy_wider(x: &mut XFile, tabs: i64) -> i64 {
         if let Some(v) = x.get("InventoryWindow", tag).and_then(|v| v.parse::<i64>().ok()) {
             x.set("InventoryWindow", tag, v + dw);
         }
+    }
+    // the bag slots under Destroy sit at a fixed spot: move them with the right column
+    if let Some((lx, ly)) = x.get_loc("IW_Slots") {
+        x.set_loc("IW_Slots", lx + dw, ly);
     }
     for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage", "IW_StoragePage"] {
         let Some(body) = x.body(pg) else { continue };

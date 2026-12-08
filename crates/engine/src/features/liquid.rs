@@ -140,6 +140,20 @@ pub fn gauge_liquid(b: &mut Builder) -> Result<()> {
     Ok(())
 }
 
+/// Preview only: one still liquid frame in the bars, so the main preview
+/// shows liquid without painting the whole animation.
+pub fn gauge_liquid_still(b: &mut Builder) -> Result<()> {
+    if b.rect("A_GaugeFill").is_none() {
+        return Ok(());
+    }
+    let bub = bubbles(0);
+    let mut tex = RgbaImage::new(W, H);
+    crate::img::ops::blit(&mut tex, &frame(0, FRAMES / 3, &bub), 0, 0);
+    b.register_texture("eqlf_liquid.tga", tex, false)?;
+    b.retarget("A_GaugeFill", &[("eqlf_liquid.tga".to_string(), 0, 0, W, H, COPY_MS[0])]);
+    Ok(())
+}
+
 /// Give the bars in each window different liquid copies (document order).
 fn desync(b: &mut Builder) -> usize {
     let mut total = 0;

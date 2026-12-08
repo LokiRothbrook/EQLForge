@@ -437,11 +437,15 @@ pub struct Group {
     /// With all rows shown: "stock" or "medallion" (a metal medallion
     /// beside each row).
     pub style: String,
+    /// The side panel's own stats; None = the player window's.
+    pub stats: Option<Vec<String>>,
+    /// The side panel's own item slots; None = the player window's.
+    pub slot_ids: Option<Vec<u32>>,
 }
 
 impl Default for Group {
     fn default() -> Self {
-        Group { slots: 0, f_keys: false, you: false, side_panel: false, you_stats: true, you_slots: true, style: "stock".into() }
+        Group { slots: 0, f_keys: false, you: false, side_panel: false, you_stats: true, you_slots: true, style: "stock".into(), stats: None, slot_ids: None }
     }
 }
 
@@ -625,6 +629,10 @@ pub struct PlayerWindow {
     /// The first player window layout is health and mana orbs (the rest stay
     /// variations of the bars design).
     pub orb: bool,
+    /// Hide the thin pet health bar in the player window.
+    pub hide_pet_bar: bool,
+    /// The player window's pet health bar color (hex); None = the game's.
+    pub pet_bar_color: Option<String>,
 }
 
 impl PlayerWindow {
@@ -696,6 +704,8 @@ pub fn default_stats() -> Vec<String> {
 impl Default for PlayerWindow {
     fn default() -> Self {
         PlayerWindow {
+            hide_pet_bar: false,
+            pet_bar_color: None,
             percent_labels: true,
             pet_hp_numbers: true,
             wide_pet_window: true,
@@ -715,7 +725,7 @@ impl Default for PlayerWindow {
             large_attack_border: false,
             con_border_size: 3,
             attack_border_size: 3,
-            attack_label: true,
+            attack_label: false,
             pet_buffs: "top".into(),
             pet_buff_size: 0,
             buff_layout: "stock".into(),

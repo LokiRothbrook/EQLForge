@@ -48,10 +48,14 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
         "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window",
+        "Gauge colors", "Pressed button text", "Hotbutton text", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
     ];
-    full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect()
+    let mut steps: Vec<Step> = full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect();
+    if r.gauges.liquid {
+        steps.push(step("Liquid bars (still)", liquid::gauge_liquid_still));
+    }
+    steps
 }
 
 /// The steps a section close-up needs: icons alone, or the preview steps
@@ -169,9 +173,19 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         s.push(step("Text colors", neon_ui::text_colors));
         s.push(step("Readable labels", tints::label_colors));
     }
+    if neon(&l.text) || neon(&l.buttons) {
+        s.push(step("Pressed button text", neon_ui::pressed_like_hover));
+    }
+    if !l.is_stock() {
+        s.push(step("Hotbutton text", neon_ui::hotbutton_text));
+    }
     if neon(&l.gauges) {
         s.push(step("Gauge colors", tints::remap_tints));
         s.push(step("Pet health bars", tints::hp_gauge_types));
+    }
+    // after the gauge colors, which paint every pet bar in the health color
+    if r.player_window.hide_pet_bar || r.player_window.pet_bar_color.is_some() {
+        s.push(step("Pet bar in the player window", player_layouts::pet_bar_stock));
     }
     if l.frames == "metal" || l.frames == "ornate" {
         s.push(step("Bars panel padding", ornate::pad_panels));

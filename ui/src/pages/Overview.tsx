@@ -277,6 +277,7 @@ export default function Overview(p: Props) {
       {deleting && (
         <DeleteDialog
           ui={deleting}
+          game={p.game}
           inGame={!!p.install?.forged.some((s) => s.toLowerCase() === deleting.name.toLowerCase())}
           onCancel={() => setDeleting(null)}
           onDelete={async (removeSkin) => {
@@ -339,10 +340,48 @@ function ThemeDialog(p: { onCancel: () => void; onPick: (id: string) => void }) 
   );
 }
 
-function DeleteDialog(p: { ui: UiSummary; inGame: boolean; onCancel: () => void; onDelete: (removeSkin: boolean) => void }) {
+const BUILT_IN = ["default_modern", "default_light", "default"];
+
+function DeleteDialog(p: { ui: UiSummary; game: string | null; inGame: boolean; onCancel: () => void; onDelete: (removeSkin: boolean) => void }) {
   const [removeSkin, setRemoveSkin] = useState(false);
+  const [users, setUsers] = useState<{ label: string; file: string }[]>([]);
+  const [skins, setSkins] = useState<string[]>([]);
+  const [to, setTo] = useState("default_modern");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!p.game || !p.inGame) return;
+    api.skinUsers(p.game, p.ui.name).then(setUsers).catch(() => setUsers([]));
+    api.gameSkins(p.game).then((all) => {
+      const others = all.filter((s) => s.toLowerCase() !== p.ui.name.toLowerCase());
+      const builtIn = others.filter((s) => BUILT_IN.includes(s.toLowerCase())).sort((a, b) => BUILT_IN.indexOf(a.toLowerCase()) - BUILT_IN.indexOf(b.toLowerCase()));
+      const list = [...builtIn, ...others.filter((s) => !BUILT_IN.includes(s.toLowerCase()))];
+      setSkins(list);
+      if (list.length && !list.includes("default_modern")) setTo(list[0]);
+    }).catch(() => setSkins([]));
+  }, [p.game, p.inGame, p.ui.name]);
+  const inUse = removeSkin && users.length > 0;
+  const go = async () => {
+    setErr(null);
+    if (inUse && p.game) {
+      setBusy(true);
+      try {
+        if (await api.gameRunning()) {
+          setErr(`EverQuest Legends is running. Close the game first: it saves its settings when it exits, which would switch your characters back to ${p.ui.name}.`);
+          return;
+        }
+        await api.switchSkin(p.game, users.map((u) => u.file), to);
+      } catch (e) {
+        setErr(errText(e));
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    p.onDelete(removeSkin);
+  };
   return (
-    <div className="modal-back" onClick={p.onCancel}>
+    <div className="modal-back" onClick={busy ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Delete {p.ui.name}?</h3>
         <p className="small">It's removed from My UIs. This can't be undone, so share or zip it first if you might want it back.</p>
@@ -350,11 +389,28 @@ function DeleteDialog(p: { ui: UiSummary; inGame: boolean; onCancel: () => void;
           <>
             <Check label="Also take the built UI out of the game folder" checked={removeSkin} onChange={setRemoveSkin} />
             <p className="small muted">{removeSkin ? "The folder is moved to EQL Forge's removed-uis folder, not erased, so it can be put back by hand." : `The built ${p.ui.name} stays in the game folder and still works in game. It will show under "Found in your game folder".`}</p>
+            {users.length > 0 && (
+              <div className="notice warn small" style={{ marginTop: 8 }}>
+                <b>{p.ui.name} is in use</b> by {users.map((u) => u.label).join(", ")}.
+                {removeSkin ? (
+                  <>
+                    {" "}Pick the UI {users.length === 1 ? "that character" : "those characters"} should use instead. The game must be closed.
+                    <div className="row" style={{ marginTop: 8 }}>
+                      <span className="lbl2">Switch to</span>
+                      <select value={to} onChange={(e) => setTo(e.target.value)} style={{ minWidth: 220 }}>
+                        {skins.map((s) => <option key={s} value={s}>{BUILT_IN.includes(s.toLowerCase()) ? `${s} (the game's own)` : s}</option>)}
+                      </select>
+                    </div>
+                  </>
+                ) : " It keeps working because the built UI stays in the game folder."}
+              </div>
+            )}
           </>
         ) : null}
+        {err && <div className="notice bad small" style={{ marginTop: 8 }}>{err}</div>}
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn danger" onClick={() => p.onDelete(removeSkin)}>Delete</button>
-          <button className="btn" onClick={p.onCancel}>Cancel</button>
+          <button className="btn danger" disabled={busy || (inUse && !skins.length)} onClick={go}>{inUse ? `Switch to ${to} and delete` : "Delete"}</button>
+          <button className="btn" disabled={busy} onClick={p.onCancel}>Cancel</button>
         </div>
       </div>
     </div>

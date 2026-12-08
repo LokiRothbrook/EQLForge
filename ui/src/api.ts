@@ -22,9 +22,9 @@ export interface Cursors { set: string; weapon?: string; fill: string | null; bo
 export interface TargetRing { style: string }
 export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
 export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackLabel?: boolean; petBuffSize?: number; buffLayout?: string; songLayout?: string; orb?: boolean }
+export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackLabel?: boolean; petBuffSize?: number; buffLayout?: string; songLayout?: string; orb?: boolean; hidePetBar?: boolean; petBarColor?: string | null }
 export interface Spellbook { style: string; sigil: string }
-export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; youStats: boolean; youSlots: boolean; style: string }
+export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; youStats: boolean; youSlots: boolean; style: string; stats?: string[] | null; slotIds?: number[] | null }
 export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }
@@ -129,6 +129,9 @@ export const api = {
   editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
   gameRunning: () => invoke<boolean>("game_running"),
   uiFiles: (game: string) => invoke<{ label: string; file: string }[]>("ui_files", { game }),
+  skinUsers: (game: string, skin: string) => invoke<{ label: string; file: string }[]>("skin_users", { game, skin }),
+  switchSkin: (game: string, files: string[], to: string) => invoke<number>("switch_skin", { game, files, to }),
+  gameSkins: (game: string) => invoke<string[]>("game_skins", { game }),
   resetWindowLayouts: (game: string, skin: string, files: string[]) => invoke<number>("reset_window_layouts", { game, skin, files }),
   analyzeImage: (path: string) => invoke<ImageReport>("analyze_image", { path }),
   exportShare: (game: string | null, recipe: Recipe, path: string) => invoke<void>("export_share", { game, recipe, path }),

@@ -97,6 +97,16 @@ impl Builder {
                 e.accent = Some(tc);
             }
         }
+        // rounded scrollbars with no color picked: the arrows, thumb and line (and the
+        // dropdown and hotbar arrows that share their art) in the theme accent, the same
+        // way a picked scrollbar color paints them
+        if self.recipe.look.scrollbars == "neon" {
+            let e = parts.entry("scrollbars".into()).or_default();
+            if e.main.is_none() && e.accent.is_none() {
+                e.main = Some(self.recipe.palette.accent.clone());
+                e.accent = Some(self.recipe.palette.accent.clone());
+            }
+        }
         for (id, ov) in parts {
             if ov.main.is_none() && ov.accent.is_none() {
                 continue;

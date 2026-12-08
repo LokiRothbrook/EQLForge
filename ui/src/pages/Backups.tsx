@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { askUser } from "../widgets";
 import { api, IniEntry, Snapshot, errText } from "../api";
 import About from "./About";
 
@@ -111,7 +111,7 @@ export default function Backups({ version, game, goForge }: Props) {
 
   const restore = async (s: Snapshot, only?: string[]) => {
     const what = only ? `${only[0]}` : `all ${s.files.length} files`;
-    const ok = await ask(`Restore ${what} from "${s.label}" (${s.created})?\n\nYour current settings are backed up first, so you can undo this.`, { title: "Restore backup", kind: "warning", okLabel: "Restore", cancelLabel: "Cancel" });
+    const ok = await askUser(`Restore ${what} from "${s.label}" (${s.created})?\n\nYour current settings are backed up first, so you can undo this.`, "Restore backup", "Restore", "Cancel");
     if (!ok) return;
     try {
       const n = await api.restoreSnapshot(game, s.id, only);
@@ -126,7 +126,7 @@ export default function Backups({ version, game, goForge }: Props) {
     const autos = snaps.filter((s) => s.automatic).length;
     const goes = n > 0 ? Math.max(0, autos - n) : 0;
     if (goes > 0) {
-      const ok = await ask(`Keep only the ${n} newest automatic backups?\n\nThis deletes the ${goes} older automatic backup${goes === 1 ? "" : "s"} now. Backups you made yourself are kept.`, { title: "Fewer backups", kind: "warning", okLabel: "Delete older backups", cancelLabel: "Cancel" });
+      const ok = await askUser(`Keep only the ${n} newest automatic backups?\n\nThis deletes the ${goes} older automatic backup${goes === 1 ? "" : "s"} now. Backups you made yourself are kept.`, "Fewer backups", "Delete older backups", "Cancel");
       if (!ok) return;
     }
     try {
@@ -140,7 +140,7 @@ export default function Backups({ version, game, goForge }: Props) {
   };
 
   const remove = async (s: Snapshot) => {
-    const ok = await ask(`Delete the backup "${s.label}" (${s.created})? This can't be undone.`, { title: "Delete backup", kind: "warning", okLabel: "Delete", cancelLabel: "Keep it" });
+    const ok = await askUser(`Delete the backup "${s.label}" (${s.created})? This can't be undone.`, "Delete backup", "Delete", "Keep it");
     if (!ok) return;
     await api.deleteSnapshot(game, s.id).catch((e) => setMsg({ kind: "bad", text: errText(e) }));
     if (sel?.id === s.id) setSel(null);

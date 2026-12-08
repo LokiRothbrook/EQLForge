@@ -221,8 +221,10 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     // the right edge
     let mut side = 0;
     if always && g.side_panel {
-        let st: Vec<(&str, &str, &[u32])> = if g.you_stats { pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect() } else { vec![] };
-        let ids: Vec<u32> = if g.you_slots { pw.slots.iter().copied().filter(|n| *n <= 34).collect() } else { vec![] };
+        let stats = g.stats.clone().unwrap_or_else(|| pw.stats.clone());
+        let slot_ids = g.slot_ids.clone().unwrap_or_else(|| pw.slots.clone());
+        let st: Vec<(&str, &str, &[u32])> = if g.you_stats { stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect() } else { vec![] };
+        let ids: Vec<u32> = if g.you_slots { slot_ids.iter().copied().filter(|n| *n <= 34).collect() } else { vec![] };
         if !st.is_empty() || !ids.is_empty() {
             side = SIDE_W;
             for k in pieces(x, TOP) {

@@ -415,6 +415,26 @@ fn ui_files(game: PathBuf) -> Vec<UiFile> {
     settings::ui_files(&game).into_iter().map(|(label, file)| UiFile { label, file }).collect()
 }
 
+/// The characters whose UI file uses this UI.
+#[tauri::command]
+fn skin_users(game: PathBuf, skin: String) -> Vec<UiFile> {
+    settings::skin_users(&game, &skin).into_iter().map(|(label, file)| UiFile { label, file }).collect()
+}
+
+/// Switch characters to another UI (snapshot first; refuses while the game runs).
+#[tauri::command]
+fn switch_skin(game: PathBuf, files: Vec<String>, to: String) -> Res<usize> {
+    settings::switch_skin(&game, &files, &to).map_err(err)
+}
+
+/// Every UI folder in the game's uifiles.
+#[tauri::command]
+fn game_skins(game: PathBuf) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(install::uifiles(&game)).map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+    out.sort_by_key(|s| s.to_ascii_lowercase());
+    out
+}
+
 /// Forget saved player/target/pet window sizes and pick the skin's first
 /// layout, for the chosen characters (snapshot first; refuses while the game runs).
 #[tauri::command]
@@ -767,6 +787,9 @@ pub fn run() {
             read_ini,
             edit_ini,
             game_running,
+            skin_users,
+            switch_skin,
+            game_skins,
             analyze_image,
             find_outputfiles,
             export_share,

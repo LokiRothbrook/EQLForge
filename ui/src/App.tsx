@@ -11,6 +11,7 @@ import { checkOnStart, DONATE_URL, findUpdate, openLink, Release, setSelfUpdate,
 import UpdateDialog from "./UpdateDialog";
 import CoffeeIcon from "./CoffeeIcon";
 import ContextMenu from "./ContextMenu";
+import { DialogHost, TooltipHost } from "./widgets";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -202,6 +203,8 @@ export default function App() {
   return (
     <div className="app">
       <ContextMenu />
+      <DialogHost />
+      <TooltipHost />
       <header className="topbar">
         <div className="brand">
           <img src={icon} alt="" />

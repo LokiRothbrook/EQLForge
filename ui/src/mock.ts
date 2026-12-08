@@ -140,6 +140,9 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
     case "game_running": return false;
+    case "skin_users": return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }];
+    case "switch_skin": return 1;
+    case "game_skins": return ["Default", "default_light", "default_modern", "MyUI", "Crimson"];
     case "find_outputfiles": return [{ file: "/games/EverQuest-Legends/Xaelin_qeynos-Inventory.txt", character: "Xaelin (qeynos)", modified: "2026-12-05 21:14", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0], bank: [10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], inventoryBags: [], bankBags: [] }];
     case "cursor_preview": return previewSvg;
     case "ring_list": return [{ id: "stock", label: "Game's own" }, { id: "plasma", label: "Neon plasma (con colored)" }, { id: "class:necromancer", label: "Necromancer: bones" }];

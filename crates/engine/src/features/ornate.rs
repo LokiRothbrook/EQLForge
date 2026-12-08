@@ -429,9 +429,13 @@ fn metal_see_through(b: &mut Builder) -> Result<HashMap<String, String>> {
         let Some(c) = rx(&format!(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"{}"\s*>.*?</WindowDrawTemplate>"#, crate::xml::esc(&base))).find(text.as_bytes()) else { continue };
         let mut full = text[c.start()..c.end()].to_string();
         full = full.replacen(&format!("\"{base}\""), &format!("\"{name}\""), 1);
+        // only inside <Border> (the scrollbar templates have Top / Left... tags too)
+        let Some(bm) = rx(r"(?s)<Border>.*?</Border>").find(full.as_bytes()) else { continue };
+        let mut border = full[bm.start()..bm.end()].to_string();
         for (tag, anim) in &parts {
-            full = crate::xml::latin1(&rx(&format!(r"<{tag}>[^<]*</{tag}>")).replacen(full.as_bytes(), 1, format!("<{tag}>{anim}</{tag}>").as_bytes()));
+            border = crate::xml::latin1(&rx(&format!(r"<{tag}>[^<]*</{tag}>")).replacen(border.as_bytes(), 1, format!("<{tag}>{anim}</{tag}>").as_bytes()));
         }
+        full.replace_range(bm.start()..bm.end(), &border);
         out += &format!("\t{}{nl}", full.trim());
         map.insert(base, name);
     }

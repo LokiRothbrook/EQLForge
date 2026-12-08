@@ -56,25 +56,72 @@ pub fn text_colors(b: &mut Builder) -> Result<()> {
         |body| body.contains("<Style_Checkbox>true") && !body.contains("UseCustomPressedColor"),
         |nl| format!("<UseCustomPressedColor>true</UseCustomPressedColor>{nl}\t\t{}", color_block(nl, "PressedColor", CHECK_TEXT)),
     );
-    let hot = add_to_blocks(
-        b,
-        "HotButton",
-        |body| !body.contains("UseCustomPressedColor"),
-        |nl| {
-            format!(
-                "<UseCustomPressedColor>true</UseCustomPressedColor>{nl}\t\t{}{nl}\t\t<UseCustomMouseoverColor>true</UseCustomMouseoverColor>{nl}\t\t{}",
-                color_block(nl, "PressedColor", CHECK_TEXT),
-                color_block(nl, "MouseoverColor", HOVER_TEXT)
-            )
-        },
-    );
     let hover = add_to_blocks(
         b,
         "Button",
         |body| !body.contains("UseCustomMouseoverColor"),
         |nl| format!("<UseCustomMouseoverColor>true</UseCustomMouseoverColor>{nl}\t\t{}", color_block(nl, "MouseoverColor", HOVER_TEXT)),
     );
-    b.say(format!("text colors: {tabs} tab pages, {checks} checkboxes, {hot} hotbuttons, {hover} hover"));
+    b.say(format!("text colors: {tabs} tab pages, {checks} checkboxes, {hover} hover"));
+    Ok(())
+}
+
+/// Hotbutton text on mouse-over and click in your accent color (the design
+/// accent, which the palette pass turns into yours).
+pub fn hotbutton_text(b: &mut Builder) -> Result<()> {
+    if b.remap.is_identity() {
+        return Ok(());
+    }
+    let hot = add_to_blocks(
+        b,
+        "HotButton",
+        |body| !body.contains("UseCustomPressedColor") && !body.contains("UseCustomMouseoverColor"),
+        |nl| {
+            format!(
+                "<UseCustomPressedColor>true</UseCustomPressedColor>{nl}\t\t{}{nl}\t\t<UseCustomMouseoverColor>true</UseCustomMouseoverColor>{nl}\t\t{}",
+                color_block(nl, "PressedColor", N::HOT),
+                color_block(nl, "MouseoverColor", N::HOT)
+            )
+        },
+    );
+    b.say(format!("hotbutton text: accent on hover and click ({hot} hotbuttons)"));
+    Ok(())
+}
+
+/// Pressed button text the same as its hover text, not the game's yellow
+/// (checkboxes keep their own pressed color: it shows they're ticked).
+pub fn pressed_like_hover(b: &mut Builder) -> Result<()> {
+    let neon_text = b.recipe.look.text == "neon";
+    let block_rgb = crate::xml::rx(r"<(MouseoverColor|TextColor)>\s*<R>\s*(\d+)\s*</R>\s*<G>\s*(\d+)\s*</G>\s*<B>\s*(\d+)\s*</B>");
+    let mut n = 0;
+    for name in b.fs.xml_names() {
+        if !name.starts_with("EQUI_") {
+            continue;
+        }
+        let Ok(x) = b.fs.xml(&name) else { continue };
+        let nl = x.nl;
+        n += x.replace_all(r#"(<Button\s+item\s*=\s*"[^"]+"\s*>)(.*?)(</Button>)"#, |c| {
+            let body = cap(c, 2);
+            if body.contains("<Style_Checkbox>true") || body.contains("UseCustomPressedColor") {
+                return None;
+            }
+            let mut hover = None;
+            let mut text = None;
+            for m in block_rgb.captures_iter(body.as_bytes()) {
+                let rgb = (cap(&m, 2).parse().unwrap_or(255), cap(&m, 3).parse().unwrap_or(255), cap(&m, 4).parse().unwrap_or(255));
+                if cap(&m, 1) == "MouseoverColor" { hover = Some(rgb) } else { text = Some(rgb) }
+            }
+            let custom_hover = body.contains("<UseCustomMouseoverColor>true");
+            let c_ = match (custom_hover, hover) {
+                (true, Some(h)) => h,
+                _ if neon_text => HOVER_TEXT,
+                _ => text.unwrap_or((255, 255, 255)),
+            };
+            let add = format!("<UseCustomPressedColor>true</UseCustomPressedColor>{nl}\t\t{}", color_block(nl, "PressedColor", c_));
+            Some(format!("{}{}{nl}\t\t{add}{nl}\t{}", cap(c, 1), body.trim_end(), cap(c, 3)))
+        });
+    }
+    b.say(format!("pressed button text like hover ({n} buttons)"));
     Ok(())
 }
 

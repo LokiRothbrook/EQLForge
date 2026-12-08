@@ -158,6 +158,13 @@ impl XFile {
         self.compound(item, "Size", "CX", "CY", w, h)
     }
 
+    /// An item's own `<Location>` (comments skipped).
+    pub fn get_loc(&self, item: &str) -> Option<(i64, i64)> {
+        let (s, e) = self.span(item, None)?;
+        let c = rx(r"<Location>\s*<X>\s*(-?\d+)\s*</X>\s*<Y>\s*(-?\d+)\s*</Y>").captures(&self.masked()[s..e]).map(|c| (latin1(&c[1]), latin1(&c[2])))?;
+        Some((c.0.parse().ok()?, c.1.parse().ok()?))
+    }
+
     /// An item's own `<Size>` (comments skipped).
     pub fn get_size(&self, item: &str) -> Option<(i64, i64)> {
         let (s, e) = self.span(item, None)?;

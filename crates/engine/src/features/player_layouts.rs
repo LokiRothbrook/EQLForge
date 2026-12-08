@@ -301,7 +301,6 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     let (mut minh, mut maxh, mut minv, mut maxv) = (int(&x, top, "MinHSize", 188), int(&x, top, "MaxHSize", w), int(&x, top, "MinVSize", h - 34), int(&x, top, "MaxVSize", h));
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
-    drop_pet_hp(&mut x);
     let kids = pieces(&x, top);
     // The bars box (PlayerSubWindow) is tied to both window edges, so when it isn't moved it
     // stretches over the new panel: the stats share its background and border, and the buffs
@@ -573,9 +572,32 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     }
 }
 
-/// No pet health bar over the player's: hard to read and not worth it. The
-/// gauge leaves every piece list, with the right-click menu entry that
-/// toggles it.
+/// The thin pet health bar in the player window: hidden, or in your color.
+fn pet_bar(x: &mut XFile, pw: &crate::recipe::PlayerWindow) {
+    if pw.hide_pet_bar {
+        drop_pet_hp(x);
+    } else if let Some((r, g, b)) = pw.pet_bar_color.as_deref().and_then(crate::color::parse_hex) {
+        x.set_field("Pet_HP", "FillTint/R", r);
+        x.set_field("Pet_HP", "FillTint/G", g);
+        x.set_field("Pet_HP", "FillTint/B", b);
+    }
+}
+
+/// Pet bar options for the game's own player layouts (no stats layouts).
+pub fn pet_bar_stock(b: &mut Builder) -> Result<()> {
+    let pw = b.recipe.player_window.clone();
+    if let Some(slots) = read_slots(b, "PlayerWindow", 7) {
+        for (i, t) in slots.into_iter().enumerate() {
+            let mut x = XFile::new("EQUI_PlayerWindow.xml", t);
+            pet_bar(&mut x, &pw);
+            write_slot(b, "PlayerWindow", i, x.t)?;
+        }
+    }
+    Ok(())
+}
+
+/// No pet health bar over the player's. The gauge leaves every piece list,
+/// with the right-click menu entry that toggles it.
 fn drop_pet_hp(x: &mut XFile) {
     loop {
         let m = x.masked();
@@ -708,8 +730,9 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
         let lx = lx + 5;
         let ct = int(x, "PW_Class", "TopAnchorOffset", 0);
         let cb = int(x, "PW_Class", "BottomAnchorOffset", ct + 16);
-        let ly = ct + ((cb - ct) - lh) / 2;
-        if !flag(x, "PW_Class", "TopAnchorToTop") || ly < 0 || ly + lh > inner_h {
+        // the game's own layouts start the class name 1 px above the box
+        let ly = (ct + ((cb - ct) - lh) / 2).max(0);
+        if !flag(x, "PW_Class", "TopAnchorToTop") || ly + lh > inner_h {
             continue;
         }
         // the copy at the window's corner is hidden when it falls on the box

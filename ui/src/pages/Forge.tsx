@@ -2,29 +2,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
-import { api, AppInfo, BuildReport, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
+import { api, AppInfo, BuildReport, Group, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
 import { skippedText } from "../buildNotes";
 import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "look" | "customize" | "build";
 type Section =
-  | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "gauges" | "art"
-  | "cursors" | "ring" | "bags" | "compass" | "player" | "spellbook" | "layout" | "experimental";
+  | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "spellbar" | "gauges"
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "group" | "spellbook" | "layout" | "experimental";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
   { id: "background", label: "Backgrounds", key: "background" },
   { id: "frames", label: "Borders", key: "frames" },
   { id: "titles", label: "Title bars", key: "titles" },
-  { id: "buttons", label: "Buttons & icons", key: "buttons" },
+  { id: "buttons", label: "Buttons, icons & text", key: "buttons" },
   { id: "slots", label: "Item slots & hotbuttons", key: "slots" },
+  { id: "spellbar", label: "Spell bar", key: "slots" },
   { id: "gauges", label: "Health & mana bars", key: "gauges" },
-  { id: "art", label: "Window art & text", key: "art" },
   { id: "cursors", label: "Cursors", key: "cursors" },
   { id: "ring", label: "Target ring", key: "targetRing" },
   { id: "bags", label: "Bags & bank", key: "bags" },
   { id: "compass", label: "Compass & clock", key: "compass" },
-  { id: "player", label: "Player & pet windows", key: "playerWindow" },
+  { id: "player", label: "Player window", key: "playerWindow" },
+  { id: "target", label: "Target window", key: "playerWindow" },
+  { id: "pet", label: "Pet window", key: "playerWindow" },
+  { id: "group", label: "Group window", key: "playerWindow" },
   { id: "spellbook", label: "Spellbook", key: "spellbook" },
   { id: "layout", label: "Window layout", key: "hudLayouts" },
   { id: "experimental", label: "Experimental", key: "windows" },
@@ -361,41 +364,43 @@ function Closeup({ game, recipe, kind, title }: { game: string | null; recipe: R
   );
 }
 
-/** Animated liquid bars in the player's bar colors. */
-function LiquidPreview({ recipe }: { recipe: Recipe }) {
-  const [frames, setFrames] = useState<string[]>([]);
-  const [i, setI] = useState(0);
-  const key = `${recipe.gauges.hp}${recipe.gauges.mana}${recipe.gauges.endurance}`;
-  useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => api.liquidFrames(recipe).then((f) => live && setFrames(f)).catch(() => {}), 250);
-    return () => { live = false; clearTimeout(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => {
-    if (frames.length < 2) return;
-    const t = setInterval(() => setI((x) => (x + 1) % frames.length), 210);
-    return () => clearInterval(t);
-  }, [frames]);
-  if (!frames.length) return null;
+/** The game ignores skin cursors while "use system cursor" is on. */
+function SystemCursorNotice({ game }: { game: string | null }) {
+  const [on, setOn] = useState(false);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const check = () => {
+    if (!game) return;
+    api.readIni(game, "eqclient.ini")
+      .then((es) => setOn(es.some((e) => e.section.toLowerCase() === "defaults" && e.key.toLowerCase() === "systemcursor" && e.value.trim() === "1")))
+      .catch(() => setOn(false));
+  };
+  useEffect(check, [game]);
+  if (!game || (!on && !msg)) return null;
+  const turnOff = async () => {
+    try {
+      if (await api.gameRunning()) {
+        setMsg({ kind: "bad", text: "EverQuest Legends is running. Close the game first, then press the button again: the game saves its settings when it exits, which would turn the system cursor back on." });
+        return;
+      }
+      await api.editIni(game, "eqclient.ini", [{ section: "Defaults", key: "SystemCursor", value: "0" }]);
+      setMsg({ kind: "ok", text: "System cursor turned off. Your UI's cursors show the next time you start the game." });
+      check();
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
   return (
-    <div style={{ marginTop: 10 }}>
-      <div className="small muted" style={{ marginBottom: 4 }}>{recipe.gauges.liquid ? "Your liquid bars:" : "What liquid bars look like (turn them on above):"}</div>
-      <img src={frames[i % frames.length]} alt="Liquid bars" style={{ display: "block", borderRadius: 6, border: "1px solid var(--line)", maxWidth: "100%" }} />
-    </div>
-  );
-}
-
-function TintStrength({ L, setLook, note }: { L: Recipe["look"]; setLook: (p: Partial<Recipe["look"]>) => void; note?: string }) {
-  return (
-    <div className="card">
-      <div className="row">
-        <span className="lbl2">Tint strength</span>
-        <input type="range" min={0.15} max={1} step={0.05} value={L.tintStrength} onChange={(e) => setLook({ tintStrength: parseFloat(e.target.value) })} />
-        <span className="small muted">{Math.round(L.tintStrength * 100)}%</span>
-        {note && <span className="small faint">{note}</span>}
-      </div>
-    </div>
+    <>
+      {on && (
+        <div className="notice warn small" style={{ margin: "6px 0 10px" }}>
+          The game's <b>Use system cursor</b> option is on, so it shows your computer's arrow instead of any UI's cursors.
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn small" onClick={turnOff}>Turn off system cursor</button>
+          </div>
+        </div>
+      )}
+      {msg && <div className={`notice ${msg.kind} small`} style={{ margin: "6px 0 10px" }}>{msg.text}</div>}
+    </>
   );
 }
 
@@ -551,18 +556,22 @@ function NameCard(p: Props) {
 // On the game's own look, picking colors switches to the Classic parts so the colors show (as if a
 // Classic look had been picked in step 2). Picking the game's Default colors on an unchanged
 // Classic look goes back to the game's own parts.
-const isStockLook = (r: Recipe) => Object.entries(r.look).every(([k, v]) => k === "tintStrength" || v === "stock");
-async function pickColors(p: Props, palette: Recipe["palette"]) {
+// A color preset changes only colors. Parts still on the game's own look
+// get a colorable stand-in so the new colors show: plain background,
+// simple line borders, game's own title bars in your color.
+function pickColors(p: Props, palette: Recipe["palette"]) {
   const r = p.recipe;
-  const next = { ...r, palette };
-  if (palette.preset === "default") {
-    const classic = await api.startingLook(r, "classic", null);
-    const same = r.background.material === "plain" && (Object.keys(classic.look) as (keyof Recipe["look"])[]).every((k) => classic.look[k] === r.look[k]);
-    if (same) return p.setRecipe(await api.startingLook(next, "default", null));
-  } else if (isStockLook(r)) {
-    return p.setRecipe(await api.startingLook(next, "classic", null));
-  }
-  p.setRecipe(next);
+  if (palette.preset === "default") return p.setRecipe({ ...r, palette });
+  p.setRecipe({
+    ...r,
+    palette,
+    background: r.background.material === "stock" ? { ...r.background, material: "plain" } : r.background,
+    look: {
+      ...r.look,
+      frames: r.look.frames === "stock" ? "line" : r.look.frames,
+      titles: r.look.titles === "stock" ? "tinted" : r.look.titles,
+    },
+  });
 }
 
 // ------------------------------------------------------------------ step 3
@@ -607,10 +616,15 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       case "gauges":
         return (
           <>
-          <PartChoice title="Bar style" value={L.gauges} onChange={(v) => setLook({ gauges: v })} options={[
-            ["stock", "Game's own", "The game's flat bars."],
-            ["neon", "Segmented", "Glossy bars with segment lines and a framed background."],
-          ]} />
+          <PartChoice title="Bar style" value={r.gauges.liquid ? "liquid" : L.gauges}
+            onChange={(v) => v === "liquid"
+              ? set({ gauges: { ...r.gauges, liquid: true } })
+              : set({ gauges: { ...r.gauges, liquid: false }, look: { ...L, gauges: v } })}
+            options={[
+              ["stock", "Game's own", "The game's flat bars."],
+              ["neon", "Segmented", "Glossy bars with segment lines and a framed background."],
+              ["liquid", "Liquid", "Sloshing surface and rising bubbles in your bar colors."],
+            ]} />
           <div className="card">
             <h3>Bar colors</h3>
             <p className="small muted">Your health color is also used for pet health bars, so every health bar matches.</p>
@@ -620,10 +634,6 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               <ColorInput label="Endurance" value={r.gauges.endurance} onChange={(v) => set({ gauges: { ...r.gauges, endurance: v } })} />
               <button className="btn small" onClick={async () => { const d = await api.defaultRecipe(); set({ gauges: { ...r.gauges, hp: d.gauges.hp, mana: d.gauges.mana, endurance: d.gauges.endurance } }); }}>Reset</button>
             </div>
-            <div className="row" style={{ marginTop: 14 }}>
-              <Check label="Liquid bars (sloshing surface and rising bubbles), works with either style" checked={r.gauges.liquid} onChange={(v) => set({ gauges: { ...r.gauges, liquid: v } })} />
-            </div>
-            <LiquidPreview recipe={r} />
           </div>
           </>
         );
@@ -707,6 +717,16 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             ]} />
             {L.icons === "metal" && <MetalPicker {...p} />}
             <Closeup game={p.game} recipe={r} kind="icons" title="Icons close-up" />
+            <PartChoice title="Sliders, bars & check boxes" value={L.chrome === "stock" ? "stock" : "neon"} onChange={(v) => setLook({ chrome: v })} options={[
+              ["stock", "Game's own", "The game's gray window art."],
+              ["neon", "Your colors", "The rest of the window art (sliders, bar frames, check boxes, tabs) dark and deep in your colors."],
+            ]} />
+            {L.chrome !== "stock" && <PartColor {...p} id="chrome" title="Custom color" desc="Leave it off to use your theme colors." />}
+            <PartChoice title="Text colors" value={L.text} onChange={(v) => setLook({ text: v })} options={[
+              ["stock", "Game's own", "Yellow selected tabs and hover text."],
+              ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
+            ]} />
+            <Closeup game={p.game} recipe={r} kind="art" title="Window art & text close-up" />
           </>
         );
       case "slots":
@@ -720,30 +740,21 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
             <PartColor {...p} id="slots" title={L.slots === "metal" ? "Gem color" : "Slot color"}
               desc={L.slots === "metal" ? "The gems on spell gem frames and the hotbutton hover glow. The metal is picked in Title bars or Icons." : L.slots === "neon" ? "The brackets, labels and glows." : "Tints the game's own slot and hotbutton art."} />
             {L.slots === "metal" && <MetalPicker {...p} />}
-            <SpellBarChoices {...p} />
             <Closeup game={p.game} recipe={r} kind="slots" title="Slots close-up" />
           </>
         );
-      case "art":
+      case "spellbar":
         return (
           <>
-            <PartChoice title="Everything else in the windows" value={L.chrome} onChange={(v) => setLook({ chrome: v })} options={[
-              ["stock", "Game's own", "The game's gray window art."],
-              ["tinted", "Tinted", "The game's own art, gently shifted toward your colors."],
-              ["neon", "Recolored", "Dark and deep in your colors, like NeonNorrath."],
-            ]} />
-            {L.chrome === "tinted" && <TintStrength {...{ L, setLook }} />}
-            <PartChoice title="Text colors" value={L.text} onChange={(v) => setLook({ text: v })} options={[
-              ["stock", "Game's own", "Yellow selected tabs and hover text."],
-              ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
-            ]} />
-            <Closeup game={p.game} recipe={r} kind="art" title="Window art & text close-up" />
+            <SpellBarChoices {...p} />
+            <Closeup game={p.game} recipe={r} kind="spellbar" title="Spell bar close-up" />
           </>
         );
       case "cursors":
         return (
           <div className="card">
             <h3>Cursors</h3>
+            <SystemCursorNotice game={p.game} />
             <div className="row">
               {[["stock", "Game's own"], ["neon", "Neon set"], ["fantasy", "Fantasy set"]].map(([s, l]) => (
                 <label key={s} className="check"><input type="radio" checked={r.cursors.set === s || (s === "neon" && r.cursors.set === "custom")} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{l}</label>
@@ -822,7 +833,10 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
           </div>
         );
       case "player":
-        return <PlayerSection {...p} />;
+      case "target":
+      case "pet":
+      case "group":
+        return <PlayerSection {...p} part={p.section} />;
       case "spellbook":
         return <SpellbookSection {...p} />;
       case "layout":
@@ -860,6 +874,7 @@ function RingSection(p: Props) {
     <div className="card">
       <h3>Target ring</h3>
       <p className="small muted">The ring under your target. It takes the target's con color in game (the preview shows yellow). Class rings come from the Heraldry, Reliquary and Mythos skins and turn slowly.</p>
+      <div className="notice small">After loading the UI in game, the new ring only shows once the game reloads its target indicator: exit and restart the game, or type <span className="mono">/indicator off</span> and then <span className="mono">/indicator on</span> in chat.</div>
       <div className="row" style={{ alignItems: "flex-start", marginTop: 10 }}>
         <div className="list grow" style={{ maxHeight: 380, overflow: "auto" }}>
           {rings.map((x) => (
@@ -907,13 +922,15 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
 
 const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1 };
 
-const GROUP_DEFAULT = { slots: 0, fKeys: false, you: false, sidePanel: false, youStats: true, youSlots: true, style: "stock" };
+const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, youStats: true, youSlots: true, style: "stock", stats: null, slotIds: null };
 
 function GroupCard(p: Props) {
   const r = p.recipe;
   const g = { ...GROUP_DEFAULT, ...(r.group ?? {}) };
   const set = (o: Partial<typeof g>) => p.setRecipe({ ...r, group: { ...g, ...o } });
   const always = g.slots > 0;
+  const gStats = g.stats ?? r.playerWindow.stats ?? [];
+  const gSlots = g.slotIds ?? r.playerWindow.slots ?? [];
   return (
     <div className="card">
       <h3>Group window</h3>
@@ -925,11 +942,30 @@ function GroupCard(p: Props) {
         <>
           <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
           <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
-          <Check label="A stats panel down the right side (like the one on the player window)" checked={g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
+          <Check label="A stats panel down the right side (like the one on the player window)" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
           {g.sidePanel && (
             <div style={{ marginLeft: 22 }}>
-              <Check label="Your stats (the ones picked for the player window)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
-              <Check label="Your item slots (the ones picked for the player window)" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
+              <Check label="Stats" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
+              {g.youStats && (
+                <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
+                  {STAT_ROWS.map(([id, label, desc]) => (
+                    <label key={id} className="check small" title={desc}>
+                      <input type="checkbox" checked={gStats.includes(id)} onChange={(e) => set({ stats: STAT_ROWS.map((x) => x[0]).filter((k) => (k === id ? e.target.checked : gStats.includes(k))) })} />{label}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <Check label="Item slots" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
+              {g.youSlots && (
+                <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
+                  {SLOT_OPTS.filter(([n]) => n <= 34).map(([n, label]) => (
+                    <label key={n} className="check small">
+                      <input type="checkbox" checked={gSlots.includes(n)} onChange={(e) => set({ slotIds: SLOT_OPTS.map((x) => x[0]).filter((k) => (k === n ? e.target.checked : gSlots.includes(k))) })} />{label}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="hint">The group window's panel has its own picks, so it can show more (or different) stats than the player window. It starts with the player window's.</p>
             </div>
           )}
         </>
@@ -943,7 +979,9 @@ function SpellBarChoices(p: Props) {
   const r = p.recipe;
   const sb = { ...SB_DEFAULT, ...(r.spellBar ?? {}) };
   const set = (k: keyof typeof SB_DEFAULT, v: string | number) => p.setRecipe({ ...r, spellBar: { ...sb, [k]: v } });
-  const native = sb.shape === "gems" || sb.shape === "names";
+  // the spaced and named bars are off for now: recipes that picked them show (and build) the game's own
+  if (sb.shape === "gems" || sb.shape === "names") sb.shape = "stock";
+  const native = false;
   return (
     <>
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
@@ -951,8 +989,6 @@ function SpellBarChoices(p: Props) {
         ["arch", "Arch", "The 14 gems in an arch on a metal band, the spellbook in a medallion beside the bottom gem."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
         ["cluster", "Cluster", "A honeycomb of gems, rows of 4 and 3, the spellbook hanging below."],
-        ["gems", "Spaced gems", "Gems with a little room between them, in a column or a row (the Mythos bar)."],
-        ["names", "Gems with names", "Each gem with its spell's name on a plate beside it, in one or two columns."],
       ]} />
       <div className="card">
         <h3>Spell gems</h3>
@@ -1221,7 +1257,8 @@ function BackgroundTiles(p: Props) {
   return (
     <div style={{ marginTop: 12 }}>
       <div className="bgtiles">
-        {(tiles.length ? tiles : [{ id: "plain", label: "Plain", desc: "", seed: 0, thumb: "" }]).map((t) => (
+        {/* plain has its own choice above */}
+        {tiles.filter((t) => t.id !== "plain").map((t) => (
           <button key={t.id} title={t.desc} className={`bgtile ${current === t.id ? "active" : ""}`}
             onClick={() => (t.id === "plain" ? set({ material: "plain" }) : set({ material: "nebula", preset: t.id, seed: t.seed }))}>
             {t.thumb ? <img src={t.thumb} alt="" /> : <div className="ph" />}
@@ -1267,17 +1304,17 @@ function BackgroundSection(p: Props) {
       <div className="card">
         <h3>Window background</h3>
         <div className="choices">
-          {[["stock", "Game's own", "The game's gray rock."], ["painted", "Plain or nebula", "Pick one of the tiles below."], ["fantasy", "Fantasy texture", "Leather, marble, stone, star chart and more, in your colors."], ["custom", "My own image", "Any picture, made into a seamless tile."]].map(([v, l, d]) => {
-            const on = v === "painted" ? r.background.material === "plain" || r.background.material === "nebula" : r.background.material === v;
+          {[["stock", "Game's own", "The game's default background."], ["plain", "Plain", "One flat color from your theme."], ["nebula", "Nebula", "Pick one of the tiles below."], ["fantasy", "Fantasy texture", "Leather, marble, stone, star chart and more, in your colors."], ["custom", "My own image", "Any picture, made into a seamless tile."]].map(([v, l, d]) => {
+            const on = r.background.material === v;
             return (
               <label key={v} className={`choice ${on ? "on" : ""}`}>
-                <input type="radio" checked={on} onChange={() => (v === "custom" ? (r.background.image ? set({ material: "custom" }) : pickImage()) : v === "painted" ? set({ material: r.background.material === "nebula" ? "nebula" : "plain" }) : v === "fantasy" ? set({ material: "fantasy", seed: 7 }) : set({ material: v }))} />
+                <input type="radio" checked={on} onChange={() => (v === "custom" ? (r.background.image ? set({ material: "custom" }) : pickImage()) : v === "fantasy" ? set({ material: "fantasy", seed: 7 }) : set({ material: v }))} />
                 <span><b>{l}</b><span className="small muted"> · {d}</span></span>
               </label>
             );
           })}
         </div>
-        {(r.background.material === "plain" || r.background.material === "nebula") && <BackgroundTiles {...p} />}
+        {r.background.material === "nebula" && <BackgroundTiles {...p} />}
         {r.background.material === "fantasy" && <FantasyTextures {...p} />}
         {r.background.material !== "stock" && (
           <div className="row" style={{ marginTop: 12 }}>
@@ -1366,9 +1403,9 @@ function BagsSection(p: Props) {
     <>
       <div className="card">
         <h3>Inventory window</h3>
-        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} />A wider inventory window with Bags and Bank tabs (all your bags in one color-coded view)</label>
-        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} />The game's own inventory layout, plus the same Bags and Bank tabs (a little wider so every tab name fits)</label>
-        <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} />The game's own inventory window</label>
+        <label className="check"><input type="radio" checked={b.mode === "views"} onChange={() => set({ mode: "views" })} /><span><b>Forge inventory</b> <span className="small muted">(redesigned inventory window with Bags and Bank tabs)</span></span></label>
+        <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} /><span><b>Game's own with Bags and Bank tabs</b> <span className="small muted">(slightly wider to fit the tabs)</span></span></label>
+        <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} /><span><b>Game's own inventory window</b></span></label>
         <h3 style={{ marginTop: 14 }}>Bank window</h3>
         <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} />Every bank bag on one screen (color-coded)</label>
         <label className="check"><input type="radio" checked={!bankViews} onChange={() => set({ bankMode: "classic" })} />The game's own bank window</label>
@@ -1613,7 +1650,8 @@ function buffAllowed(panel: string, buffs: string) {
   return !(panel === "below" && buffs === "bottom") && !(panel === "above" && buffs === "top");
 }
 
-function PlayerSection(p: Props) {
+function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" }) {
+  const show = (k: string) => p.part === k;
   const r = p.recipe;
   const pw = {
     ...r.playerWindow,
@@ -1635,7 +1673,7 @@ function PlayerSection(p: Props) {
     orb: r.playerWindow.orb ?? false,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
-    attackLabel: r.playerWindow.attackLabel ?? true,
+    attackLabel: r.playerWindow.attackLabel ?? false,
   };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
   const toggle = (id: string, on: boolean) => {
@@ -1666,10 +1704,21 @@ function PlayerSection(p: Props) {
   );
   return (
     <>
-      <div className="card">
+      {show("player") && <div className="card">
         <h3>Player window <span className="small muted">(your health, mana and endurance)</span></h3>
         <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
         <Check label={'"Attack On" in red next to your class while auto attack is on'} checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
+        <div className="row" style={{ marginTop: 4 }}>
+          <span className="lbl2">Pet health bar</span>
+          {([["show", "Game's color"], ["color", "Your color"], ["hide", "Hide"]] as const).map(([v, l]) => (
+            <label key={v} className="check">
+              <input type="radio" checked={(pw.hidePetBar ? "hide" : pw.petBarColor ? "color" : "show") === v}
+                onChange={() => setPw(v === "hide" ? { hidePetBar: true, petBarColor: null } : v === "color" ? { hidePetBar: false, petBarColor: pw.petBarColor ?? r.gauges.hp } : { hidePetBar: false, petBarColor: null })} />{l}
+            </label>
+          ))}
+          {pw.petBarColor && !pw.hidePetBar && <ColorInput label="" value={pw.petBarColor} onChange={(v) => setPw({ petBarColor: v })} />}
+        </div>
+        <p className="small faint" style={{ marginTop: 0 }}>The thin bar between your health and mana that shows your pet's health.</p>
         <Check label="EQL Forge layouts for the player, target and pet windows" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
         {!pw.statsLayout && <p className="small muted">The game's own layouts stay as they are.</p>}
         {pw.statsLayout && (
@@ -1679,9 +1728,13 @@ function PlayerSection(p: Props) {
             {radios(pw.largeAttackBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeAttackBorder: v === "large" }))}
           </>
         )}
-      </div>
+      </div>}
+      {!pw.statsLayout && (show("target") || show("pet")) && (
+        <div className="notice small">More {show("target") ? "target" : "pet"} window options come with <b>EQL Forge layouts</b>, turned on in the Player window step.</div>
+      )}
       {pw.statsLayout && (
         <>
+          {show("player") && <>
           <div className="card">
             <h3>Stats panel</h3>
             <div className="presets" style={{ marginTop: 6 }}>
@@ -1751,15 +1804,8 @@ function PlayerSection(p: Props) {
               ))}
             </div>
           )}
-          <div className="card">
-            <h3>Health and mana orbs</h3>
-            <Check label="Make the first player window layout health and mana orbs" checked={pw.orb} onChange={(v) => setPw({ orb: v })} />
-            <p className="hint">
-              Two round globes that fill from the bottom up, with your name, level and an endurance bar. The game's bars only fill sideways, so each orb is built from thin rows
-              that each fill in turn. Your bars design stays in the other right-click layouts. Turn on "A row for yourself" in the group window to keep your stats and slots on screen.
-            </p>
-          </div>
-          <div className="card">
+          </>}
+          {show("target") && <div className="card">
             <h3>Target window</h3>
             <span className="lbl2">Buffs</span>
             {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
@@ -1778,8 +1824,8 @@ function PlayerSection(p: Props) {
               </>
             )}
             <p className="hint">The edge around the target's health bar turns the con color of whatever you target (green, blue, white, yellow, red...).</p>
-          </div>
-          <div className="card">
+          </div>}
+          {show("pet") && <div className="card">
             <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
             <span className="lbl2">Buffs</span>
             {radios(pw.petBuffs, BUFF_OPTS, (v) => setPw({ petBuffs: v }))}
@@ -1791,21 +1837,21 @@ function PlayerSection(p: Props) {
             )}
             <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
             <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
-          </div>
-          <div className="notice small">
+          </div>}
+          {!show("group") && <div className="notice small">
             Every entry in the right-click menus of these three windows becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If a window opens at an odd size, use <b>Reset window sizes</b> after building.
-          </div>
+          </div>}
         </>
       )}
-      {!pw.statsLayout && (
+      {!pw.statsLayout && show("pet") && (
         <div className="card">
           <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
           <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
           <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
         </div>
       )}
-      <GroupCard {...p} />
-      <div className="card">
+      {show("group") && <GroupCard {...p} />}
+      {show("player") && <div className="card">
         <h3>Buff and song windows</h3>
         <div className="row">
           {([["buffLayout", "Buff window"], ["songLayout", "Song window"]] as const).map(([k, l]) => (
@@ -1825,8 +1871,8 @@ function PlayerSection(p: Props) {
           A window you've used before opens with the layout you last picked in game: pick it from the right-click menu, or use <b>Reset window sizes</b> after building.
           Spell names can only go in these two windows: the game doesn't give the target or pet windows the names of their buffs, so those keep icons (which you can make bigger).
         </p>
-      </div>
-      {(pw.buffLayout !== "stock" || pw.songLayout !== "stock") && <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />}
+      </div>}
+      {show("player") && (pw.buffLayout !== "stock" || pw.songLayout !== "stock") && <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />}
     </>
   );
 }
@@ -1898,6 +1944,14 @@ function ExperimentalSection(p: Props) {
           <button className="btn link small" onClick={() => p.setRecipe({ ...r, parts: Object.fromEntries(Object.entries(r.parts).filter(([k]) => ["scrollbars", "slots", "titles"].includes(k))) })}>Clear them</button>
         </div>
       )}
+      <div className="card">
+        <h3>Health and mana orbs <span className="small muted">(mostly broken)</span></h3>
+        <Check label="Make the first player window layout health and mana orbs" checked={r.playerWindow.orb ?? false} onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, orb: v, statsLayout: v ? true : r.playerWindow.statsLayout } })} />
+        <p className="hint">
+          Two round globes that fill from the bottom up, with your name, level and an endurance bar. It works in game but needs a lot more work to look right.
+          It turns on EQL Forge layouts for the player window; your bars design stays in the other right-click layouts.
+        </p>
+      </div>
       <div className="notice warn">Experimental: these haven't been tried in game yet. If a window looks wrong, turn its group off here and rebuild.</div>
       <div className="notice small">Give groups of windows a background of their own, like a green galaxy behind chat and a red one behind your hotbars. Groups you leave off keep the background from Backgrounds. Borders, title bars and buttons stay the same everywhere.</div>
       {WINDOW_GROUPS.map(([id, label, desc]) => {
