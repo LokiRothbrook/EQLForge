@@ -393,9 +393,6 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     x.t
 }
 
-/// The auto-attack band (see `own_layouts`).
-pub const ATTACK_ANIM: &str = "A_EFAttack";
-
 /// The border bands copy the game's own target and player windows: its regular layouts draw a
 /// 1 px line 2 px inside the bars box, its "Large" ones (a box moved in by 2 px, in a window 4 px
 /// bigger) a 3 px band along the box edge. Returns (inset from the box edge, thickness).
@@ -406,17 +403,16 @@ fn band(large: bool) -> (i64, i64) {
 /// Size of the border images' frames (the game stretches them to the band).
 const EDGE_PX: u32 = 8;
 
-/// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on, a solid red
-/// band along the edge of the bars box (not the buffs), like the game's own. (A flashing one can't
-/// work: the game plays these pieces' frames once and holds the last, and it carries on where it
-/// stopped each time auto attack comes back on, so any flash runs out until the next zone.)
+/// Auto attack: the game shows (and flashes) the four A_AttackIndicatorAnim pieces while it is on.
+/// They keep the game's own animations and sit where its layouts put them, along the inside of the
+/// bars box (not the buffs); framed panels leave that strip see-through (see `ornate::pad_panels`).
 fn attack_border(x: &mut XFile, top: &str, large: bool) {
-    edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", ATTACK_ANIM, large);
+    edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", None, large);
 }
 
 /// Four `prefix{Top,Bottom,Left,Right}` bands (see `band`) along the inside of the `sub` box
 /// (the bars box, so the buffs stay outside), in `top`'s coordinates.
-fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: &str, large: bool) {
+fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: Option<&str>, large: bool) {
     let (inset, t) = band(large);
     let (tt, to, bt, bo, ll, lo, rl, ro) = if x.has(sub) {
         let (ll, rl) = (flag(x, sub, "LeftAnchorToLeft"), flag(x, sub, "RightAnchorToLeft"));
@@ -463,7 +459,7 @@ pub const CON_ANIM: &str = "A_EFConEdge";
 /// The game tints the four A_TargetBoxStaticAnim edges to the target's con color. They become a
 /// band along the edge of the bars box (not the buffs), drawn on top; the con square's fill is dropped.
 fn con_border(x: &mut XFile, top: &str, large: bool) {
-    edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", CON_ANIM, large);
+    edge_bands(x, top, "TargetSubWindow", "A_TargetBoxStaticAnim", Some(CON_ANIM), large);
     drop_piece(x, top, "A_TargetBoxStaticAnimFill");
 }
 
@@ -617,14 +613,16 @@ fn drop_piece(x: &mut XFile, _top: &str, item: &str) -> bool {
     true
 }
 
-/// Anchor `item` as one edge band with `anim`, moved to the end of the piece list (drawn on top).
-fn edge_band(x: &mut XFile, top: &str, item: &str, a: (i64, i64, i64, i64, bool, bool, bool, bool), anim: &str) {
+/// Anchor `item` as one edge band (with `anim`, else its own), moved to the end of the piece list.
+fn edge_band(x: &mut XFile, top: &str, item: &str, a: (i64, i64, i64, i64, bool, bool, bool, bool), anim: Option<&str>) {
     if !x.has(item) {
         return;
     }
     let (to, bo, lo, ro, tt, bt, ll, rl) = a;
     x.anchors(item, to, bo, lo, ro, tt, bt, ll, rl);
-    x.set(item, "Animation", anim);
+    if let Some(anim) = anim {
+        x.set(item, "Animation", anim);
+    }
     x.set(item, "AutoDraw", "false");
     if drop_piece(x, top, item) {
         x.add_piece(top, item);
@@ -635,13 +633,6 @@ fn con_edge(b: &mut Builder) -> Result<()> {
     let e = EDGE_PX;
     b.register_texture("eqlf_conedge.tga", image::RgbaImage::from_pixel(e, e, image::Rgba([255, 255, 255, 255])), false)?;
     b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, e, e, 1000)])
-}
-
-/// Texture and animation for the auto-attack band: one solid red frame.
-fn attack_art(b: &mut Builder) -> Result<()> {
-    let e = EDGE_PX;
-    b.register_texture("eqlf_attack.tga", image::RgbaImage::from_pixel(e, e, image::Rgba([255, 40, 40, 235])), false)?;
-    b.add_anim(ATTACK_ANIM, &[("eqlf_attack.tga".into(), 0, 0, e, e, 1000)])
 }
 
 /// The "Attack On" label's image: red bold text with a dark outline, on a power-of-two
@@ -774,7 +765,6 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none; the
     // "Large Attack Indicator" ones are 2, 4 and 6)
     if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
-        attack_art(b)?;
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
         let slots = Slots::from(&pw);
         let vs = variations(design);

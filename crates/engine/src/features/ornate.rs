@@ -198,16 +198,15 @@ const PANEL_PAD: i64 = 3;
 /// the padding. Our stats column is a piece of the window laid over the
 /// panel's side, so it moves clear of the frame too, and the window grows by
 /// just enough that nothing shrinks: the extra room goes on the stats' side
-/// (or the far side when they span the panel). The buff area and drag boxes
-/// stay. Then the attack / con bands go in a gap around the panel (see
-/// `bands_outside`).
+/// (split between both sides when they span the panel). The buff area, drag
+/// boxes and the attack / con border pieces stay. The frame keeps a see-through
+/// outer edge (see `PANEL_SEE_THROUGH`).
 pub fn pad_panels(b: &mut Builder) -> Result<()> {
     let p = PANEL_PAD;
     let ornate = b.recipe.look.frames == "ornate";
-    let pw = &b.recipe.player_window;
-    let (large_attack, large_con) = (pw.large_attack_border || pw.attack_border_size > 3, pw.large_con_border || pw.con_border_size > 3);
+    let see_through_tpl = if ornate { HashMap::new() } else { metal_see_through(b)? };
     let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
-    let (mut n, mut nb) = (0, 0);
+    let mut n = 0;
     for f in b.fs.xml_names() {
         let lf = f.to_ascii_lowercase();
         let (top, panel) = if lf.starts_with("equi_playerwindow") {
@@ -218,8 +217,9 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
             continue;
         };
         let tpl = b.fs.xml(&f)?.get(panel, "DrawTemplate").unwrap_or_default();
-        // the frame's thickness: left, right, top, bottom
-        let fr = if ornate { [Size::Slim.t() as i64; 4] } else { frame_widths(b, &tpl).unwrap_or([5; 4]) };
+        // the frame's thickness: left, right, top, bottom (with the see-through edge)
+        let st = PANEL_SEE_THROUGH;
+        let fr = if ornate { [Size::Slim.t() as i64 + st; 4] } else { frame_widths(b, &tpl).unwrap_or([5; 4]).map(|v| v + st) };
         let x = b.fs.xml(&f)?;
         let (Some(wb), Some(pb)) = (x.body(top), x.body(panel)) else { continue };
         let Some((w, h)) = x.get_size(top) else { continue };
@@ -244,6 +244,9 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
         let from_near = |x: &crate::xml::XFile, it: &str, tag: &str, _near: bool| x.get(it, tag).map(|v| v == "true").unwrap_or(true);
         // extra room per axis (near, far) and the stats' touched sides
         let mut extra = [(0i64, 0i64); 2];
+        // stats spanning the panel on an axis: the window grows for them, the panel's
+        // contents just stretch (no extra margin beside the bars)
+        let mut spans = [false; 2];
         let mut set_stats: Vec<(&str, i64)> = vec![];
         if let Some(s) = &stats {
             for (a, (near, far)) in axes.iter().enumerate() {
@@ -254,10 +257,11 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
                     (same && gap < side.2 + p).then_some(gap)
                 };
                 let (tn, tf) = (touch(near, true), touch(far, false));
+                spans[a] = tn.is_some() && tf.is_some();
                 extra[a] = match (tn, tf) {
                     (Some(gn), None) => ((near.2 - gn).max(0), 0),
                     (None, Some(gf)) => (0, (far.2 - gf).max(0)),
-                    (Some(gn), Some(gf)) => (0, (near.2 - gn).max(0) + (far.2 - gf).max(0)),
+                    (Some(gn), Some(gf)) => ((near.2 - gn).max(0), (far.2 - gf).max(0)),
                     _ => (0, 0),
                 };
                 if tn.is_some() {
@@ -269,7 +273,8 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
             }
         }
         // move: offsets measured from the near edge by p + the near extra, from the far edge by p + the far extra
-        let shift = |x: &mut crate::xml::XFile, it: &str| {
+        let shift = |x: &mut crate::xml::XFile, it: &str, is_stats: bool| {
+            let extra: [(i64, i64); 2] = std::array::from_fn(|a| if spans[a] && !is_stats { (0, 0) } else { extra[a] });
             if x.get(it, "AutoStretch").as_deref() == Some("true") {
                 for (a, (near, far)) in axes.iter().enumerate() {
                     for (side, near_side) in [(near, true), (far, false)] {
@@ -287,10 +292,10 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
             }
         };
         for k in &moving {
-            shift(x, k);
+            shift(x, k, false);
         }
         if let Some(s) = &stats {
-            shift(x, s);
+            shift(x, s, true);
             for (tag, v) in &set_stats {
                 x.set(s, tag, v);
             }
@@ -307,89 +312,132 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
         if top == "PlayerWindow" {
             crate::features::player_layouts::bright_timers(x);
         }
-        let (prefix, large, wanted) = if top == "PlayerWindow" {
-            ("A_AttackIndicatorAnim", large_attack, true)
-        } else {
-            let con = x.get("A_TargetBoxStaticAnimTop", "Animation").as_deref() == Some(crate::features::player_layouts::CON_ANIM);
-            ("A_TargetBoxStaticAnim", large_con, con)
-        };
-        if wanted && bands_outside(x, top, panel, prefix, if large { 4 } else { 2 }) {
-            nb += 1;
+        // metal: the panel's own copy of its frame, with the see-through edge (ornate makes its own)
+        if let Some(nt) = see_through_tpl.get(&tpl) {
+            x.set(panel, "DrawTemplate", nt);
+            let m = PANEL_SEE_THROUGH;
+            if let Some((w, h)) = x.get_size(top) {
+                x.set_size(top, w + 2 * m, h + 2 * m);
+            }
+            for tag in ["MinHSize", "MaxHSize", "MinVSize", "MaxVSize"] {
+                if let Some(v) = x.get(top, tag).and_then(|v| v.parse::<i64>().ok()) {
+                    if v > 0 {
+                        x.set(top, tag, v + 2 * m);
+                    }
+                }
+            }
         }
         n += 1;
     }
-    b.say(format!("bars panels: {p} px of room inside the frame ({n} layouts), attack / con band outside it ({nb})"));
+    b.say(format!("bars panels: {p} px of room inside the frame, see-through {PANEL_SEE_THROUGH} px edge for the attack / con border ({n} layouts)"));
     Ok(())
 }
 
-/// The game draws the auto-attack and con bands under the bars panel, so a
-/// metal or ornate frame hides them. The panel moves in from every window edge
-/// by `g` px (the window grows to match, so nothing shrinks) and the bands fill
-/// that gap around it. Pieces of the window laid over the panel (the stats
-/// column, drag boxes) move with the panel; the buff area stays. False when the
-/// window lacks the four bands.
-fn bands_outside(x: &mut crate::xml::XFile, top: &str, panel: &str, prefix: &str, g: i64) -> bool {
-    let sides = ["Top", "Bottom", "Left", "Right"];
-    let bands: Vec<String> = sides.iter().map(|s| format!("{prefix}{s}")).collect();
-    let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
-    let Some(wb) = x.body(top) else { return false };
-    let win: Vec<String> = piece_re.captures_iter(&wb).map(|c| c[1].to_string()).collect();
-    if !bands.iter().all(|b| win.contains(b) && x.has(b)) {
-        return false;
-    }
-    let Some((w, h)) = x.get_size(top) else { return false };
-    let off = |x: &crate::xml::XFile, it: &str, tag: &str| x.get(it, tag).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-    let near = |x: &crate::xml::XFile, it: &str, tag: &str| x.get(it, tag).map(|v| v == "true").unwrap_or(true);
-    // (offset tag, "measured from left / top" tag): the panel is measured from its own edge on each side
-    let tags = [("LeftAnchorOffset", "LeftAnchorToLeft"), ("RightAnchorOffset", "RightAnchorToLeft"), ("TopAnchorOffset", "TopAnchorToTop"), ("BottomAnchorOffset", "BottomAnchorToTop")];
-    let old: Vec<i64> = tags.iter().map(|t| off(x, panel, t.0)).collect();
-    let new: Vec<i64> = old.iter().map(|o| (*o).max(0) + g).collect();
-    let d: Vec<i64> = old.iter().zip(&new).map(|(o, n)| n - o).collect();
-    for (i, t) in tags.iter().enumerate() {
-        x.set(panel, t.0, new[i]);
-    }
-    // the window's own pieces over the panel move with it
-    let inner: Vec<String> = x.body(panel).map(|pb| piece_re.captures_iter(&pb).map(|c| c[1].to_string()).collect()).unwrap_or_default();
-    let skip = |k: &str| k == panel || k.ends_with("BuffWindow") || k.ends_with("Fill") || bands.iter().any(|b| b == k) || inner.iter().any(|i| i == k);
-    for k in win.iter().filter(|k| !skip(k)) {
-        if x.get(k, "AutoStretch").as_deref() == Some("true") {
-            for (i, t) in tags.iter().enumerate() {
-                // left / top sides are near; measured from the near edge they move by the near
-                // side's change, from the far edge by the far side's
-                let horiz = i < 2;
-                let (dn, df) = if horiz { (d[0], d[1]) } else { (d[2], d[3]) };
-                let v = off(x, k, t.0);
-                x.set(k, t.0, v + if near(x, k, t.1) { dn } else { df });
-            }
-        } else if let Some(body) = x.body(k) {
-            if let Some(c) = regex::Regex::new(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap().captures(&body) {
-                let (lx, ly): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
-                x.set_loc(k, lx + d[0], ly + d[2]);
+/// The game draws the auto-attack and con borders (the A_AttackIndicatorAnim and
+/// A_TargetBoxStaticAnim pieces) at window level, under the bars panel, in a
+/// strip just inside the panel's edge; the game's own panel frame is see-through
+/// there (its outer 3 of 5 px), which is what lets them show. Our metal and
+/// ornate panel frames keep that strip clear: the painted frame sits inside it.
+const PANEL_SEE_THROUGH: i64 = 3;
+
+/// A frame piece with `m` see-through px added on its outer side(s).
+fn see_through(img: &RgbaImage, tag: &str, m: u32) -> RgbaImage {
+    let left = matches!(tag, "TopLeft" | "BottomLeft" | "Left" | "LeftTop" | "LeftBottom");
+    let right = matches!(tag, "TopRight" | "BottomRight" | "Right" | "RightTop" | "RightBottom");
+    let top = matches!(tag, "TopLeft" | "TopRight" | "Top");
+    let bottom = matches!(tag, "BottomLeft" | "BottomRight" | "Bottom");
+    let (w, h) = img.dimensions();
+    let mut out = RgbaImage::new(w + m * (left as u32 + right as u32), h + m * (top as u32 + bottom as u32));
+    crate::img::ops::blit(&mut out, img, if left { m as i64 } else { 0 }, if top { m as i64 } else { 0 });
+    out
+}
+
+/// Metal borders: a copy of each player / target panel template whose frame
+/// pieces have the see-through edge. Returns old template -> copy.
+fn metal_see_through(b: &mut Builder) -> Result<HashMap<String, String>> {
+    let m = PANEL_SEE_THROUGH as u32;
+    let mut tpls: Vec<String> = vec![];
+    for f in b.fs.xml_names() {
+        let lf = f.to_ascii_lowercase();
+        let panel = if lf.starts_with("equi_playerwindow") {
+            "PlayerSubWindow"
+        } else if lf.starts_with("equi_targetwindow") {
+            "TargetSubWindow"
+        } else {
+            continue;
+        };
+        if let Some(t) = b.fs.xml(&f)?.get(panel, "DrawTemplate") {
+            if !tpls.contains(&t) {
+                tpls.push(t);
             }
         }
     }
-    let (dw, dh) = (d[0] + d[1], d[2] + d[3]);
-    x.set_size(top, w + dw, h + dh);
-    for (tag, dd) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
-        if let Some(v) = x.get(top, tag).and_then(|v| v.parse::<i64>().ok()) {
-            if v > 0 {
-                x.set(top, tag, v + dd);
+    tpls.sort();
+    // each template's 12 pieces, padded
+    let mut pieces: Vec<(String, RgbaImage)> = vec![];
+    let mut copies: Vec<(String, String, HashMap<&'static str, String>)> = vec![];
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let bodies: Vec<(String, Option<String>)> = tpls.iter().map(|t| (t.clone(), xt.body(t))).collect();
+    for (tpl, body) in bodies {
+        let Some(body) = body else { continue };
+        let Some(border) = rx(r"(?s)<Border>(.*?)</Border>").captures(body.as_bytes()).map(|c| cap(&c, 1)) else { continue };
+        let mut parts = HashMap::new();
+        for tag in BORDER_TAGS {
+            let Some(anim) = rx(&format!(r"<{tag}>\s*([^<\s]+)\s*</{tag}>")).captures(border.as_bytes()).map(|c| cap(&c, 1)) else { continue };
+            let Some(fr) = b.rect(&anim) else { continue };
+            let Some(t) = b.fs.texture(&fr.tex) else { continue };
+            let (tw, th) = t.img.dimensions();
+            if fr.w == 0 || fr.h == 0 || fr.x + fr.w > tw || fr.y + fr.h > th {
+                continue;
             }
+            let img = crate::img::ops::crop(&t.img, fr.x, fr.y, fr.w, fr.h);
+            let name = format!("A_EFS{anim}");
+            if !pieces.iter().any(|p| p.0 == name) {
+                pieces.push((name.clone(), see_through(&img, tag, m)));
+            }
+            parts.insert(tag, name);
+        }
+        if parts.len() == BORDER_TAGS.len() {
+            copies.push((format!("{tpl}_EFS"), tpl, parts));
         }
     }
-    // the bands, around the panel's outside edge
-    let (l, r, t, bo) = (new[0], new[1], new[2], new[3]);
-    let a = [
-        (t - g, t, l - g, r - g, true, true, true, false),
-        (bo, bo - g, l - g, r - g, false, false, true, false),
-        (t, bo, l - g, l, true, false, true, true),
-        (t, bo, r, r - g, true, false, false, false),
-    ];
-    for (band, a) in bands.iter().zip(a) {
-        x.anchors(band, a.0, a.1, a.2, a.3, a.4, a.5, a.6, a.7);
-        x.set(band, "AutoDraw", "false");
+    if copies.is_empty() {
+        return Ok(HashMap::new());
     }
-    true
+    // one row of pieces on a power-of-two page
+    let pw: u32 = pieces.iter().map(|p| p.1.width() + 1).sum::<u32>().next_power_of_two().max(16);
+    let ph: u32 = pieces.iter().map(|p| p.1.height()).max().unwrap_or(1).next_power_of_two().max(8);
+    let mut page = RgbaImage::new(pw, ph);
+    let mut at = vec![];
+    let mut x = 0u32;
+    for (name, img) in &pieces {
+        crate::img::ops::blit(&mut page, img, x as i64, 0);
+        at.push((name.clone(), x, img.width(), img.height()));
+        x += img.width() + 1;
+    }
+    const TEX: &str = "eqlf_panelframe.tga";
+    b.in_part("exact", |b| b.register_texture(TEX, page, false))?;
+    for (name, x, w, h) in at {
+        b.add_anim(&name, &[(TEX.into(), x, 0, w, h, 1000)])?;
+    }
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let nl = xt.nl;
+    let text = xt.text();
+    let mut out = String::new();
+    let mut map = HashMap::new();
+    for (name, base, parts) in copies {
+        let Some(c) = rx(&format!(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"{}"\s*>.*?</WindowDrawTemplate>"#, crate::xml::esc(&base))).find(text.as_bytes()) else { continue };
+        let mut full = text[c.start()..c.end()].to_string();
+        full = full.replacen(&format!("\"{base}\""), &format!("\"{name}\""), 1);
+        for (tag, anim) in &parts {
+            full = crate::xml::latin1(&rx(&format!(r"<{tag}>[^<]*</{tag}>")).replacen(full.as_bytes(), 1, format!("<{tag}>{anim}</{tag}>").as_bytes()));
+        }
+        out += &format!("\t{}{nl}", full.trim());
+        map.insert(base, name);
+    }
+    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
+    xt.splice(pos, pos, out.as_bytes());
+    Ok(map)
 }
 
 /// Thickness of a draw template's frame: left, right, top, bottom.
@@ -556,12 +604,18 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     for pn in &panels {
         let (old, _) = metrics[&pn.tpl];
         let sz = Size::Slim;
-        let t = sz.t() as i64;
+        let m = PANEL_SEE_THROUGH;
+        let t = sz.t() as i64 + m;
         let (dw, dh) = ((t - old.l) + (t - old.r), (t - old.t) + (t - old.b));
         let (w, h) = (pn.w + dw, pn.h + dh);
         counts[sz as usize] += 1;
-        let parts = bank.window_parts(sz, w, h, false, 0, false);
-        let new_tpl = format!("{}_EFO{}{w}x{h}", pn.tpl, sz.tag());
+        // the painted frame inside the see-through edge
+        let mut parts = bank.window_parts(sz, w - 2 * m, h - 2 * m, false, 0, false);
+        for (tag, name) in parts.iter_mut() {
+            let Some(img) = bank.items.iter().find(|i| &i.0 == name).map(|i| i.1.clone()) else { continue };
+            *name = bank.add(format!("{name}s{m}"), || see_through(&img, tag, m as u32));
+        }
+        let new_tpl = format!("{}_EFO{}{w}x{h}s", pn.tpl, sz.tag());
         if made.insert(new_tpl.clone(), ()).is_none() {
             templates.push((new_tpl.clone(), pn.tpl.clone(), parts));
         }
