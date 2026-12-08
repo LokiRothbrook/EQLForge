@@ -1635,7 +1635,7 @@ function PlayerSection(p: Props) {
     orb: r.playerWindow.orb ?? false,
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
-    attackFlashMs: r.playerWindow.attackFlashMs ?? 750,
+    attackLabel: r.playerWindow.attackLabel ?? true,
   };
   const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
   const toggle = (id: string, on: boolean) => {
@@ -1669,19 +1669,14 @@ function PlayerSection(p: Props) {
       <div className="card">
         <h3>Player window <span className="small muted">(your health, mana and endurance)</span></h3>
         <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
+        <Check label={'"Attack On" in red next to your class while auto attack is on'} checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
         <Check label="EQL Forge layouts for the player, target and pet windows" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
         {!pw.statsLayout && <p className="small muted">The game's own layouts stay as they are.</p>}
         {pw.statsLayout && (
           <>
-            <p className="hint">While auto attack is on, the border around the health, mana and endurance bars flashes red.</p>
+            <p className="hint">While auto attack is on, a red border shows around the health, mana and endurance bars.</p>
             <span className="lbl2">Attack border</span>
             {radios(pw.largeAttackBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeAttackBorder: v === "large" }))}
-            <div className="row" style={{ marginTop: 6 }}>
-              <span className="lbl2">Flash speed</span>
-              {/* the slider runs slow to fast; the recipe keeps the time for one flash */}
-              <input type="range" min={300} max={2000} step={50} value={2300 - pw.attackFlashMs} onChange={(e) => setPw({ attackFlashMs: 2300 - parseInt(e.target.value) })} />
-              <span className="small muted">{(1000 / pw.attackFlashMs).toFixed(1)} flashes a second</span>
-            </div>
           </>
         )}
       </div>

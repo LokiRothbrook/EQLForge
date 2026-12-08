@@ -609,8 +609,9 @@ pub struct PlayerWindow {
     pub con_border_size: u32,
     #[serde(skip_serializing)]
     pub attack_border_size: u32,
-    /// One on + off flash of the auto-attack border, 300..2000 ms.
-    pub attack_flash_ms: u32,
+    /// A red "Attack On" label next to the class name while auto attack is on
+    /// (the window's height is locked on layouts that have it).
+    pub attack_label: bool,
     /// Pet window buffs: "top", "bottom" or "off".
     pub pet_buffs: String,
     /// Pet buff icon size in px; 0 = the game's (23).
@@ -714,7 +715,7 @@ impl Default for PlayerWindow {
             large_attack_border: false,
             con_border_size: 3,
             attack_border_size: 3,
-            attack_flash_ms: 750,
+            attack_label: true,
             pet_buffs: "top".into(),
             pet_buff_size: 0,
             buff_layout: "stock".into(),

@@ -388,12 +388,13 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
         x.set(top, tag, v);
     }
     attack_border(&mut x, top, large);
+    bright_timers(&mut x);
     bigger_buffs(&mut x, top, "PW_BuffWindow", "PW_Player_Buff_Template", buff_size as i64);
     x.t
 }
 
-/// The flashing auto-attack band (see `own_layouts`).
-pub const ATTACK_ANIM: &str = "A_EFAttackFlash";
+/// The auto-attack band (see `own_layouts`).
+pub const ATTACK_ANIM: &str = "A_EFAttack";
 
 /// The border bands copy the game's own target and player windows: its regular layouts draw a
 /// 1 px line 2 px inside the bars box, its "Large" ones (a box moved in by 2 px, in a window 4 px
@@ -405,35 +406,10 @@ fn band(large: bool) -> (i64, i64) {
 /// Size of the border images' frames (the game stretches them to the band).
 const EDGE_PX: u32 = 8;
 
-/// How long the auto-attack band keeps flashing after auto attack turns on, in ms.
-const FLASH_FOR_MS: u32 = 120_000;
-/// Fastest and slowest flash the player can pick (one on + off), in ms.
-pub const FLASH_MS_RANGE: (u32, u32) = (300, 2000);
-
-/// The auto-attack flash: bright red, then off, many times over, ending on bright red.
-/// In game these pieces play their animation once each time auto attack turns on and then
-/// hold the last frame (the loop setting is ignored for them), so a long run of on/off frames
-/// is what makes the band flash, and ending on red keeps it visible after that.
-/// `flash_ms` is one on + off flash; the band is red for 60% of it.
-fn attack_frames(flash_ms: u32) -> Vec<(String, u32, u32, u32, u32, u32)> {
-    let ms = flash_ms.clamp(FLASH_MS_RANGE.0, FLASH_MS_RANGE.1);
-    let on_ms = ms * 3 / 5;
-    let e = EDGE_PX;
-    let on = ("eqlf_attack.tga".to_string(), 0, 0, e, e, on_ms);
-    let off = ("eqlf_attack.tga".to_string(), e, 0, e, e, ms - on_ms);
-    let pairs = (FLASH_FOR_MS / ms) as usize;
-    let mut f = Vec::with_capacity(pairs * 2 + 1);
-    for _ in 0..pairs {
-        f.push(on.clone());
-        f.push(off.clone());
-    }
-    f.push(("eqlf_attack.tga".to_string(), 0, 0, e, e, 1000));
-    f
-}
-
-/// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on. They become
-/// a flashing band along the edge of the bars box (not the buffs), drawn over everything else, so the
-/// window's border seems to flash.
+/// Auto attack: the game shows the four A_AttackIndicatorAnim pieces while it is on, a solid red
+/// band along the edge of the bars box (not the buffs), like the game's own. (A flashing one can't
+/// work: the game plays these pieces' frames once and holds the last, and it carries on where it
+/// stopped each time auto attack comes back on, so any flash runs out until the next zone.)
 fn attack_border(x: &mut XFile, top: &str, large: bool) {
     edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", ATTACK_ANIM, large);
 }
@@ -466,6 +442,18 @@ fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: &str, lar
     ];
     for (side, a) in sides {
         edge_band(x, top, &format!("{prefix}{side}"), a, anim);
+    }
+}
+
+/// The thin swing timers (along the endurance bar's bottom) and the mana tick (along the mana
+/// bar's) in bright colors: the game's gray barely shows on the bars.
+pub(crate) fn bright_timers(x: &mut XFile) {
+    for (it, c) in [("Mainhand_Timer", [255, 255, 255]), ("Offhand_Timer", [90, 230, 255]), ("Server_Tick", [255, 255, 255])] {
+        if x.has(it) && x.body(it).is_some_and(|b| b.contains("<FillTint>")) {
+            for (tag, v) in ["R", "G", "B"].iter().zip(c) {
+                x.set_field(it, &format!("FillTint/{tag}"), v);
+            }
+        }
     }
 }
 
@@ -649,15 +637,111 @@ fn con_edge(b: &mut Builder) -> Result<()> {
     b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, e, e, 1000)])
 }
 
-/// Texture and animation for the auto-attack band (see `attack_frames`).
-fn attack_flash(b: &mut Builder) -> Result<()> {
-    let mut img = image::RgbaImage::new(2 * EDGE_PX, EDGE_PX);
-    for (px, _, p) in img.enumerate_pixels_mut() {
-        *p = if px < EDGE_PX { image::Rgba([255, 40, 40, 255]) } else { image::Rgba([0, 0, 0, 0]) };
+/// Texture and animation for the auto-attack band: one solid red frame.
+fn attack_art(b: &mut Builder) -> Result<()> {
+    let e = EDGE_PX;
+    b.register_texture("eqlf_attack.tga", image::RgbaImage::from_pixel(e, e, image::Rgba([255, 40, 40, 235])), false)?;
+    b.add_anim(ATTACK_ANIM, &[("eqlf_attack.tga".into(), 0, 0, e, e, 1000)])
+}
+
+/// The "Attack On" label's image: red bold text with a dark outline, on a power-of-two
+/// canvas (the game draws other sizes wrong). Returns (canvas, text width, text height).
+fn attack_label_art() -> (image::RgbaImage, u32, u32) {
+    use crate::img::font;
+    let (txt, px) = ("Attack On", 11.0);
+    let w = font::width(txt, px, true).ceil() as u32 + 4;
+    let h = 15u32;
+    let mut m = image::GrayImage::new(128, 16);
+    font::draw(&mut m, txt, 2.0, 1.0, px, true);
+    let mut img = image::RgbaImage::new(128, 16);
+    for (x, y, p) in img.enumerate_pixels_mut() {
+        let a = m.get_pixel(x, y)[0] as f32 / 255.0;
+        // the outline: the most text coverage within a pixel
+        let mut o = 0u8;
+        for dy in -1i64..=1 {
+            for dx in -1i64..=1 {
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx >= 0 && ny >= 0 && nx < 128 && ny < 16 {
+                    o = o.max(m.get_pixel(nx as u32, ny as u32)[0]);
+                }
+            }
+        }
+        let oa = o as f32 / 255.0;
+        let out_a = a + oa * (1.0 - a);
+        if out_a > 0.0 {
+            let c = |v: f32| (v * a / out_a).round() as u8;
+            *p = image::Rgba([c(255.0), c(40.0), c(40.0), (out_a * 255.0).round() as u8]);
+        }
     }
-    b.register_texture("eqlf_attack.tga", img, false)?;
-    let ms = b.recipe.player_window.attack_flash_ms;
-    b.add_anim(ATTACK_ANIM, &attack_frames(ms))
+    (img, w.min(128), h)
+}
+
+pub const ATTACK_LABEL_ANIM: &str = "A_EFAttackOnLabel";
+
+/// "Attack On" in red next to the class name while auto attack is on. The game shows the
+/// player window's A_AttackIndicatorAnimFill piece then (the game's own skin leaves it empty);
+/// it becomes the label, inside the bars box so it's drawn over the box's background. The game
+/// also draws these pieces a second time, at the same offsets from the window's own corner,
+/// under the box: the label is measured from whichever box edge puts that copy out of sight
+/// under the box, and the window's height is locked so the two stay put.
+pub fn attack_label(b: &mut Builder) -> Result<()> {
+    let (img, lw, lh) = attack_label_art();
+    let (lw, lh) = (lw as i64, lh as i64);
+    let mut done = 0;
+    let (top, sub, fill) = ("PlayerWindow", "PlayerSubWindow", "A_AttackIndicatorAnimFill");
+    let mut files: Vec<String> = b.fs.xml_names().into_iter().filter(|f| f.to_ascii_lowercase().starts_with("equi_playerwindow")).collect();
+    files.sort();
+    let mut art = false;
+    for f in files {
+        let tpl = b.fs.xml(&f)?.get(sub, "DrawTemplate").unwrap_or_default();
+        let fr = crate::features::ornate::frame_widths(b, &tpl).unwrap_or([0; 4]);
+        let x = b.fs.xml(&f)?;
+        let Some((_, h)) = x.get_size(top) else { continue };
+        if !x.has(sub) || !x.has(fill) || !x.has("PW_Class") || !pieces(x, top).iter().any(|p| p == fill) {
+            continue;
+        }
+        // a box tied to all four window edges the usual way
+        let tied = flag(x, sub, "TopAnchorToTop") && !flag(x, sub, "BottomAnchorToTop") && x.get(sub, "AutoStretch").as_deref() == Some("true");
+        if !tied {
+            continue;
+        }
+        let (bt, bb) = (int(x, sub, "TopAnchorOffset", 0), int(x, sub, "BottomAnchorOffset", 0));
+        let inner_h = h - bt - bb - fr[2] - fr[3];
+        // after the class name and the mail / parcel icons that follow it
+        let mut lx = 0;
+        for it in ["PW_Class", "PW_NewMailIcon", "PW_ParcelsIcon", "PW_ParcelsOverLimitIcon"] {
+            if x.has(it) && flag(x, it, "LeftAnchorToLeft") && flag(x, it, "RightAnchorToLeft") {
+                lx = lx.max(int(x, it, "RightAnchorOffset", 0));
+            }
+        }
+        let lx = lx + 5;
+        let ct = int(x, "PW_Class", "TopAnchorOffset", 0);
+        let cb = int(x, "PW_Class", "BottomAnchorOffset", ct + 16);
+        let ly = ct + ((cb - ct) - lh) / 2;
+        if !flag(x, "PW_Class", "TopAnchorToTop") || ly < 0 || ly + lh > inner_h {
+            continue;
+        }
+        // the copy at the window's corner is hidden when it falls on the box
+        let hidden = |y: i64| y >= bt && y + lh <= h - bb;
+        let a = if hidden(ly) { (ly, ly + lh, true, true) } else { (inner_h - ly, inner_h - ly - lh, false, false) };
+        if !art {
+            b.register_texture("eqlf_attackon.tga", img.clone(), false)?;
+            b.add_anim(ATTACK_LABEL_ANIM, &[("eqlf_attackon.tga".into(), 0, 0, lw as u32, lh as u32, 1000)])?;
+            art = true;
+        }
+        let x = b.fs.xml(&f)?;
+        let nl = x.nl;
+        x.put_body(fill, &format!("{nl}\t\t<ScreenID>{fill}</ScreenID>{nl}\t\t<Animation>{ATTACK_LABEL_ANIM}</Animation>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<AutoDraw>false</AutoDraw>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t"));
+        x.anchors(fill, a.0, a.1, lx, lx + lw, a.2, a.3, true, true);
+        if drop_piece(x, top, fill) {
+            x.add_piece(sub, fill);
+        }
+        x.set(top, "MinVSize", h);
+        x.set(top, "MaxVSize", h);
+        done += 1;
+    }
+    b.say(format!("\"Attack On\" label on {done} player window layouts (their height is locked)"));
+    Ok(())
 }
 
 fn slot_name(base: &str, i: usize) -> String {
@@ -690,7 +774,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none; the
     // "Large Attack Indicator" ones are 2, 4 and 6)
     if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
-        attack_flash(b)?;
+        attack_art(b)?;
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
         let slots = Slots::from(&pw);
         let vs = variations(design);

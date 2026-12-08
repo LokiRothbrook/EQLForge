@@ -198,13 +198,16 @@ const PANEL_PAD: i64 = 3;
 /// the padding. Our stats column is a piece of the window laid over the
 /// panel's side, so it moves clear of the frame too, and the window grows by
 /// just enough that nothing shrinks: the extra room goes on the stats' side
-/// (or the far side when they span the panel). The buff area, drag boxes and
-/// the attack / con flash lines (they hug the frame) stay.
+/// (or the far side when they span the panel). The buff area and drag boxes
+/// stay. Then the attack / con bands go in a gap around the panel (see
+/// `bands_outside`).
 pub fn pad_panels(b: &mut Builder) -> Result<()> {
     let p = PANEL_PAD;
     let ornate = b.recipe.look.frames == "ornate";
+    let pw = &b.recipe.player_window;
+    let (large_attack, large_con) = (pw.large_attack_border || pw.attack_border_size > 3, pw.large_con_border || pw.con_border_size > 3);
     let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
-    let mut n = 0;
+    let (mut n, mut nb) = (0, 0);
     for f in b.fs.xml_names() {
         let lf = f.to_ascii_lowercase();
         let (top, panel) = if lf.starts_with("equi_playerwindow") {
@@ -226,7 +229,9 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
         }
         let kids = |body: &str| -> Vec<String> { piece_re.captures_iter(body).map(|c| c[1].to_string()).collect() };
         let (win, inner) = (kids(&wb), kids(&pb));
-        let moving: Vec<String> = inner.iter().filter(|k| !win.contains(k)).cloned().collect();
+        // the pieces the game lists in both the window and the panel (the mana tick, the
+        // attack timers...) sit on the panel's bars, so they move with them
+        let moving: Vec<String> = inner.clone();
         let stats = win.iter().find(|k| k.starts_with("EF_PWStats") && x.get(k, "AutoStretch").as_deref() == Some("true")).cloned();
 
         // per axis: (near side, far side) as (offset tag, "measured from near" flag tag, frame)
@@ -299,14 +304,96 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
                 }
             }
         }
+        if top == "PlayerWindow" {
+            crate::features::player_layouts::bright_timers(x);
+        }
+        let (prefix, large, wanted) = if top == "PlayerWindow" {
+            ("A_AttackIndicatorAnim", large_attack, true)
+        } else {
+            let con = x.get("A_TargetBoxStaticAnimTop", "Animation").as_deref() == Some(crate::features::player_layouts::CON_ANIM);
+            ("A_TargetBoxStaticAnim", large_con, con)
+        };
+        if wanted && bands_outside(x, top, panel, prefix, if large { 4 } else { 2 }) {
+            nb += 1;
+        }
         n += 1;
     }
-    b.say(format!("bars panels: {p} px of room inside the frame ({n} layouts)"));
+    b.say(format!("bars panels: {p} px of room inside the frame ({n} layouts), attack / con band outside it ({nb})"));
     Ok(())
 }
 
+/// The game draws the auto-attack and con bands under the bars panel, so a
+/// metal or ornate frame hides them. The panel moves in from every window edge
+/// by `g` px (the window grows to match, so nothing shrinks) and the bands fill
+/// that gap around it. Pieces of the window laid over the panel (the stats
+/// column, drag boxes) move with the panel; the buff area stays. False when the
+/// window lacks the four bands.
+fn bands_outside(x: &mut crate::xml::XFile, top: &str, panel: &str, prefix: &str, g: i64) -> bool {
+    let sides = ["Top", "Bottom", "Left", "Right"];
+    let bands: Vec<String> = sides.iter().map(|s| format!("{prefix}{s}")).collect();
+    let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
+    let Some(wb) = x.body(top) else { return false };
+    let win: Vec<String> = piece_re.captures_iter(&wb).map(|c| c[1].to_string()).collect();
+    if !bands.iter().all(|b| win.contains(b) && x.has(b)) {
+        return false;
+    }
+    let Some((w, h)) = x.get_size(top) else { return false };
+    let off = |x: &crate::xml::XFile, it: &str, tag: &str| x.get(it, tag).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    let near = |x: &crate::xml::XFile, it: &str, tag: &str| x.get(it, tag).map(|v| v == "true").unwrap_or(true);
+    // (offset tag, "measured from left / top" tag): the panel is measured from its own edge on each side
+    let tags = [("LeftAnchorOffset", "LeftAnchorToLeft"), ("RightAnchorOffset", "RightAnchorToLeft"), ("TopAnchorOffset", "TopAnchorToTop"), ("BottomAnchorOffset", "BottomAnchorToTop")];
+    let old: Vec<i64> = tags.iter().map(|t| off(x, panel, t.0)).collect();
+    let new: Vec<i64> = old.iter().map(|o| (*o).max(0) + g).collect();
+    let d: Vec<i64> = old.iter().zip(&new).map(|(o, n)| n - o).collect();
+    for (i, t) in tags.iter().enumerate() {
+        x.set(panel, t.0, new[i]);
+    }
+    // the window's own pieces over the panel move with it
+    let inner: Vec<String> = x.body(panel).map(|pb| piece_re.captures_iter(&pb).map(|c| c[1].to_string()).collect()).unwrap_or_default();
+    let skip = |k: &str| k == panel || k.ends_with("BuffWindow") || k.ends_with("Fill") || bands.iter().any(|b| b == k) || inner.iter().any(|i| i == k);
+    for k in win.iter().filter(|k| !skip(k)) {
+        if x.get(k, "AutoStretch").as_deref() == Some("true") {
+            for (i, t) in tags.iter().enumerate() {
+                // left / top sides are near; measured from the near edge they move by the near
+                // side's change, from the far edge by the far side's
+                let horiz = i < 2;
+                let (dn, df) = if horiz { (d[0], d[1]) } else { (d[2], d[3]) };
+                let v = off(x, k, t.0);
+                x.set(k, t.0, v + if near(x, k, t.1) { dn } else { df });
+            }
+        } else if let Some(body) = x.body(k) {
+            if let Some(c) = regex::Regex::new(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap().captures(&body) {
+                let (lx, ly): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
+                x.set_loc(k, lx + d[0], ly + d[2]);
+            }
+        }
+    }
+    let (dw, dh) = (d[0] + d[1], d[2] + d[3]);
+    x.set_size(top, w + dw, h + dh);
+    for (tag, dd) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.parse::<i64>().ok()) {
+            if v > 0 {
+                x.set(top, tag, v + dd);
+            }
+        }
+    }
+    // the bands, around the panel's outside edge
+    let (l, r, t, bo) = (new[0], new[1], new[2], new[3]);
+    let a = [
+        (t - g, t, l - g, r - g, true, true, true, false),
+        (bo, bo - g, l - g, r - g, false, false, true, false),
+        (t, bo, l - g, l, true, false, true, true),
+        (t, bo, r, r - g, true, false, false, false),
+    ];
+    for (band, a) in bands.iter().zip(a) {
+        x.anchors(band, a.0, a.1, a.2, a.3, a.4, a.5, a.6, a.7);
+        x.set(band, "AutoDraw", "false");
+    }
+    true
+}
+
 /// Thickness of a draw template's frame: left, right, top, bottom.
-fn frame_widths(b: &mut Builder, tpl: &str) -> Option<[i64; 4]> {
+pub(crate) fn frame_widths(b: &mut Builder, tpl: &str) -> Option<[i64; 4]> {
     let xt = b.fs.xml("EQUI_Templates.xml").ok()?;
     let body = xt.body(tpl)?;
     let border = rx(r"(?s)<Border>(.*?)</Border>").captures(body.as_bytes()).map(|c| cap(&c, 1))?;
