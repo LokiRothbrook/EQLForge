@@ -9,7 +9,7 @@ import { askUser, Check, ColorInput } from "../widgets";
 type Step = "look" | "customize" | "build";
 type Section =
   | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "spellbar" | "gauges"
-  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "group" | "spellbook" | "layout" | "experimental";
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "spellbook" | "layout" | "experimental";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
@@ -27,7 +27,6 @@ const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "player", label: "Player window", key: "playerWindow" },
   { id: "target", label: "Target window", key: "playerWindow" },
   { id: "pet", label: "Pet window", key: "playerWindow" },
-  { id: "group", label: "Group window", key: "playerWindow" },
   { id: "spellbook", label: "Spellbook", key: "spellbook" },
   { id: "layout", label: "Window layout", key: "hudLayouts" },
   { id: "experimental", label: "Experimental", key: "windows" },
@@ -835,7 +834,6 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       case "player":
       case "target":
       case "pet":
-      case "group":
         return <PlayerSection {...p} part={p.section} />;
       case "spellbook":
         return <SpellbookSection {...p} />;
@@ -933,7 +931,7 @@ function GroupCard(p: Props) {
   const gSlots = g.slotIds ?? r.playerWindow.slots ?? [];
   return (
     <div className="card">
-      <h3>Group window</h3>
+      <h3>Group window <span className="small muted">(still being worked on)</span></h3>
       <span className="lbl2">Member rows</span>
       <label className="check"><input type="radio" checked={!always} onChange={() => set({ slots: 0 })} />Grow as members join (the game's)</label>
       <label className="check"><input type="radio" checked={always} onChange={() => set({ slots: 7 })} />Always show all 7 members (a full raid: you and 7)</label>
@@ -1661,7 +1659,7 @@ function buffAllowed(panel: string, buffs: string) {
 
 const FORGE_LAYOUT_NOTE = "Every entry in this window's right-click menu becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If the window opens at an odd size, use Reset window sizes after building.";
 
-function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" }) {
+function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
   const show = (k: string) => p.part === k;
   const r = p.recipe;
   const pw = {
@@ -1878,7 +1876,6 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
         </div>
       )}
       {show("pet") && pw.forgePet && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
-      {show("group") && <GroupCard {...p} />}
       {show("player") && <div className="card">
         <h3>Buff and song windows</h3>
         <div className="row">
@@ -1989,6 +1986,7 @@ function ExperimentalSection(p: Props) {
           );
         })()}
       </div>
+      <GroupCard {...p} />
       <div className="card">
         <h3>Health and mana orbs <span className="small muted">(mostly broken)</span></h3>
         <Check label="Make the first player window layout health and mana orbs" checked={r.playerWindow.orb ?? false} onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, orb: v, statsLayout: v ? true : r.playerWindow.statsLayout } })} />

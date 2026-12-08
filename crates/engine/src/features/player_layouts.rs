@@ -572,13 +572,68 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     }
 }
 
-/// Room between the pet buffs and the window border: the pet's frame (the
-/// backing screen's) is drawn over the panel's edge, and themed borders are
-/// thicker than the game's thin line. The panel gets `pad` taller on the
-/// buff area's outer side (toward whichever panel edge it sits near); the
-/// window grows to match.
+/// Insert `d` px of room at `y0` inside `screen` (`h` tall): edges below y0
+/// move down, edges above stay, and an edge exactly at y0 moves when `at`
+/// says so (piece, is its top edge).
+fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn(&str, bool) -> bool) {
+    let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
+        let o = int(x, item, off, 0);
+        if flag(x, item, to_top) { o } else { h - o }
+    };
+    for k in pieces(x, screen) {
+        if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            for (to_top, off, is_top) in [("TopAnchorToTop", "TopAnchorOffset", true), ("BottomAnchorToTop", "BottomAnchorOffset", false)] {
+                let y = edge(x, &k, to_top, off);
+                let moves = y > y0 || (y == y0 && at(&k, is_top));
+                // an edge measured from the top moves by its offset; one measured
+                // from the bottom moves by itself as the screen grows
+                if moves == flag(x, &k, to_top) {
+                    bump(x, &k, off, d);
+                }
+            }
+        } else {
+            let y = int(x, &k, "Y", 0);
+            if y > y0 || (y == y0 && at(&k, true)) {
+                x.set_field(&k, "Location/Y", y + d);
+            }
+        }
+    }
+}
+
+/// `d` px of room along the pet window's top or bottom edge: the pieces tied
+/// to that edge move with it (the backing frame and the drag box stay).
+fn pet_window_edge_room(x: &mut XFile, at_top: bool, d: i64) {
+    let top = "PetInfoWindow";
+    for k in pieces(x, top) {
+        if k == "PetInfoBacking" || k.starts_with("PIWDragBox") {
+            continue;
+        }
+        grow(x, &k, if at_top { Side::Top } else { Side::Bottom }, d);
+    }
+    grow_pet_window(x, d);
+}
+
+fn grow_pet_window(x: &mut XFile, d: i64) {
+    let top = "PetInfoWindow";
+    let (ww, wh) = size(x, top);
+    x.set_size(top, ww, wh + d);
+    for tag in ["MinVSize", "MaxVSize"] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
+            if v > 0 {
+                x.set(top, tag, v + d);
+            }
+        }
+    }
+}
+
+/// Room between the pet buffs and the window border. The visible frame (the
+/// backing screen's) wraps the pet's bars and command buttons, and the buffs
+/// sit just outside it, 2 px from its edge: the panel gets `pad` taller
+/// between the buff area and the bars, so the buffs move away from the frame
+/// (up when they sit above it, down when below). The buffs also line up with
+/// the frame's outer left edge, like the player and target windows' buffs.
 fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
-    let (top, panel, area) = ("PetInfoWindow", "PIW_PetPanel", "PIW_PetBuffArea");
+    let (panel, area, status) = ("PIW_PetPanel", "PIW_PetBuffArea", "PIW_PetStatus");
     if pad <= 0 || !x.has(area) || !x.has(panel) || !pieces(x, panel).iter().any(|p| p == area) {
         return false;
     }
@@ -592,35 +647,70 @@ fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
     if a_bot - a_top < STOCK_BUFF {
         return false; // the "No buffs" layout
     }
-    // the new room goes in at y0: above the area when it's near the panel's top, below it otherwise
+    // the bars sit on the side of the buff area away from the panel edge it's near
     let near_top = a_top <= h - a_bot;
-    let y0 = if near_top { a_top } else { a_bot };
-    for k in pieces(x, panel) {
-        if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
-            for (to_top, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
-                let y = edge(x, &k, to_top, off);
-                // edges past y0 move down (with the room above the area, its own top edge too;
-                // with the room below it, its bottom edge stays); the rest stay where they are
-                let moves = if near_top { y >= y0 } else { y > y0 || (y == y0 && k != area) };
-                let from_top = flag(x, &k, to_top);
-                if moves == from_top {
-                    bump(x, &k, off, pad);
-                }
-            }
-        } else if int(x, &k, "Y", 0) > y0 || (near_top && int(x, &k, "Y", 0) == y0) {
-            let v = int(x, &k, "Y", 0);
-            x.set_field(&k, "Location/Y", v + pad);
-        }
-    }
+    let y0 = if near_top { a_bot } else { a_top };
+    insert_rows(x, panel, h, y0, pad, |k, _| if near_top { k != area } else { k == area });
     x.set_size(panel, w, h + pad);
-    let (ww, wh) = size(x, top);
-    x.set_size(top, ww, wh + pad);
-    for tag in ["MinVSize", "MaxVSize"] {
-        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
-            x.set(top, tag, v + pad);
+    grow_pet_window(x, pad);
+    // flush left: the buffs at the panel's left edge, the frame's outer edge there too
+    if flag(x, area, "LeftAnchorToLeft") {
+        x.set(area, "LeftAnchorOffset", 0);
+    }
+    if x.has("PetInfoBacking") && flag(x, "PetInfoBacking", "LeftAnchorToLeft") {
+        let d = -int(x, "PetInfoBacking", "LeftAnchorOffset", 0);
+        x.set("PetInfoBacking", "LeftAnchorOffset", 0);
+        if x.has(status) && flag(x, status, "LeftAnchorToLeft") {
+            bump(x, status, "LeftAnchorOffset", d);
         }
     }
     true
+}
+
+/// Ornate borders: room inside the pet window's frame (the backing screen)
+/// for the thicker ornate frame, `inset` px from its outer edge on the left
+/// and right and `e` px more at the top and bottom. Returns the frame's
+/// expected height.
+pub(crate) fn pet_frame_room(x: &mut XFile, inset: i64, e: i64) -> Option<i64> {
+    let (panel, status, controls, backing) = ("PIW_PetPanel", "PIW_PetStatus", "PetInfoControlsPart", "PetInfoBacking");
+    if !x.has(panel) || !x.has(status) || !x.has(controls) || !x.has(backing) {
+        return None;
+    }
+    x.set(backing, "LeftAnchorOffset", 0);
+    x.set(backing, "RightAnchorOffset", 0);
+    for k in [status, controls] {
+        x.set(k, "LeftAnchorOffset", inset);
+        x.set(k, "RightAnchorOffset", inset);
+    }
+    let (w, h) = size(x, panel);
+    let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
+        let o = int(x, item, off, 0);
+        if flag(x, item, to_top) { o } else { h - o }
+    };
+    let (s_top, s_bot) = (edge(x, status, "TopAnchorToTop", "TopAnchorOffset"), edge(x, status, "BottomAnchorToTop", "BottomAnchorOffset"));
+    let c_h = {
+        let (t, b) = (int(x, controls, "TopAnchorOffset", 0), int(x, controls, "BottomAnchorOffset", 0));
+        (t - b).abs()
+    };
+    if !flag(x, controls, "TopAnchorToTop") {
+        // the buttons below the bars: the frame's top is the bars' top. Room
+        // at the top of the bars screen (its contents move down) ...
+        insert_rows(x, panel, h, s_top, e, |k, is_top| !(k == status && is_top));
+        for k in pieces(x, status) {
+            grow(x, &k, Side::Top, e);
+        }
+        x.set_size(panel, w, h + e);
+        grow_pet_window(x, e);
+        // ... and at the window's bottom, under the buttons
+        pet_window_edge_room(x, false, e);
+    } else {
+        // the buttons above the bars: room at the window's top, and under the bars
+        pet_window_edge_room(x, true, e);
+        insert_rows(x, panel, h, s_bot, e, |k, is_top| k == status && !is_top);
+        x.set_size(panel, w, h + e);
+        grow_pet_window(x, e);
+    }
+    Some(s_bot - s_top + c_h + 2 * e + 8)
 }
 
 /// Pet buffs clear of themed borders, in every pet window layout.

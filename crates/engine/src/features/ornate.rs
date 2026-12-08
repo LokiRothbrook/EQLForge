@@ -166,6 +166,8 @@ fn spec_for(item: &str, w: i64, h: i64, titled: bool, title_h: i64) -> Size {
 /// A framed panel inside a see-through window.
 struct Panel {
     file: String,
+    /// the pet window's frame: no see-through edge, and the window was grown already
+    pet: bool,
     top: String,
     item: String,
     tpl: String,
@@ -339,6 +341,10 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
 /// there (its outer 3 of 5 px), which is what lets them show. Our metal and
 /// ornate panel frames keep that strip clear: the painted frame sits inside it.
 const PANEL_SEE_THROUGH: i64 = 3;
+
+/// Extra room at the top and bottom inside the pet window's ornate frame
+/// (the game's thin frame leaves about 4 px; the slim ornate frame is 7).
+const PET_FRAME_ROOM: i64 = 4;
 
 /// A frame piece with `m` see-through px added on its outer side(s).
 fn see_through(img: &RgbaImage, tag: &str, m: u32) -> RgbaImage {
@@ -575,7 +581,24 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
         }
         let Some((wm, _)) = metrics.get(&wtpl).copied() else { continue };
         let Some((pw, ph)) = stretched(x, panel, ww - wm.l - wm.r, wh - wm.t - wm.b) else { continue };
-        panels.push(Panel { file: f.clone(), top: top.into(), item: panel.into(), tpl: ptpl, w: pw, h: ph });
+        panels.push(Panel { file: f.clone(), pet: false, top: top.into(), item: panel.into(), tpl: ptpl, w: pw, h: ph });
+    }
+    // the pet window: see-through too, its frame on the backing screen the game
+    // sizes around the pet's bars and command buttons (no size of its own)
+    for f in b.fs.xml_names() {
+        if !f.to_ascii_lowercase().starts_with("equi_petinfowindow") {
+            continue;
+        }
+        let (top, item) = ("PetInfoWindow", "PetInfoBacking");
+        let x = b.fs.xml(&f)?;
+        let (Some(ptpl), Some(wtpl), Some((ww, _))) = (x.get(item, "DrawTemplate"), x.get(top, "DrawTemplate"), x.get_size(top)) else { continue };
+        if !metrics.get(&ptpl).map(|m| m.1).unwrap_or(false) || x.get(item, "Style_Border").as_deref() != Some("true") {
+            continue;
+        }
+        let Some((wm, _)) = metrics.get(&wtpl).copied() else { continue };
+        let t = Size::Slim.t() as i64;
+        let Some(ph) = crate::features::player_layouts::pet_frame_room(x, t + 1, PET_FRAME_ROOM) else { continue };
+        panels.push(Panel { file: f.clone(), pet: true, top: top.into(), item: item.into(), tpl: ptpl, w: ww - wm.l - wm.r, h: ph });
     }
 
     let mut bank = Bank { st: &st, tiles: HashMap::new(), crests: HashMap::new(), items: vec![], have: HashMap::new() };
@@ -608,18 +631,18 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     for pn in &panels {
         let (old, _) = metrics[&pn.tpl];
         let sz = Size::Slim;
-        let m = PANEL_SEE_THROUGH;
+        let m = if pn.pet { 0 } else { PANEL_SEE_THROUGH };
         let t = sz.t() as i64 + m;
-        let (dw, dh) = ((t - old.l) + (t - old.r), (t - old.t) + (t - old.b));
+        let (dw, dh) = if pn.pet { (0, 0) } else { ((t - old.l) + (t - old.r), (t - old.t) + (t - old.b)) };
         let (w, h) = (pn.w + dw, pn.h + dh);
         counts[sz as usize] += 1;
         // the painted frame inside the see-through edge
         let mut parts = bank.window_parts(sz, w - 2 * m, h - 2 * m, false, 0, false);
-        for (tag, name) in parts.iter_mut() {
+        for (tag, name) in parts.iter_mut().filter(|_| m > 0) {
             let Some(img) = bank.items.iter().find(|i| &i.0 == name).map(|i| i.1.clone()) else { continue };
             *name = bank.add(format!("{name}s{m}"), || see_through(&img, tag, m as u32));
         }
-        let new_tpl = format!("{}_EFO{}{w}x{h}s", pn.tpl, sz.tag());
+        let new_tpl = format!("{}_EFO{}{w}x{h}{}", pn.tpl, sz.tag(), if pn.pet { "p" } else { "s" });
         if made.insert(new_tpl.clone(), ()).is_none() {
             templates.push((new_tpl.clone(), pn.tpl.clone(), parts));
         }
