@@ -173,6 +173,9 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         s.push(step("Gauge colors", tints::remap_tints));
         s.push(step("Pet health bars", tints::hp_gauge_types));
     }
+    if l.frames == "metal" || l.frames == "ornate" {
+        s.push(step("Bars panel padding", ornate::pad_panels));
+    }
     if l.frames == "ornate" {
         s.push(step("Ornate window borders", ornate::ornate_frames));
     }

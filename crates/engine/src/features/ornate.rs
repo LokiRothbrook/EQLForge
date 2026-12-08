@@ -189,6 +189,133 @@ fn stretched(x: &crate::xml::XFile, item: &str, cw: i64, ch: i64) -> Option<(i64
     (w > 20 && h > 20).then_some((w, h))
 }
 
+/// Room between a framed bars panel's border and what's inside it.
+const PANEL_PAD: i64 = 3;
+
+/// Metal and ornate borders: a little room inside the player and target
+/// windows' bars panels, so the bars, names and the stats column's text and
+/// weapon slots don't touch the frame. Everything in the panel moves in by
+/// the padding. Our stats column is a piece of the window laid over the
+/// panel's side, so it moves clear of the frame too, and the window grows by
+/// just enough that nothing shrinks: the extra room goes on the stats' side
+/// (or the far side when they span the panel). The buff area, drag boxes and
+/// the attack / con flash lines (they hug the frame) stay.
+pub fn pad_panels(b: &mut Builder) -> Result<()> {
+    let p = PANEL_PAD;
+    let ornate = b.recipe.look.frames == "ornate";
+    let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
+    let mut n = 0;
+    for f in b.fs.xml_names() {
+        let lf = f.to_ascii_lowercase();
+        let (top, panel) = if lf.starts_with("equi_playerwindow") {
+            ("PlayerWindow", "PlayerSubWindow")
+        } else if lf.starts_with("equi_targetwindow") {
+            ("TargetWindow", "TargetSubWindow")
+        } else {
+            continue;
+        };
+        let tpl = b.fs.xml(&f)?.get(panel, "DrawTemplate").unwrap_or_default();
+        // the frame's thickness: left, right, top, bottom
+        let fr = if ornate { [Size::Slim.t() as i64; 4] } else { frame_widths(b, &tpl).unwrap_or([5; 4]) };
+        let x = b.fs.xml(&f)?;
+        let (Some(wb), Some(pb)) = (x.body(top), x.body(panel)) else { continue };
+        let Some((w, h)) = x.get_size(top) else { continue };
+        // only a panel tied to all four edges grows with the window
+        if stretched(x, panel, 10_000, 10_000).is_none() {
+            continue;
+        }
+        let kids = |body: &str| -> Vec<String> { piece_re.captures_iter(body).map(|c| c[1].to_string()).collect() };
+        let (win, inner) = (kids(&wb), kids(&pb));
+        let moving: Vec<String> = inner.iter().filter(|k| !win.contains(k)).cloned().collect();
+        let stats = win.iter().find(|k| k.starts_with("EF_PWStats") && x.get(k, "AutoStretch").as_deref() == Some("true")).cloned();
+
+        // per axis: (near side, far side) as (offset tag, "measured from near" flag tag, frame)
+        let axes = [
+            (("LeftAnchorOffset", "LeftAnchorToLeft", fr[0]), ("RightAnchorOffset", "RightAnchorToLeft", fr[1])),
+            (("TopAnchorOffset", "TopAnchorToTop", fr[2]), ("BottomAnchorOffset", "BottomAnchorToTop", fr[3])),
+        ];
+        let off = |x: &crate::xml::XFile, it: &str, tag: &str| x.get(it, tag).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        // a missing flag means "measured from the left / top" (the game's files only write the falses)
+        let from_near = |x: &crate::xml::XFile, it: &str, tag: &str, _near: bool| x.get(it, tag).map(|v| v == "true").unwrap_or(true);
+        // extra room per axis (near, far) and the stats' touched sides
+        let mut extra = [(0i64, 0i64); 2];
+        let mut set_stats: Vec<(&str, i64)> = vec![];
+        if let Some(s) = &stats {
+            for (a, (near, far)) in axes.iter().enumerate() {
+                // a side touches when the stats are measured from the same edge as the panel and sit within its frame
+                let touch = |side: &(&str, &str, i64), near_side: bool| {
+                    let same = from_near(x, s, side.1, near_side) == from_near(x, panel, side.1, near_side);
+                    let gap = off(x, s, side.0) - off(x, panel, side.0);
+                    (same && gap < side.2 + p).then_some(gap)
+                };
+                let (tn, tf) = (touch(near, true), touch(far, false));
+                extra[a] = match (tn, tf) {
+                    (Some(gn), None) => ((near.2 - gn).max(0), 0),
+                    (None, Some(gf)) => (0, (far.2 - gf).max(0)),
+                    (Some(gn), Some(gf)) => (0, (near.2 - gn).max(0) + (far.2 - gf).max(0)),
+                    _ => (0, 0),
+                };
+                if tn.is_some() {
+                    set_stats.push((near.0, off(x, panel, near.0) + near.2 + p));
+                }
+                if tf.is_some() {
+                    set_stats.push((far.0, off(x, panel, far.0) + far.2 + p));
+                }
+            }
+        }
+        // move: offsets measured from the near edge by p + the near extra, from the far edge by p + the far extra
+        let shift = |x: &mut crate::xml::XFile, it: &str| {
+            if x.get(it, "AutoStretch").as_deref() == Some("true") {
+                for (a, (near, far)) in axes.iter().enumerate() {
+                    for (side, near_side) in [(near, true), (far, false)] {
+                        let measured_near = from_near(x, it, side.1, near_side);
+                        let e = if measured_near { extra[a].0 } else { extra[a].1 };
+                        let v = off(x, it, side.0);
+                        x.set(it, side.0, v + p + e);
+                    }
+                }
+            } else if let Some(body) = x.body(it) {
+                if let Some(c) = regex::Regex::new(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap().captures(&body) {
+                    let (lx, ly): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
+                    x.set_loc(it, lx + p + extra[0].0, ly + p + extra[1].0);
+                }
+            }
+        };
+        for k in &moving {
+            shift(x, k);
+        }
+        if let Some(s) = &stats {
+            shift(x, s);
+            for (tag, v) in &set_stats {
+                x.set(s, tag, v);
+            }
+        }
+        let (dw, dh) = (2 * p + extra[0].0 + extra[0].1, 2 * p + extra[1].0 + extra[1].1);
+        x.set_size(top, w + dw, h + dh);
+        for (tag, d) in [("MinHSize", dw), ("MaxHSize", dw), ("MinVSize", dh), ("MaxVSize", dh)] {
+            if let Some(v) = x.get(top, tag).and_then(|v| v.parse::<i64>().ok()) {
+                if v > 0 {
+                    x.set(top, tag, v + d);
+                }
+            }
+        }
+        n += 1;
+    }
+    b.say(format!("bars panels: {p} px of room inside the frame ({n} layouts)"));
+    Ok(())
+}
+
+/// Thickness of a draw template's frame: left, right, top, bottom.
+fn frame_widths(b: &mut Builder, tpl: &str) -> Option<[i64; 4]> {
+    let xt = b.fs.xml("EQUI_Templates.xml").ok()?;
+    let body = xt.body(tpl)?;
+    let border = rx(r"(?s)<Border>(.*?)</Border>").captures(body.as_bytes()).map(|c| cap(&c, 1))?;
+    let anim = |tag: &str| rx(&format!(r"<{tag}>\s*([^<\s]+)\s*</{tag}>")).captures(border.as_bytes()).map(|c| cap(&c, 1));
+    let (l, r, t, bo) = (anim("Left")?, anim("Right")?, anim("Top")?, anim("Bottom")?);
+    let wide = |b: &Builder, a: &str, horiz: bool| b.rect(a).map(|f| if horiz { f.w } else { f.h } as i64);
+    Some([wide(b, &l, true)?, wide(b, &r, true)?, wide(b, &t, false)?, wide(b, &bo, false)?])
+}
+
 pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     let tr = trim(b);
     let class = b.recipe.palette.preset.strip_prefix("fantasy-").unwrap_or("").to_string();
