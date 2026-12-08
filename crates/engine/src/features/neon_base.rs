@@ -135,7 +135,6 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
             })
             .clone();
         let remap = b.remap.clone();
-        b.in_part("background", |b| b.tag_texture(f));
         let Some(t) = b.fs.texture(f) else { continue };
         let mut bg = bg;
         if fantasy.is_none() && custom.is_none() {
@@ -149,6 +148,8 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
         t.touch();
         // your own image and fantasy textures keep their exact colors
         t.no_remap = custom.is_some() || fantasy.is_some();
+        // tag after the swap: the painted background is bigger than the game's texture
+        b.in_part("background", |b| b.tag_texture(f));
     }
     Ok(())
 }

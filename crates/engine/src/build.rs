@@ -319,7 +319,8 @@ impl Builder {
             let same = t.orig.dimensions() == t.img.dimensions();
             let (w, _) = t.img.dimensions();
             let orig = &t.orig;
-            let parts = t.parts.clone();
+            // a part map from before the image changed size would point at the wrong pixels
+            let parts = t.parts.clone().filter(|v| v.len() == (w * t.img.height()) as usize);
             let mut img = std::mem::take(&mut t.img);
             for (x, y, p) in img.enumerate_pixels_mut() {
                 if same && orig.get_pixel(x, y) == p {
