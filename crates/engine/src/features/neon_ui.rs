@@ -69,9 +69,6 @@ pub fn text_colors(b: &mut Builder) -> Result<()> {
 /// Hotbutton text on mouse-over and click in your accent color (the design
 /// accent, which the palette pass turns into yours).
 pub fn hotbutton_text(b: &mut Builder) -> Result<()> {
-    if b.remap.is_identity() {
-        return Ok(());
-    }
     let hot = add_to_blocks(
         b,
         "HotButton",

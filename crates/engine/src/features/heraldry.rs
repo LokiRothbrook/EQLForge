@@ -278,8 +278,10 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
             t.touch();
         }
     }
-    // slider bar: the stock gradient in the gem color
-    if let Some(q) = b.rect("A_SliderBackground") {
+    // slider bar: the stock gradient in the gem color (unless "Sliders, bars &
+    // check boxes" has its own colors: the slider step paints it then)
+    let gem_slider = b.recipe.look.chrome == "stock";
+    if let Some(q) = b.rect("A_SliderBackground").filter(|_| gem_slider) {
         if q.w > 0 {
             if let Some(t) = b.fs.texture(&q.tex) {
                 let mut tile = ops::crop(&t.orig, q.x, q.y, q.w, q.h);
@@ -293,7 +295,7 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
             }
         }
     }
-    b.say(format!("metal icons: {n} toolbar and menu states, numeral difficulty medallions, gem slider"));
+    b.say(format!("metal icons: {n} toolbar and menu states, numeral difficulty medallions{}", if gem_slider { ", gem slider" } else { "" }));
     Ok(())
 }
 
