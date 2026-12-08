@@ -938,6 +938,8 @@ function GroupCard(p: Props) {
       <label className="check"><input type="radio" checked={!always} onChange={() => set({ slots: 0 })} />Grow as members join (the game's)</label>
       <label className="check"><input type="radio" checked={always} onChange={() => set({ slots: 7 })} />Always show all 7 members (a full raid: you and 7)</label>
       <Check label="A row for yourself on top (health, mana, endurance)" checked={g.you} onChange={(v) => set({ you: v })} />
+      <Check label="% next to the members' health numbers" checked={r.playerWindow.groupPercent ?? r.playerWindow.percentLabels}
+        onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, groupPercent: v, targetPercent: r.playerWindow.targetPercent ?? r.playerWindow.percentLabels, petPercent: r.playerWindow.petPercent ?? r.playerWindow.percentLabels, targetLayout: r.playerWindow.targetLayout ?? r.playerWindow.statsLayout, petLayout: r.playerWindow.petLayout ?? r.playerWindow.statsLayout } })} />
       {always && (
         <>
           <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
@@ -1407,8 +1409,8 @@ function BagsSection(p: Props) {
         <label className="check"><input type="radio" checked={b.mode === "legacy"} onChange={() => set({ mode: "legacy" })} /><span><b>Game's own with Bags and Bank tabs</b> <span className="small muted">(slightly wider to fit the tabs)</span></span></label>
         <label className="check"><input type="radio" checked={b.mode === "classic"} onChange={() => set({ mode: "classic" })} /><span><b>Game's own inventory window</b></span></label>
         <h3 style={{ marginTop: 14 }}>Bank window</h3>
-        <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} />Every bank bag on one screen (color-coded)</label>
-        <label className="check"><input type="radio" checked={!bankViews} onChange={() => set({ bankMode: "classic" })} />The game's own bank window</label>
+        <label className="check"><input type="radio" checked={bankViews} onChange={() => set({ bankMode: "views" })} /><span><b>Forge bank</b> <span className="small muted">(every bank bag on one screen, color-coded)</span></span></label>
+        <label className="check"><input type="radio" checked={!bankViews} onChange={() => set({ bankMode: "classic" })} /><span><b>Game's own bank window</b></span></label>
       </div>
       {(tabs || bankViews) && (
         <>
@@ -1650,6 +1652,8 @@ function buffAllowed(panel: string, buffs: string) {
   return !(panel === "below" && buffs === "bottom") && !(panel === "above" && buffs === "top");
 }
 
+const FORGE_LAYOUT_NOTE = "Every entry in this window's right-click menu becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If the window opens at an odd size, use Reset window sizes after building.";
+
 function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" }) {
   const show = (k: string) => p.part === k;
   const r = p.recipe;
@@ -1674,8 +1678,16 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackLabel: r.playerWindow.attackLabel ?? false,
+    forgeTarget: r.playerWindow.targetLayout ?? r.playerWindow.statsLayout,
+    forgePet: r.playerWindow.petLayout ?? r.playerWindow.statsLayout,
+    pctTarget: r.playerWindow.targetPercent ?? r.playerWindow.percentLabels,
+    pctPet: r.playerWindow.petPercent ?? r.playerWindow.percentLabels,
   };
-  const setPw = (o: Partial<typeof pw>) => p.setRecipe({ ...r, playerWindow: { ...pw, ...o } });
+  // each window keeps its own switches: pin the ones older recipes left to follow the player window
+  const setPw = (o: Partial<typeof pw>) => {
+    const { forgeTarget, forgePet, pctTarget, pctPet, ...rest } = pw;
+    p.setRecipe({ ...r, playerWindow: { ...rest, targetLayout: forgeTarget, petLayout: forgePet, targetPercent: pctTarget, petPercent: pctPet, groupPercent: r.playerWindow.groupPercent ?? r.playerWindow.percentLabels, ...o } });
+  };
   const toggle = (id: string, on: boolean) => {
     const keep = STAT_ROWS.map((s) => s[0]).filter((k) => (k === id ? on : pw.stats.includes(k)));
     setPw({ stats: keep });
@@ -1706,32 +1718,30 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
     <>
       {show("player") && <div className="card">
         <h3>Player window <span className="small muted">(your health, mana and endurance)</span></h3>
+        <Check label="Use the EQL Forge player window" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
+        {!pw.statsLayout && <p className="small muted">The game's own player window layouts stay as they are.</p>}
         <Check label="% next to health, mana and endurance numbers" checked={pw.percentLabels} onChange={(v) => setPw({ percentLabels: v })} />
-        <Check label={'"Attack On" in red next to your class while auto attack is on'} checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
         <div className="row" style={{ marginTop: 4 }}>
           <span className="lbl2">Pet health bar</span>
-          {([["show", "Game's color"], ["color", "Your color"], ["hide", "Hide"]] as const).map(([v, l]) => (
+          {([["show", "Game's color"], ["color", "Your color"]] as const).map(([v, l]) => (
             <label key={v} className="check">
-              <input type="radio" checked={(pw.hidePetBar ? "hide" : pw.petBarColor ? "color" : "show") === v}
-                onChange={() => setPw(v === "hide" ? { hidePetBar: true, petBarColor: null } : v === "color" ? { hidePetBar: false, petBarColor: pw.petBarColor ?? r.gauges.hp } : { hidePetBar: false, petBarColor: null })} />{l}
+              <input type="radio" checked={(pw.petBarColor ? "color" : "show") === v}
+                onChange={() => setPw(v === "color" ? { hidePetBar: false, petBarColor: pw.petBarColor ?? r.gauges.hp } : { hidePetBar: false, petBarColor: null })} />{l}
             </label>
           ))}
-          {pw.petBarColor && !pw.hidePetBar && <ColorInput label="" value={pw.petBarColor} onChange={(v) => setPw({ petBarColor: v })} />}
+          {pw.petBarColor && <ColorInput label="" value={pw.petBarColor} onChange={(v) => setPw({ petBarColor: v })} />}
         </div>
         <p className="small faint" style={{ marginTop: 0 }}>The thin bar between your health and mana that shows your pet's health.</p>
-        <Check label="EQL Forge layouts for the player, target and pet windows" checked={pw.statsLayout} onChange={(v) => setPw({ statsLayout: v })} />
-        {!pw.statsLayout && <p className="small muted">The game's own layouts stay as they are.</p>}
         {pw.statsLayout && (
           <>
+            <Check label={'"Attack On" in red next to your class while auto attack is on'} checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
+            {pw.attackLabel && <p className="hint">If "Attack On" shows in the wrong spot in game, resize your player window a little (drag an edge) and it moves into place.</p>}
             <p className="hint">While auto attack is on, a red border shows around the health, mana and endurance bars.</p>
             <span className="lbl2">Attack border</span>
             {radios(pw.largeAttackBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeAttackBorder: v === "large" }))}
           </>
         )}
       </div>}
-      {!pw.statsLayout && (show("target") || show("pet")) && (
-        <div className="notice small">More {show("target") ? "target" : "pet"} window options come with <b>EQL Forge layouts</b>, turned on in the Player window step.</div>
-      )}
       {pw.statsLayout && (
         <>
           {show("player") && <>
@@ -1805,8 +1815,17 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
             </div>
           )}
           </>}
-          {show("target") && <div className="card">
-            <h3>Target window</h3>
+          {show("player") && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
+        </>
+      )}
+      {show("target") && (
+        <div className="card">
+          <h3>Target window</h3>
+          <Check label="Use the EQL Forge target window" checked={pw.forgeTarget} onChange={(v) => setPw({ targetLayout: v })} />
+          {!pw.forgeTarget && <p className="small muted">The game's own target window layouts stay as they are.</p>}
+          <Check label="% next to the target's health, mana and endurance numbers" checked={pw.pctTarget} onChange={(v) => setPw({ targetPercent: v })} />
+          {pw.forgeTarget && (
+            <>
             <span className="lbl2">Buffs</span>
             {radios(pw.targetBuffs, BUFF_OPTS, (v) => setPw({ targetBuffs: v }))}
             {pw.targetBuffs !== "off" && (
@@ -1824,9 +1843,21 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
               </>
             )}
             <p className="hint">The edge around the target's health bar turns the con color of whatever you target (green, blue, white, yellow, red...).</p>
-          </div>}
-          {show("pet") && <div className="card">
-            <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
+            </>
+          )}
+        </div>
+      )}
+      {show("target") && pw.forgeTarget && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
+      {show("pet") && (
+        <div className="card">
+          <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
+          <Check label="Use the EQL Forge pet window" checked={pw.forgePet} onChange={(v) => setPw({ petLayout: v })} />
+          {!pw.forgePet && <p className="small muted">The game's own pet window layouts stay as they are.</p>}
+          <Check label="% next to your pet's health" checked={pw.pctPet} onChange={(v) => setPw({ petPercent: v })} />
+          <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
+          <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
+          {pw.forgePet && (
+            <>
             <span className="lbl2">Buffs</span>
             {radios(pw.petBuffs, BUFF_OPTS, (v) => setPw({ petBuffs: v }))}
             {pw.petBuffs !== "off" && (
@@ -1835,21 +1866,11 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "group" 
                 {radios(String(pw.petBuffSize), BUFF_SIZE_OPTS, (v) => setPw({ petBuffSize: parseInt(v) }))}
               </>
             )}
-            <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
-            <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
-          </div>}
-          {!show("group") && <div className="notice small">
-            Every entry in the right-click menus of these three windows becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If a window opens at an odd size, use <b>Reset window sizes</b> after building.
-          </div>}
-        </>
-      )}
-      {!pw.statsLayout && show("pet") && (
-        <div className="card">
-          <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
-          <Check label="Pet health as numbers (current / max)" checked={pw.petHpNumbers} onChange={(v) => setPw({ petHpNumbers: v })} />
-          <Check label="Wider pet window" checked={pw.widePetWindow} onChange={(v) => setPw({ widePetWindow: v })} />
+            </>
+          )}
         </div>
       )}
+      {show("pet") && pw.forgePet && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
       {show("group") && <GroupCard {...p} />}
       {show("player") && <div className="card">
         <h3>Buff and song windows</h3>

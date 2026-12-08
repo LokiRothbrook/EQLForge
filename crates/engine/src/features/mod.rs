@@ -146,13 +146,17 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     }
     match l.icons.as_str() {
         "neon" => {
-            s.push(step("Slider bars", neon_extras::slider_fill));
             s.push(step("Toolbar icons", neon_extras::toolbar));
             s.push(step("Menu bar buttons", neon_ui::menu_buttons));
             s.push(step("Difficulty selector", neon_ui::difficulty));
         }
         "metal" => s.push(step("Metal icons", heraldry::metal_icons)),
         _ => {}
+    }
+    // slider fills in your colors (or the custom color) with "Sliders, bars & check boxes"
+    // set to your colors; the neon icons also bring them
+    if neon(&l.icons) || l.chrome != "stock" {
+        s.push(step("Slider bars", neon_extras::slider_fill));
     }
     common(r, &mut s);
     if !r.windows.is_empty() {
@@ -184,14 +188,18 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
         s.push(step("Pet health bars", tints::hp_gauge_types));
     }
     // after the gauge colors, which paint every pet bar in the health color
-    if r.player_window.hide_pet_bar || r.player_window.pet_bar_color.is_some() {
+    if r.player_window.pet_bar_color.is_some() {
         s.push(step("Pet bar in the player window", player_layouts::pet_bar_stock));
     }
     if l.frames == "metal" || l.frames == "ornate" {
         s.push(step("Bars panel padding", ornate::pad_panels));
     }
-    if r.player_window.attack_label {
+    // only on the Forge player window: the game's own layouts place it wrong
+    if r.player_window.attack_label && r.player_window.stats_layout {
         s.push(step("Attack On label", player_layouts::attack_label));
+    }
+    if l.frames != "stock" {
+        s.push(step("Pet buff spacing", player_layouts::pet_buff_spacing));
     }
     if l.frames == "ornate" {
         s.push(step("Ornate window borders", ornate::ornate_frames));
@@ -229,7 +237,8 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.compass.mode != "stock" {
         s.push(step("Compass", windows::compass));
     }
-    if r.player_window.stats_layout {
+    let pw = &r.player_window;
+    if pw.stats_layout || pw.forge_target() || pw.forge_pet() {
         s.push(step("Player, target and pet window layouts", player_layouts::own_layouts));
     }
     if r.group.changed() {
@@ -241,7 +250,7 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.player_window.wide_pet_window {
         s.push(step("Pet window width", windows::pet_window_width));
     }
-    if r.player_window.percent_labels {
+    if r.player_window.any_percent() {
         s.push(step("% labels", windows::percent_suffixes));
     }
     if r.player_window.pet_hp_numbers {

@@ -575,10 +575,20 @@ pub struct PlayerWindow {
     pub percent_labels: bool,
     pub pet_hp_numbers: bool,
     pub wide_pet_window: bool,
-    /// EQL Forge's own right-click layouts for the player, target and pet
-    /// windows: every slot is replaced (the game's own ones are gone), the
-    /// first being the design below. All resizable.
+    /// EQL Forge's own right-click layouts for the player window: every slot
+    /// is replaced (the game's own ones are gone), the first being the design
+    /// below. All resizable.
     pub stats_layout: bool,
+    /// EQL Forge target window layouts; None = follow `stats_layout` (older recipes).
+    pub target_layout: Option<bool>,
+    /// EQL Forge pet window layouts; None = follow `stats_layout` (older recipes).
+    pub pet_layout: Option<bool>,
+    /// '%' after the target (and target of target) window's numbers; None = follow `percent_labels`.
+    pub target_percent: Option<bool>,
+    /// '%' after the pet window's numbers; None = follow `percent_labels`.
+    pub pet_percent: Option<bool>,
+    /// '%' after the group window's numbers; None = follow `percent_labels`.
+    pub group_percent: Option<bool>,
     /// Rows shown in the stats panel, in order (see `STAT_ROWS`).
     pub stats: Vec<String>,
     /// The stats panel also holds item slots (`slots`).
@@ -636,6 +646,24 @@ pub struct PlayerWindow {
 }
 
 impl PlayerWindow {
+    pub fn forge_target(&self) -> bool {
+        self.target_layout.unwrap_or(self.stats_layout)
+    }
+    pub fn forge_pet(&self) -> bool {
+        self.pet_layout.unwrap_or(self.stats_layout)
+    }
+    pub fn pct_target(&self) -> bool {
+        self.target_percent.unwrap_or(self.percent_labels)
+    }
+    pub fn pct_pet(&self) -> bool {
+        self.pet_percent.unwrap_or(self.percent_labels)
+    }
+    pub fn pct_group(&self) -> bool {
+        self.group_percent.unwrap_or(self.percent_labels)
+    }
+    pub fn any_percent(&self) -> bool {
+        self.percent_labels || self.pct_target() || self.pct_pet() || self.pct_group()
+    }
     /// The player window design with impossible combinations fixed: a panel
     /// below needs the buffs on top (or off), a panel above needs them below.
     pub fn design(&self) -> (String, String) {
@@ -704,6 +732,11 @@ pub fn default_stats() -> Vec<String> {
 impl Default for PlayerWindow {
     fn default() -> Self {
         PlayerWindow {
+            target_layout: None,
+            pet_layout: None,
+            target_percent: None,
+            pet_percent: None,
+            group_percent: None,
             hide_pet_bar: false,
             pet_bar_color: None,
             percent_labels: true,

@@ -421,6 +421,8 @@ pub fn slots(b: &mut Builder) -> Result<()> {
 }
 
 /// Slider value bar: the stock green moved to the design violet.
+const ACCENT_HUE: f32 = 313.0;
+
 pub fn slider_fill(b: &mut Builder) -> Result<()> {
     let Some(q) = b.rect("A_SliderBackground") else { return Ok(()) };
     if q.w == 0 {
@@ -430,7 +432,8 @@ pub fn slider_fill(b: &mut Builder) -> Result<()> {
     let mut tile = ops::crop(&t.img, q.x, q.y, q.w, q.h);
     for p in tile.pixels_mut() {
         let (_, s, v) = hsv(p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0);
-        let (r, g, bb) = rgb_from_hsv(270.0, s, v);
+        // the design accent's hue, so the fill turns your accent (visible on dark main colors)
+        let (r, g, bb) = rgb_from_hsv(ACCENT_HUE, s, v);
         p[0] = (r * 255.0 + 0.5) as u8;
         p[1] = (g * 255.0 + 0.5) as u8;
         p[2] = (bb * 255.0 + 0.5) as u8;

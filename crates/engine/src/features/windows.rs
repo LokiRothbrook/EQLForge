@@ -255,16 +255,24 @@ fn style_pct(x: &mut XFile, pct: &str, g: &Geo) {
 /// '%' after percentage readouts: the game's own % pieces where they exist,
 /// our own label where the number is always there.
 pub fn percent_suffixes(b: &mut Builder) -> Result<()> {
-    let game_pct: Vec<(&str, Vec<(String, String)>)> = vec![
-        (r"EQUI_PlayerWindow\d*\.xml", vec![("Player_HPLabel".into(), "Player_HPPercLabel".into()), ("Player_ManaLabel".into(), "Player_ManaPercLabel".into()), ("Player_FatigueLabel".into(), "Player_FatiguePercLabel".into())]),
-        (r"EQUI_TargetOfTargetWindow\d*\.xml", vec![("TargetOfTarget_HPLabel".into(), "TargetOfTarget_HPPercLabel".into())]),
-        (r"EQUI_GroupWindow\d*\.xml", (1..12).map(|i| (format!("GW_HPLabel{i}"), format!("GW_HPPercLabel{i}"))).collect()),
-    ];
-    let own: Vec<(&str, Vec<&str>)> = vec![
-        (r"EQUI_PetInfoWindow\d*\.xml", vec!["PIW_PetCellPct"]),
-        (r"EQUI_TargetWindow\d*\.xml", vec!["Target_HPLabel", "Target_MPNumbers", "Target_FatigueLabel", "TTargetOfTarget_HPLabel"]),
-        (r"EQUI_PlayerWindow\d*\.xml", vec!["PW_ExpLabel", "PW_AltAdvLabel"]),
-    ];
+    // each window has its own switch
+    let pw = b.recipe.player_window.clone();
+    let mut game_pct: Vec<(&str, Vec<(String, String)>)> = vec![];
+    let mut own: Vec<(&str, Vec<&str>)> = vec![];
+    if pw.percent_labels {
+        game_pct.push((r"EQUI_PlayerWindow\d*\.xml", vec![("Player_HPLabel".into(), "Player_HPPercLabel".into()), ("Player_ManaLabel".into(), "Player_ManaPercLabel".into()), ("Player_FatigueLabel".into(), "Player_FatiguePercLabel".into())]));
+        own.push((r"EQUI_PlayerWindow\d*\.xml", vec!["PW_ExpLabel", "PW_AltAdvLabel"]));
+    }
+    if pw.pct_target() {
+        game_pct.push((r"EQUI_TargetOfTargetWindow\d*\.xml", vec![("TargetOfTarget_HPLabel".into(), "TargetOfTarget_HPPercLabel".into())]));
+        own.push((r"EQUI_TargetWindow\d*\.xml", vec!["Target_HPLabel", "Target_MPNumbers", "Target_FatigueLabel", "TTargetOfTarget_HPLabel"]));
+    }
+    if pw.pct_group() {
+        game_pct.push((r"EQUI_GroupWindow\d*\.xml", (1..12).map(|i| (format!("GW_HPLabel{i}"), format!("GW_HPPercLabel{i}"))).collect()));
+    }
+    if pw.pct_pet() {
+        own.push((r"EQUI_PetInfoWindow\d*\.xml", vec!["PIW_PetCellPct"]));
+    }
     let (mut ng, mut no) = (0, 0);
     let names = b.fs.xml_names();
     for f in names {

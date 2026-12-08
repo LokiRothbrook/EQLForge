@@ -572,11 +572,82 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     }
 }
 
+/// Room between the pet buffs and the window border: the pet's frame (the
+/// backing screen's) is drawn over the panel's edge, and themed borders are
+/// thicker than the game's thin line. The panel gets `pad` taller on the
+/// buff area's outer side (toward whichever panel edge it sits near); the
+/// window grows to match.
+fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
+    let (top, panel, area) = ("PetInfoWindow", "PIW_PetPanel", "PIW_PetBuffArea");
+    if pad <= 0 || !x.has(area) || !x.has(panel) || !pieces(x, panel).iter().any(|p| p == area) {
+        return false;
+    }
+    let (w, h) = size(x, panel);
+    let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
+        let o = int(x, item, off, 0);
+        if flag(x, item, to_top) { o } else { h - o }
+    };
+    let a_top = edge(x, area, "TopAnchorToTop", "TopAnchorOffset");
+    let a_bot = edge(x, area, "BottomAnchorToTop", "BottomAnchorOffset");
+    if a_bot - a_top < STOCK_BUFF {
+        return false; // the "No buffs" layout
+    }
+    // the new room goes in at y0: above the area when it's near the panel's top, below it otherwise
+    let near_top = a_top <= h - a_bot;
+    let y0 = if near_top { a_top } else { a_bot };
+    for k in pieces(x, panel) {
+        if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            for (to_top, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
+                let y = edge(x, &k, to_top, off);
+                // edges past y0 move down (with the room above the area, its own top edge too;
+                // with the room below it, its bottom edge stays); the rest stay where they are
+                let moves = if near_top { y >= y0 } else { y > y0 || (y == y0 && k != area) };
+                let from_top = flag(x, &k, to_top);
+                if moves == from_top {
+                    bump(x, &k, off, pad);
+                }
+            }
+        } else if int(x, &k, "Y", 0) > y0 || (near_top && int(x, &k, "Y", 0) == y0) {
+            let v = int(x, &k, "Y", 0);
+            x.set_field(&k, "Location/Y", v + pad);
+        }
+    }
+    x.set_size(panel, w, h + pad);
+    let (ww, wh) = size(x, top);
+    x.set_size(top, ww, wh + pad);
+    for tag in ["MinVSize", "MaxVSize"] {
+        if let Some(v) = x.get(top, tag).and_then(|v| v.trim().parse::<i64>().ok()) {
+            x.set(top, tag, v + pad);
+        }
+    }
+    true
+}
+
+/// Pet buffs clear of themed borders, in every pet window layout.
+pub fn pet_buff_spacing(b: &mut Builder) -> Result<()> {
+    // metal trim is drawn wide over the panel's edge; the neon and line borders a few pixels
+    let pad = match b.recipe.look.frames.as_str() {
+        "metal" | "ornate" => 6,
+        _ => 4,
+    };
+    let mut n = 0;
+    for f in b.fs.xml_names() {
+        if !f.to_ascii_lowercase().starts_with("equi_petinfowindow") {
+            continue;
+        }
+        let x = b.fs.xml(&f)?;
+        if pet_buff_room(x, pad) {
+            n += 1;
+        }
+    }
+    b.say(format!("pet window: buffs {pad} px clear of the border ({n} layouts)"));
+    Ok(())
+}
+
 /// The thin pet health bar in the player window: hidden, or in your color.
 fn pet_bar(x: &mut XFile, pw: &crate::recipe::PlayerWindow) {
-    if pw.hide_pet_bar {
-        drop_pet_hp(x);
-    } else if let Some((r, g, b)) = pw.pet_bar_color.as_deref().and_then(crate::color::parse_hex) {
+    // hiding it gave an XML error in game: off for now (drop_pet_hp kept for later)
+    if let Some((r, g, b)) = pw.pet_bar_color.as_deref().and_then(crate::color::parse_hex) {
         x.set_field("Pet_HP", "FillTint/R", r);
         x.set_field("Pet_HP", "FillTint/G", g);
         x.set_field("Pet_HP", "FillTint/B", b);
@@ -598,6 +669,7 @@ pub fn pet_bar_stock(b: &mut Builder) -> Result<()> {
 
 /// No pet health bar over the player's. The gauge leaves every piece list,
 /// with the right-click menu entry that toggles it.
+#[allow(dead_code)]
 fn drop_pet_hp(x: &mut XFile) {
     loop {
         let m = x.masked();
@@ -787,7 +859,9 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     let rows: Vec<(&str, &str, &[u32])> = pw.stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect();
     // player: built from the game's resizable layouts (1 buffs below, 3 on top, 5 none; the
     // "Large Attack Indicator" ones are 2, 4 and 6)
-    if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
+    if !pw.stats_layout {
+        // the game's own player window
+    } else if let Some(stock) = read_slots(b, "PlayerWindow", 7) {
         let design = Design { panel: st(&panel, &PANELS), buffs: st(&buffs, &BUFFS), weapons: pw.weapon_slots };
         let slots = Slots::from(&pw);
         let vs = variations(design);
@@ -817,7 +891,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     // target: the game's own layouts (without the large con square), with or without the con
     // border, yours first, all renamed; the last slot is the game's fixed-size one
     let tb = st(&pw.target_buffs, &BUFFS);
-    if let Some(stock) = read_slots(b, "TargetWindow", 7) {
+    if let Some(stock) = read_slots(b, "TargetWindow", 7).filter(|_| pw.forge_target()) {
         con_edge(b)?;
         // the "Large Target Con Indicator" layouts follow each regular one
         let large = pw.target_con_border && pw.large_con_border;
@@ -860,7 +934,7 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
     }
     // pet: buffs on top (0), below (1) or none (2), yours first
     let pb = st(&pw.pet_buffs, &BUFFS);
-    if let Some(stock) = read_slots(b, "PetInfoWindow", 3) {
+    if let Some(stock) = read_slots(b, "PetInfoWindow", 3).filter(|_| pw.forge_pet()) {
         let mut order = vec![pb];
         order.extend(BUFFS.iter().filter(|x| **x != pb));
         for (i, b_) in order.iter().enumerate() {
