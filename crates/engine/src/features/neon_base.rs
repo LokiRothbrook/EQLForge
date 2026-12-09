@@ -141,6 +141,20 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
             remap.grey_background(&mut bg);
         }
         let mean_a = (t.orig.pixels().map(|p| p[3] as f64).sum::<f64>() / (t.orig.width() * t.orig.height()).max(1) as f64).round() as u8;
+        // the inner boxes (lists, text boxes, drop-downs)
+        // sit over the window's own texture, so a second copy of the pattern
+        // doubled it; they get the texture's average color as a flat tint instead
+        if f.contains("_inner") || f.starts_with("wnd_fg_") {
+            let n = (bg.width() * bg.height()).max(1) as f64;
+            let mut sum = [0f64; 3];
+            for p in bg.pixels() {
+                for c in 0..3 {
+                    sum[c] += p[c] as f64;
+                }
+            }
+            let avg = Rgba([(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, mean_a]);
+            bg = RgbaImage::from_pixel(64, 64, avg);
+        }
         for p in bg.pixels_mut() {
             p[3] = mean_a;
         }
@@ -151,6 +165,106 @@ pub fn backgrounds(b: &mut Builder) -> Result<()> {
         // tag after the swap: the painted background is bigger than the game's texture
         b.in_part("background", |b| b.tag_texture(f));
     }
+    nested_backgrounds(b)
+}
+
+/// Textured backgrounds drawn once: pages and panels inside a textured window
+/// drew the window texture again over it (their own copy of the pattern, out
+/// of step with the window's). Inside windows that show their texture, they
+/// now use a copy of their template with no background, so the window's one
+/// texture shows through. The see-through windows (player, target, pet...)
+/// keep their panels' backgrounds: those panels are all you see there.
+fn nested_backgrounds(b: &mut Builder) -> Result<()> {
+    use crate::xml::{cap, rx};
+    use std::collections::{HashMap, HashSet};
+    const WINDOW_TEX: [&str; 3] = ["wnd_bg_light_rock.tga", "wnd_bg_mid_rock.tga", "wnd_bg_dark_rock.tga"];
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let masked = crate::xml::latin1(&xt.masked());
+    let text = xt.text();
+    let mut bg_of: HashMap<String, String> = HashMap::new();
+    let mut body_of: HashMap<String, String> = HashMap::new();
+    for c in rx(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"([^"]+)"\s*>.*?</WindowDrawTemplate>"#).captures_iter(masked.as_bytes()) {
+        let m = c.get(0).unwrap();
+        let name = cap(&c, 1);
+        let full = text[m.start()..m.end()].to_string();
+        if let Some(bg) = rx(r"<Background>\s*([^<\s]+)\s*</Background>").captures(full.as_bytes()).map(|c| cap(&c, 1)) {
+            bg_of.insert(name.clone(), bg);
+        }
+        body_of.insert(name, full);
+    }
+    let textured = |t: &str| bg_of.get(t).is_some_and(|bg| WINDOW_TEX.iter().any(|w| w.eq_ignore_ascii_case(bg)));
+    let open = rx(r#"<(\w+)\s+item\s*=\s*"([^"]+)"\s*>"#);
+    let tpl_re = rx(r"<DrawTemplate>\s*([^<\s]+)\s*</DrawTemplate>");
+    // children: pieces, and a tab box's pages
+    let piece_re = rx(r"<(?:Pieces|Pages)>\s*(?:\w+:)?([^<\s]+)\s*</(?:Pieces|Pages)>");
+    let mut used: HashSet<String> = HashSet::new();
+    let mut n = 0;
+    let mut files = b.fs.xml_names();
+    files.sort();
+    for f in files {
+        if !f.to_ascii_lowercase().starts_with("equi_") || f.eq_ignore_ascii_case("EQUI_Templates.xml") {
+            continue;
+        }
+        let x = b.fs.xml(&f)?;
+        let m = crate::xml::latin1(&x.masked());
+        // every element: template, pieces, top level or not
+        let mut tpl: HashMap<String, String> = HashMap::new();
+        let mut kids: HashMap<String, Vec<String>> = HashMap::new();
+        let mut tops: Vec<String> = vec![];
+        for c in open.captures_iter(m.as_bytes()) {
+            let (kind, item) = (cap(&c, 1), cap(&c, 2));
+            // the game's elements don't nest, so the body runs to the next closing tag of its kind
+            let st = c.get(0).unwrap().end();
+            let Some(len) = m[st..].find(&format!("</{kind}>")) else { continue };
+            let body = m[st..st + len].to_string();
+            if let Some(t) = tpl_re.captures(body.as_bytes()).map(|c| cap(&c, 1)) {
+                tpl.insert(item.clone(), t);
+            }
+            kids.insert(item.clone(), piece_re.captures_iter(body.as_bytes()).map(|c| cap(&c, 1)).collect());
+            if kind == "Screen" && body.contains("<RelativePosition>false") {
+                tops.push(item);
+            }
+        }
+        // the pieces inside windows that draw their texture (not the see-through ones)
+        let mut inside: HashSet<String> = HashSet::new();
+        for t in &tops {
+            let Some(tt) = tpl.get(t) else { continue };
+            if !textured(tt) || tt.contains("Transparent") {
+                continue;
+            }
+            let mut stack: Vec<String> = kids.get(t).cloned().unwrap_or_default();
+            while let Some(k) = stack.pop() {
+                if inside.insert(k.clone()) {
+                    stack.extend(kids.get(&k).cloned().unwrap_or_default());
+                }
+            }
+        }
+        for k in inside {
+            let Some(t) = tpl.get(&k) else { continue };
+            if !textured(t) {
+                continue;
+            }
+            let nt = format!("{t}_EFNoBg");
+            x.set(&k, "DrawTemplate", &nt);
+            used.insert(t.clone());
+            n += 1;
+        }
+    }
+    // the copies, without their background
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let nl = xt.nl;
+    let mut out = String::new();
+    let mut names: Vec<&String> = used.iter().collect();
+    names.sort();
+    for t in names {
+        let Some(full) = body_of.get(t) else { continue };
+        let copy = full.replacen(&format!("\"{t}\""), &format!("\"{t}_EFNoBg\""), 1);
+        let copy = rx(r"[ \t]*<Background>[^<]*</Background>[ \t]*\r?\n?").replace(copy.as_bytes(), &b""[..]);
+        out += &format!("\t{}{nl}", crate::xml::latin1(&copy).trim());
+    }
+    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
+    xt.splice(pos, pos, out.as_bytes());
+    b.say(format!("textured backgrounds drawn once: {n} pages and panels show their window's texture, inner boxes a flat tint"));
     Ok(())
 }
 
