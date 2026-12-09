@@ -371,3 +371,48 @@ pub fn pet_hp_numbers(b: &mut Builder) -> Result<()> {
 pub(crate) fn inv_slot(nl: &str, item: &str, slot: u32, bg: &str, x: i64, y: i64, s: i64) -> String {
     format!("\t<InvSlot item = \"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{x}</X>{nl}\t\t\t<Y>{y}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{s}</CX>{nl}\t\t\t<CY>{s}</CY>{nl}\t\t</Size>{nl}\t\t<Background>{bg}</Background>{nl}\t\t<EQType>inventory/Equip {slot}</EQType>{nl}\t</InvSlot>{nl}")
 }
+
+/// The game's Alternate Advancement window places its right panel (experience,
+/// AA counts, Train buttons, filters) at fixed spots, while the ability list
+/// stretches with the window. The game remembers each window's size and opens
+/// the AA window wider than the layout (and wider still for themed borders
+/// that grow it), so the list and its scrollbar slid under the panel. The
+/// panel now hangs from the window's right edge, so it moves over as the
+/// window widens and the list fills the rest.
+pub fn aa_right_panel(b: &mut Builder) -> Result<()> {
+    let (file, top, list) = ("EQUI_AAWindow.xml", "AAWindow", "AAW_Subwindows");
+    let Ok(x) = b.fs.xml(file) else { return Ok(()) };
+    let tpl = x.get(top, "DrawTemplate").unwrap_or_default();
+    let fr = crate::features::ornate::frame_widths(b, &tpl).unwrap_or([5; 4]);
+    let x = b.fs.xml(file)?;
+    let Some((ww, _)) = x.get_size(top) else { return Ok(()) };
+    // the client width the layout was made for, and where the list ends
+    let cw = ww - fr[0] - fr[1];
+    let from_right = x.get(list, "RightAnchorToLeft").is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
+    let Some(gap) = x.get(list, "RightAnchorOffset").and_then(|v| v.trim().parse::<i64>().ok()).filter(|_| from_right) else { return Ok(()) };
+    let split = cw - gap;
+    let body = x.body(top).unwrap_or_default();
+    let kids: Vec<String> = rx(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").captures_iter(body.as_bytes()).map(|c| crate::xml::cap(&c, 1)).collect();
+    let mut n = 0;
+    for k in kids {
+        if x.get(&k, "AutoStretch").is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
+            continue;
+        }
+        let (Some((lx, ly)), Some((w, h))) = (x.get_loc(&k), x.get_size(&k)) else { continue };
+        if lx < split - 4 {
+            continue; // not in the right panel
+        }
+        x.set(&k, "AutoStretch", "true");
+        x.set(&k, "LeftAnchorToLeft", "false");
+        x.set(&k, "LeftAnchorOffset", cw - lx);
+        x.set(&k, "RightAnchorToLeft", "false");
+        x.set(&k, "RightAnchorOffset", cw - lx - w);
+        x.set(&k, "TopAnchorToTop", "true");
+        x.set(&k, "TopAnchorOffset", ly);
+        x.set(&k, "BottomAnchorToTop", "true");
+        x.set(&k, "BottomAnchorOffset", ly + h);
+        n += 1;
+    }
+    b.say(format!("AA window: right panel follows the window's right edge ({n} pieces)"));
+    Ok(())
+}

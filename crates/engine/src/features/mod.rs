@@ -48,7 +48,7 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
         "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors", "Pressed button text", "Hotbutton text", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window",
+        "Gauge colors", "Pressed button text", "Hotbutton text", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window", "AA window panel",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
     ];
     let mut steps: Vec<Step> = full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect();
@@ -200,6 +200,7 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     }
     if l.frames != "stock" {
         s.push(step("Pet buff spacing", player_layouts::pet_buff_spacing));
+        s.push(step("AA window panel", windows::aa_right_panel));
     }
     if l.frames == "ornate" {
         s.push(step("Ornate window borders", ornate::ornate_frames));
