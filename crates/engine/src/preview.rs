@@ -459,6 +459,9 @@ pub fn art_scene(b: &mut Builder) -> RgbaImage {
 /// The spellbook: the book art put back together from its four textures,
 /// with sample spells in the rings.
 pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
+    if b.recipe.spellbook.style == "og" {
+        return og_book_scene(b);
+    }
     let (sw, sh) = (429u32, 400u32);
     let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let (mut w, c) = window(b, "WDT_Rounded", 397 + 10, 348 + 21 + 8, true, "Spellbook");
@@ -513,6 +516,74 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
         text(&mut w, "Game's own spellbook, in your theme colors", (c.0 + 70) as f32, (c.1 + 320) as f32, 12.0, (220, 214, 200), false);
     }
     ops::over_at(&mut im, &w, 11, 11);
+    im
+}
+
+/// The OG spellbook: the game's painted book as the whole window, with the
+/// look's slots, page arrows, gauges and checkbox under it.
+fn og_book_scene(b: &mut Builder) -> RgbaImage {
+    use crate::features::spellbook::{OG_H, OG_INK, OG_PIECES, OG_W};
+    let pad = 11i64;
+    let mut im = ops::vgrad((OG_W + 2 * pad) as u32, (OG_H + 2 * pad) as u32, (46, 58, 52), (20, 26, 24), 255);
+    let mut w = RgbaImage::new(OG_W as u32, OG_H as u32);
+    for (i, (_, x, y, ww, hh)) in OG_PIECES.iter().enumerate() {
+        if let Some(p) = piece(b, &format!("Default_SpellBook{}", i + 1), 0) {
+            ops::over_at(&mut w, &ops::resize(&p, *ww as u32, *hh as u32), *x, *y);
+        }
+    }
+    let rects = b.fs.xml("EQUI_SpellBookWnd.xml").map(|x| crate::features::spellbook::layout_of(&x.t)).unwrap_or_default();
+    let names = ["Minor Healing", "Flame Lick", "Gate", "Root", "Spirit of Wolf", "Shielding", "Lull", "Invisibility", "Bind Affinity", "Levitate", "Fear", "Snare", "Clarity", "Sense Heading", "Courage", "Strengthen"];
+    let tints: [Rgb; 6] = [(200, 60, 50), (60, 120, 220), (90, 180, 80), (200, 160, 50), (150, 80, 200), (60, 180, 180)];
+    let slot = piece(b, "A_RecessedBox", 0);
+    let mut i = 0;
+    for (name, &(x, y, ww, hh)) in &rects {
+        let Some(n) = name.strip_prefix("SBW_Spell").and_then(|v| v.parse::<usize>().ok()) else { continue };
+        if let Some(s) = &slot {
+            ops::over_at(&mut w, &ops::resize(s, ww as u32, hh as u32), x, y);
+        }
+        if n % 3 == 2 {
+            continue; // a few empty slots, as in a real book
+        }
+        let col = tints[n % tints.len()];
+        let (iw, ih) = ((ww - 4).max(1) as u32, (hh - 4).max(1) as u32);
+        let icon = RgbaImage::from_fn(iw, ih, |px, py| {
+            let f = 1.15 - 0.6 * (px + py) as f32 / (iw + ih) as f32;
+            image::Rgba([(col.0 as f32 * f).min(255.0) as u8, (col.1 as f32 * f).min(255.0) as u8, (col.2 as f32 * f).min(255.0) as u8, 255])
+        });
+        ops::over_at(&mut w, &icon, x + 2, y + 2);
+        if let Some(&(nx, ny, nw, _)) = rects.get(&format!("SBW_SpellName{n}")) {
+            let nm = names[i % names.len()];
+            let tw = text_width(nm, 11.0, false);
+            text(&mut w, nm, nx as f32 + (nw as f32 - tw) / 2.0, (ny + 1) as f32, 11.0, OG_INK, false);
+        }
+        i += 1;
+    }
+    for (k, num) in [("SBW_LeftPageNum", "12"), ("SBW_RightPageNum", "13")] {
+        if let Some(&(x, y, ww, _)) = rects.get(k) {
+            let tw = text_width(num, 11.0, false);
+            text(&mut w, num, x as f32 + (ww as f32 - tw) / 2.0, (y + 1) as f32, 11.0, OG_INK, false);
+        }
+    }
+    // the controls under the book
+    for (k, anim) in [("SBW_PageDown_Button", "SBW_LeftSplBkBtnNormal"), ("SBW_PageUp_Button", "SBW_RightSplBkBtnNormal"), ("SBW_ActionsButton", "A_EQActionsBtnNormal")] {
+        if let (Some(&(x, y, ww, hh)), Some(p)) = (rects.get(k), piece(b, anim, 0)) {
+            ops::over_at(&mut w, &ops::resize(&p, ww as u32, hh as u32), x, y);
+        }
+    }
+    let gauge = piece(b, "A_GaugeBackground", 0);
+    for (y, label) in [(402i64, "Memorization"), (418, "Scribing")] {
+        if let Some(g) = &gauge {
+            ops::over_at(&mut w, &ops::resize(g, 124, 8), 60, y + 6);
+        }
+        text(&mut w, label, 62.0, (y - 2) as f32, 10.0, (230, 226, 216), false);
+    }
+    if let Some(&(x, y, _, hh)) = rects.get("SBW_ActionsToggle") {
+        if let Some(c) = piece(b, "A_CheckBoxNormal_Double", 0) {
+            ops::over_at(&mut w, &c, x, y + (hh - c.height() as i64) / 2);
+        }
+        text(&mut w, "Always Open to Actions", (x + 22) as f32, (y + hh / 2 - 7) as f32, 11.0, (230, 226, 216), false);
+    }
+    ops::over_at(&mut im, &w, pad, pad);
     im
 }
 

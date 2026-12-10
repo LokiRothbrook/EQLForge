@@ -433,3 +433,139 @@ pub fn page_arrows(b: &mut Builder) -> Result<()> {
     b.say(format!("spellbook page arrows: {n} states"));
     Ok(())
 }
+
+// ------------------------------------------------------------ OG book
+
+/// The modern skin ships the book art switched off (TextureInfo 0x0): give
+/// the book textures their real sizes.
+fn book_texture_sizes(b: &mut Builder) -> Result<()> {
+    let mut sizes = vec![];
+    for f in ["default_spellbook01.tga", "default_spellbook02.tga", "default_spellbook03.tga", "default_spellbook04.tga", "default_spellbook05.tga"] {
+        if let Some(t) = b.fs.texture(f) {
+            sizes.push((f, t.img.width(), t.img.height()));
+        }
+    }
+    let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+    for (f, w, h) in sizes {
+        let pat = format!(r#"(<TextureInfo item="{}">\s*<Size>\s*<CX>)\d+(</CX>\s*<CY>)\d+(</CY>)"#, regex::escape(f));
+        x.replace_all(&pat, |c| Some(format!("{}{w}{}{h}{}", cap(c, 1), cap(c, 2), cap(c, 3))));
+    }
+    Ok(())
+}
+
+/// The book's size in the window: the game's classic layout stretches the
+/// 512 x 363 art by about 1.19.
+pub const OG_W: i64 = 610;
+pub const OG_H: i64 = 434;
+/// Book pieces (StaticAnimation, x, y, w, h).
+pub const OG_PIECES: [(&str, i64, i64, i64, i64); 4] =
+    [("SBW_SpellBook1", 0, 0, 305, 305), ("SBW_SpellBook2", 305, 0, 305, 305), ("SBW_SpellBook3", 0, 305, 305, 128), ("SBW_SpellBook4", 305, 305, 305, 128)];
+/// Spell slot spots on the pages (the game's classic layout), names under them.
+const OG_SPELLS: [(i64, i64); 16] = [
+    (102, 53), (222, 43), (102, 130), (222, 120), (102, 207), (222, 197), (102, 284), (222, 274),
+    (344, 43), (464, 53), (344, 120), (464, 130), (344, 197), (464, 207), (344, 274), (464, 284),
+];
+/// Dark ink for writing on the parchment.
+pub const OG_INK: Rgb = (44, 30, 16);
+/// The X painted on the book's top right corner (closes it).
+pub const OG_CLOSE: (i64, i64, i64, i64) = (532, 3, 18, 18);
+
+fn set_text_color(x: &mut crate::xml::XFile, item: &str, c: Rgb) {
+    let nl = x.nl;
+    let tc = format!("<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>", c.0, c.1, c.2);
+    let Some(body) = x.body(item) else { return };
+    let r = Regex::new(r"(?s)<TextColor>.*?</TextColor>").unwrap();
+    let nb = if r.is_match(&body) { r.replacen(&body, 1, tc.as_str()).to_string() } else { format!("{}{nl}\t\t{tc}{nl}\t", body.trim_end()) };
+    x.put_body(item, &nb);
+}
+
+/// OG spellbook: the game's own painted book (the classic one, which the
+/// modern skin ships switched off), drawn as the whole window: no border,
+/// title bar or window background. Spell slots, page arrows, gauges and
+/// buttons keep the rest of the look; the book art stays the game's.
+pub fn og(b: &mut Builder) -> Result<()> {
+    book_texture_sizes(b)?;
+    // a background-less copy of the window template
+    {
+        let t = b.fs.xml("EQUI_Templates.xml")?;
+        let text = t.text();
+        let (s, e) = item_block(&text, "WDT_Rounded").ok_or_else(|| anyhow::anyhow!("WDT_Rounded not found"))?;
+        let bg = Regex::new(r"(?s)\s*<Background>.*?</Background>").unwrap();
+        let copy = bg.replace(&text[s..e], "").replacen("\"WDT_Rounded\"", "\"WDT_EFBook\"", 1);
+        if !t.contains("item=\"WDT_EFBook\"") {
+            let nl = t.nl;
+            insert_before_end(b, "EQUI_Templates.xml", &format!("\t{copy}{nl}"))?;
+        }
+    }
+    // a see-through button face for the X painted on the book
+    if !b.anims.contains_key("EQLF_BookClear") {
+        b.register_texture("eqlf_clear.tga", RgbaImage::new(4, 4), false)?;
+        b.add_anim("EQLF_BookClear", &[("eqlf_clear.tga".into(), 0, 0, 4, 4, 1000)])?;
+    }
+    let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+    let nl = x.nl;
+    for (n, px, py, w, h) in OG_PIECES {
+        x.set_loc(n, px, py);
+        x.set_size(n, w, h);
+    }
+    for (i, &(sx, sy)) in OG_SPELLS.iter().enumerate() {
+        x.set_loc(&format!("SBW_Spell{i}"), sx, sy);
+        let nm = format!("SBW_SpellName{i}");
+        x.set_loc(&nm, sx - 40, sy + 46);
+        x.set_size(&nm, 124, 16);
+        set_text_color(x, &nm, OG_INK);
+    }
+    for (n, px) in [("SBW_LeftPageNum", 165), ("SBW_RightPageNum", 406)] {
+        x.set_loc(n, px, 347);
+        x.set_size(n, 40, 16);
+        set_text_color(x, n, OG_INK);
+    }
+    // controls under the book
+    x.set_loc("SBW_PageDown_Button", 16, 401);
+    x.set_size("SBW_PageDown_Button", 18, 32);
+    x.set_loc("SBW_PageUp_Button", OG_W - 34, 401);
+    x.set_size("SBW_PageUp_Button", 18, 32);
+    x.set_loc("SBW_Memorize_Gauge", 60, 402);
+    x.set_loc("SBW_Scribe_Gauge", 60, 418);
+    x.set_loc("SBW_ActionsButton", 384, 407);
+    x.set_loc("SBW_ActionsToggle", 410, 400);
+    // the X painted on the book closes it
+    let (cx, cy, cw, ch) = OG_CLOSE;
+    x.set_loc("SBW_DoneButton", cx, cy);
+    x.set_size("SBW_DoneButton", cw, ch);
+    if let Some(body) = x.body("SBW_DoneButton") {
+        let face = format!("<ButtonDrawTemplate>{nl}\t\t\t<Normal>EQLF_BookClear</Normal>{nl}\t\t\t<Pressed>EQLF_BookClear</Pressed>{nl}\t\t\t<Flyby>EQLF_BookClear</Flyby>{nl}\t\t\t<Disabled>EQLF_BookClear</Disabled>{nl}\t\t\t<PressedFlyby>EQLF_BookClear</PressedFlyby>{nl}\t\t</ButtonDrawTemplate>");
+        let tpl = Regex::new(r"(?s)<Template>.*?</Template>").unwrap();
+        let txt = Regex::new(r"(?s)<Text>.*?</Text>").unwrap();
+        let nb = txt.replace(&tpl.replace(&body, face.as_str()), "<Text></Text>").to_string();
+        let nb = if nb.contains("<TooltipReference>") { nb } else { format!("{}{nl}\t\t<TooltipReference>Close</TooltipReference>{nl}\t", nb.trim_end()) };
+        x.put_body("SBW_DoneButton", &nb);
+    }
+    // the window is the book
+    x.set_size("SpellBookWnd", OG_W, OG_H);
+    x.set("SpellBookWnd", "DrawTemplate", "WDT_EFBook");
+    for (k, v) in [("Style_Titlebar", "false"), ("Style_Qmarkbox", "false"), ("Style_Closebox", "false"), ("Style_Minimizebox", "false"), ("Style_Border", "false"), ("Style_Transparent", "false")] {
+        x.set("SpellBookWnd", k, v);
+    }
+    x.set("SpellBookWnd", "MenuName", "OG Spellbook");
+    b.say("OG spellbook: the game's painted book, slots and buttons in your look");
+    Ok(())
+}
+
+/// The whole `<Kind item="name"> ... </Kind>` block (comments skipped).
+fn item_block(t: &str, item: &str) -> Option<(usize, usize)> {
+    let masked = crate::xml::latin1(&mask_comments(&crate::xml::to_latin1(t)));
+    let open = Regex::new(&format!(r#"<(\w+)\s+item\s*=\s*"{}"\s*>"#, regex::escape(item))).ok()?;
+    let c = open.captures(&masked)?;
+    let s = c.get(0)?.start();
+    let close = format!("</{}>", &c[1]);
+    let e = masked[s..].find(&close)? + s + close.len();
+    Some((s, e))
+}
+
+fn insert_before_end(b: &mut Builder, file: &str, snippet: &str) -> Result<()> {
+    let x = b.fs.xml(file)?;
+    let pos = x.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(x.t.len());
+    x.splice(pos, pos, &crate::xml::to_latin1(snippet));
+    Ok(())
+}

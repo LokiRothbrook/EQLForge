@@ -46,7 +46,7 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
 pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
     const SKIP: &[&str] = &[
         "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
-        "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
+        "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "OG spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
         "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
         "Gauge colors", "Pressed button text", "Hotbutton text", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window", "AA window panel",
         "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
@@ -68,6 +68,12 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     if kind == "spellbook" && r.spellbook.style == "stock" {
         // the game's own spellbook wears the rest of the look: the preview steps
         return preview_pipeline(r);
+    }
+    if kind == "spellbook" && r.spellbook.style == "og" {
+        // the game's book with the look's slots and buttons
+        let mut steps = preview_pipeline(r);
+        steps.extend(full_pipeline(r).into_iter().filter(|s| s.label == "OG spellbook" || s.label == "Spellbook page arrows"));
+        return steps;
     }
     if kind == "spellbook" {
         const BOOK: &[&str] = &["Galaxy spellbook", "Grimoire spellbook"];
@@ -169,6 +175,7 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     match r.spellbook.style.as_str() {
         "galaxy" => s.push(step("Galaxy spellbook", spellbook::galaxy)),
         "grimoire" => s.push(step("Grimoire spellbook", spellbook::grimoire)),
+        "og" => s.push(step("OG spellbook", spellbook::og)),
         _ => {}
     }
     if neon(&l.frames) && r.frames.pulse {

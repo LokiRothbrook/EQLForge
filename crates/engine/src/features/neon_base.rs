@@ -86,7 +86,9 @@ pub fn recolor_pass(b: &mut Builder) -> Result<()> {
         n += 1;
     }
     let mut m = 0;
-    for f in names.iter().filter(|f| HUESHIFT.iter().any(|p| glob_match(p, f))) {
+    // the OG spellbook keeps the game's book art as it is
+    let book = b.recipe.spellbook.style != "og";
+    for f in names.iter().filter(|f| book && HUESHIFT.iter().any(|p| glob_match(p, f))) {
         if let Some(t) = b.fs.texture(f) {
             N::hue_shift(&mut t.img, 0.76, 0.25, 0.85);
             t.touch();

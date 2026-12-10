@@ -771,7 +771,7 @@ impl Default for PlayerWindow {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Spellbook {
-    /// "stock", "galaxy" or "grimoire".
+    /// "stock", "galaxy", "grimoire" or "og" (the game's classic painted book).
     pub style: String,
     /// Grimoire page sigil (see `paint::sigils::SIGILS`); "" = the class's.
     pub sigil: String,

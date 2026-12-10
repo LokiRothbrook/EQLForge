@@ -1610,6 +1610,7 @@ function SpellbookSection(p: Props) {
   const styles: [string, string, string][] = [
     ["stock", "Game's own (your theme colors)", "The game's plain spellbook window, not one of the painted books. It takes the rest of your look: borders, title bar, background, text, buttons and spell slots."],
     ["galaxy", "Galaxy", "Nebula pages with constellations and glowing rings, in your colors (from the Neon skins)."],
+    ["og", "OG spellbook", "The game's classic painted book, with no border or title bar: the book is the window. Click the X on the book to close it. The spell slots, page arrows and buttons take your theme; the book stays the game's own art."],
     ["grimoire", "Fantasy grimoire", "A bound book: your window texture as the cover, dark vellum pages with a class sigil, metal rings (from the Heraldry, Reliquary and Mythos skins)."],
   ];
   return (
