@@ -119,7 +119,7 @@ Get the newest version from the [EQL Forge website](https://eqlforge.lokisoft.xy
 
 | System | File |
 |---|---|
-| Windows | `EQL.Forge_x.y.z_x64-setup.exe` (installer) |
+| Windows 10 or 11 | `EQL.Forge_x.y.z_x64-setup.exe` (installer). Windows 7 and 8 aren't supported. |
 | Linux | `.AppImage` (runs anywhere), `.deb` (Debian, Ubuntu, Mint) or `.rpm` (Fedora, openSUSE) |
 | macOS | `.dmg` |
 
