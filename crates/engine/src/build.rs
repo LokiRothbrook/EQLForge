@@ -347,7 +347,16 @@ impl Builder {
     /// Run every feature the recipe asks for.
     pub fn run(&mut self, progress: Progress) -> Result<()> {
         let steps = features::pipeline(&self.recipe);
-        self.run_steps(steps, progress)
+        self.run_steps(steps, progress)?;
+        // the game's own spellbook gets nothing from the look, so it's put
+        // back after every step (and the color passes) are done
+        if self.recipe.spellbook.style == "stock" {
+            if let Err(e) = features::spellbook::keep_game_book(self) {
+                self.warn(format!("Game's own spellbook skipped: {e:#}"));
+                self.skipped.push("Game's own spellbook".into());
+            }
+        }
+        Ok(())
     }
 
     /// Only what the preview scene shows.
