@@ -127,9 +127,6 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     if neon(&l.buttons) {
         s.push(step("Painting buttons", neon_base::buttons));
         s.push(step("Checkboxes", neon_ui::checkboxes));
-    }
-    // the game's own spellbook keeps its own page arrows (they're part of its book art)
-    if neon(&l.buttons) && r.spellbook.style != "stock" {
         s.push(step("Spellbook page arrows", spellbook::page_arrows));
     }
     let own = |id: &str| r.parts.get(id).map(|o| o.main.is_some() || o.accent.is_some()).unwrap_or(false);

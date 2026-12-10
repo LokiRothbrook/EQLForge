@@ -462,8 +462,8 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
     let (sw, sh) = (429u32, 400u32);
     let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let (mut w, c) = window(b, "WDT_Rounded", 397 + 10, 348 + 21 + 8, true, "Spellbook");
-    // the book art: the game's own pages, or the galaxy / grimoire painted over them
-    {
+    let styled = b.recipe.spellbook.style != "stock";
+    if styled {
         let mut book = RgbaImage::new(512, 363);
         for (f, cx, cy, ww, hh, tx, ty) in [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)] {
             if let Some(t) = b.fs.texture(f) {
@@ -501,6 +501,9 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
             text(&mut w, names[i % names.len()], (c.0 + nx + 2) as f32, (c.1 + ny + 1) as f32, 11.0, text_c, false);
         }
         i += 1;
+    }
+    if !styled {
+        text(&mut w, "Game's own: the plain window background", (c.0 + 70) as f32, (c.1 + 320) as f32, 12.0, (220, 214, 200), false);
     }
     ops::over_at(&mut im, &w, 11, 11);
     im
