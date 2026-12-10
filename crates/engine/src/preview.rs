@@ -565,7 +565,7 @@ fn og_book_scene(b: &mut Builder) -> RgbaImage {
         }
     }
     // the controls under the book
-    for (k, anim) in [("SBW_PageDown_Button", "SBW_LeftSplBkBtnNormal"), ("SBW_PageUp_Button", "SBW_RightSplBkBtnNormal"), ("SBW_ActionsButton", "A_EQActionsBtnNormal")] {
+    for (k, anim) in [("SBW_PageDown_Button", "EQLF_OGArrowLeftNormal"), ("SBW_PageUp_Button", "EQLF_OGArrowRightNormal"), ("SBW_ActionsButton", "A_EQActionsBtnNormal")] {
         if let (Some(&(x, y, ww, hh)), Some(p)) = (rects.get(k), piece(b, anim, 0)) {
             ops::over_at(&mut w, &ops::resize(&p, ww as u32, hh as u32), x, y);
         }

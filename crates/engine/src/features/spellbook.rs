@@ -509,6 +509,8 @@ pub fn og(b: &mut Builder) -> Result<()> {
         b.register_texture("eqlf_clear.tga", RgbaImage::new(4, 4), false)?;
         b.add_anim("EQLF_BookClear", &[("eqlf_clear.tga".into(), 0, 0, 4, 4, 1000)])?;
     }
+    // gilded page arrows that look like part of the book
+    og_arrows(b)?;
     let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
     let nl = x.nl;
     for (n, px, py, w, h) in OG_PIECES {
@@ -579,5 +581,118 @@ fn insert_before_end(b: &mut Builder, file: &str, snippet: &str) -> Result<()> {
     let x = b.fs.xml(file)?;
     let pos = x.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(x.t.len());
     x.splice(pos, pos, &crate::xml::to_latin1(snippet));
+    Ok(())
+}
+
+/// A page arrow for the OG book (18 x 32, pointing left): a gold arrowhead
+/// filled with the book's own corner filigree, a beveled rim and a lavender
+/// gem like the jewels on the covers, so it looks like part of the book.
+fn og_arrow(filigree: Option<&RgbaImage>, state: &str) -> RgbaImage {
+    const W: u32 = 18;
+    const H: u32 = 32;
+    const K: u32 = 8;
+    let (ww, hh) = (W * K, H * K);
+    let k = K as f32;
+    let p = |pts: &[(f32, f32)]| pts.iter().map(|&(x, y)| (x * k, y * k)).collect::<Vec<_>>();
+    let outer = p(&[(0.6, 16.0), (17.2, 0.8), (14.2, 16.0), (17.2, 31.2)]);
+    let inner = p(&[(3.2, 16.0), (15.0, 4.6), (12.6, 16.0), (15.0, 27.4)]);
+    let mask = |pts: &[(f32, f32)]| {
+        let mut c = Canvas::new(ww, hh, 1);
+        c.polygon(pts, Some([255; 4]), None, 1.0);
+        c.alpha()
+    };
+    let (mo, mi) = (mask(&outer), mask(&inner));
+    let shade = |c: [u8; 4], f: f32| [(c[0] as f32 * f).min(255.0) as u8, (c[1] as f32 * f).min(255.0) as u8, (c[2] as f32 * f).min(255.0) as u8, c[3]];
+    let gray = |c: [u8; 4]| {
+        let l = (c[0] as f32 * 0.3 + c[1] as f32 * 0.59 + c[2] as f32 * 0.11) as u8;
+        [l, l, (l as f32 * 1.05).min(255.0) as u8, c[3]]
+    };
+    let (bright, dim) = match state {
+        "flyby" => (1.22, false),
+        "pressed" => (0.8, false),
+        "disabled" => (0.62, true),
+        _ => (1.0, false),
+    };
+    let look = |c: [u8; 4]| {
+        let c = shade(c, bright);
+        if dim { gray(c) } else { c }
+    };
+    // a dark outline a pixel wider than the arrowhead
+    let mut c = Canvas::new(ww, hh, 1);
+    c.polygon(&outer, Some([36, 20, 10, 230]), Some([36, 20, 10, 230]), 2.0 * k);
+    let mut img = c.to_rgba();
+    // the beveled gold rim and the filigree inside it
+    let fil = filigree.map(|f| ops::resize(f, ww, hh));
+    let mut top = RgbaImage::new(ww, hh);
+    for (x, y, px) in top.enumerate_pixels_mut() {
+        let (o, i) = (mo.get_pixel(x, y)[0] as f32, mi.get_pixel(x, y)[0] as f32);
+        if o == 0.0 {
+            continue;
+        }
+        let t = y as f32 / hh as f32;
+        let rim = [(232.0 + (98.0 - 232.0) * t) as u8, (214.0 + (72.0 - 214.0) * t) as u8, (160.0 + (40.0 - 160.0) * t) as u8, 255];
+        let body = match &fil {
+            Some(f) => {
+                let q = f.get_pixel(x, y);
+                [(q[0] as f32 * 0.65 + 196.0 * 0.35) as u8, (q[1] as f32 * 0.65 + 170.0 * 0.35) as u8, (q[2] as f32 * 0.65 + 112.0 * 0.35) as u8, 255]
+            }
+            None => [176, 150, 98, 255],
+        };
+        let wi = i / 255.0;
+        let mix = |a: u8, b: u8| (a as f32 * (1.0 - wi) + b as f32 * wi) as u8;
+        let c = look([mix(rim[0], body[0]), mix(rim[1], body[1]), mix(rim[2], body[2]), 255]);
+        *px = Rgba([c[0], c[1], c[2], o as u8]);
+    }
+    ops::over(&mut img, &top);
+    // the gem
+    let mut c = Canvas::new(ww, hh, 1);
+    c.set_rgba(&img);
+    let (cx, cy, r) = (9.2 * k, 16.0 * k, 2.9 * k);
+    let gem: [u8; 4] = match state {
+        "flyby" => [205, 185, 245, 255],
+        "pressed" => [120, 100, 160, 255],
+        "disabled" => [110, 108, 116, 255],
+        _ => [150, 130, 190, 255],
+    };
+    let e = 0.8 * k;
+    c.ellipse([cx - r - e, cy - r - e, cx + r + e, cy + r + e], Some([60, 36, 18, 255]), None, 1.0);
+    c.ellipse([cx - r, cy - r, cx + r, cy + r], Some(gem), None, 1.0);
+    c.ellipse([cx - r * 0.55, cy - r * 0.65, cx - r * 0.05, cy - r * 0.15], Some([255, 255, 255, if dim { 60 } else { 170 }]), None, 1.0);
+    let full = c.to_rgba();
+    let mut out = Canvas::new(W, H, K);
+    out.set_rgba(&full);
+    out.finish()
+}
+
+/// Page arrow states: (state, image). PressedFlyby shares the pressed image.
+const OG_ARROW_STATES: [(&str, &str); 5] = [("Normal", "normal"), ("Flyby", "flyby"), ("Pressed", "pressed"), ("PressedFlyby", "pressed"), ("Disabled", "disabled")];
+
+/// Paint the OG arrows into their own texture and point the page buttons at them.
+fn og_arrows(b: &mut Builder) -> Result<()> {
+    let filigree = b.fs.texture("default_spellbook01.tga").map(|t| ops::crop(&t.orig, 3, 4, 20, 58));
+    let imgs = ["normal", "flyby", "pressed", "disabled"];
+    let mut atlas = RgbaImage::new(18 * 4, 64);
+    for (i, st) in imgs.iter().enumerate() {
+        let a = og_arrow(filigree.as_ref(), st);
+        ops::blit(&mut atlas, &a, i as i64 * 18, 0);
+        ops::blit(&mut atlas, &ops::flip_h(&a), i as i64 * 18, 32);
+    }
+    let tex = "eqlf_og_arrows.tga";
+    if !b.anims.contains_key("EQLF_OGArrowLeftNormal") {
+        b.register_texture(tex, atlas, false)?;
+        for (side, row) in [("Left", 0u32), ("Right", 32)] {
+            for (st, img) in OG_ARROW_STATES {
+                let col = imgs.iter().position(|v| *v == img).unwrap() as u32;
+                b.add_anim(&format!("EQLF_OGArrow{side}{st}"), &[(tex.into(), col * 18, row, 18, 32, 1000)])?;
+            }
+        }
+    }
+    let x = b.fs.xml("EQUI_SpellBookWnd.xml")?;
+    for (btn, side) in [("SBW_PageDown_Button", "Left"), ("SBW_PageUp_Button", "Right")] {
+        let Some(body) = x.body(btn) else { continue };
+        let r = Regex::new(&format!(r"SBW_{side}SplBkBtn(Normal|Flyby|PressedFlyby|Pressed|Disabled)\b")).unwrap();
+        let nb = r.replace_all(&body, |c: &regex::Captures| format!("EQLF_OGArrow{side}{}", &c[1])).to_string();
+        x.put_body(btn, &nb);
+    }
     Ok(())
 }
