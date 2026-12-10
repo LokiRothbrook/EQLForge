@@ -65,6 +65,10 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     if kind == "windows" {
         return vec![];
     }
+    if kind == "spellbook" && r.spellbook.style == "stock" {
+        // the game's own spellbook wears the rest of the look: the preview steps
+        return preview_pipeline(r);
+    }
     if kind == "spellbook" {
         const BOOK: &[&str] = &["Galaxy spellbook", "Grimoire spellbook"];
         return full_pipeline(r).into_iter().filter(|s| BOOK.contains(&s.label)).collect();

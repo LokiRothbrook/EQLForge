@@ -487,6 +487,13 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
     let mut i = 0;
     for (name, &(x, y, ww, hh)) in &rects {
         let Some(n) = name.strip_prefix("SBW_Spell").and_then(|v| v.parse::<usize>().ok()) else { continue };
+        // the game's own book shows its empty slots (the slot art from your look)
+        if !styled {
+            if let Some(slot) = piece(b, "A_RecessedBox", 0) {
+                let slot = ops::resize(&slot, ww as u32, hh as u32);
+                ops::over_at(&mut w, &slot, c.0 + x, c.1 + y);
+            }
+        }
         if n % 3 == 2 {
             continue; // leave a few empty, as in a real book
         }
@@ -503,7 +510,7 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
         i += 1;
     }
     if !styled {
-        text(&mut w, "Game's own: the plain window background", (c.0 + 70) as f32, (c.1 + 320) as f32, 12.0, (220, 214, 200), false);
+        text(&mut w, "Game's own spellbook, in your theme colors", (c.0 + 70) as f32, (c.1 + 320) as f32, 12.0, (220, 214, 200), false);
     }
     ops::over_at(&mut im, &w, 11, 11);
     im

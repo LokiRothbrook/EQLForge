@@ -1608,7 +1608,7 @@ function SpellbookSection(p: Props) {
   const auto = CLASS_SIGIL[cls] ?? "star";
   const autoName = SIGILS.find((x) => x[0] === auto)![1];
   const styles: [string, string, string][] = [
-    ["stock", "Game's own", "The plain window background."],
+    ["stock", "Game's own (your theme colors)", "The game's plain spellbook window, not one of the painted books. It takes the rest of your look: borders, title bar, background, text, buttons and spell slots."],
     ["galaxy", "Galaxy", "Nebula pages with constellations and glowing rings, in your colors (from the Neon skins)."],
     ["grimoire", "Fantasy grimoire", "A bound book: your window texture as the cover, dark vellum pages with a class sigil, metal rings (from the Heraldry, Reliquary and Mythos skins)."],
   ];
