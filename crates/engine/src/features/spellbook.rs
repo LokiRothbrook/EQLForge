@@ -671,11 +671,13 @@ const OG_ARROW_STATES: [(&str, &str); 5] = [("Normal", "normal"), ("Flyby", "fly
 fn og_arrows(b: &mut Builder) -> Result<()> {
     let filigree = b.fs.texture("default_spellbook01.tga").map(|t| ops::crop(&t.orig, 3, 4, 20, 58));
     let imgs = ["normal", "flyby", "pressed", "disabled"];
-    let mut atlas = RgbaImage::new(18 * 4, 64);
+    // one state per 32 px column on a power-of-two page (the game stretches
+    // other sizes, which squeezed two arrows into each button)
+    let mut atlas = RgbaImage::new(128, 64);
     for (i, st) in imgs.iter().enumerate() {
         let a = og_arrow(filigree.as_ref(), st);
-        ops::blit(&mut atlas, &a, i as i64 * 18, 0);
-        ops::blit(&mut atlas, &ops::flip_h(&a), i as i64 * 18, 32);
+        ops::blit(&mut atlas, &a, i as i64 * 32, 0);
+        ops::blit(&mut atlas, &ops::flip_h(&a), i as i64 * 32, 32);
     }
     let tex = "eqlf_og_arrows.tga";
     if !b.anims.contains_key("EQLF_OGArrowLeftNormal") {
@@ -683,7 +685,7 @@ fn og_arrows(b: &mut Builder) -> Result<()> {
         for (side, row) in [("Left", 0u32), ("Right", 32)] {
             for (st, img) in OG_ARROW_STATES {
                 let col = imgs.iter().position(|v| *v == img).unwrap() as u32;
-                b.add_anim(&format!("EQLF_OGArrow{side}{st}"), &[(tex.into(), col * 18, row, 18, 32, 1000)])?;
+                b.add_anim(&format!("EQLF_OGArrow{side}{st}"), &[(tex.into(), col * 32, row, 18, 32, 1000)])?;
             }
         }
     }
