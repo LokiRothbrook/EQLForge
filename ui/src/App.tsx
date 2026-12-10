@@ -210,7 +210,7 @@ export default function App() {
           <img src={icon} alt="" />
           <div>
             <div className="name">EQL Forge</div>
-            <div className="by">Lokisoft</div>
+            <div className="by">Lokisoft{info && <span className="ver">v{info.version}</span>}</div>
           </div>
         </div>
         {!welcome && (
