@@ -456,7 +456,7 @@ fn book_texture_sizes(b: &mut Builder) -> Result<()> {
 /// The book's size in the window: the game's classic layout stretches the
 /// 512 x 363 art by about 1.19.
 pub const OG_W: i64 = 610;
-pub const OG_H: i64 = 434;
+pub const OG_H: i64 = 400;
 /// Book pieces (StaticAnimation, x, y, w, h).
 pub const OG_PIECES: [(&str, i64, i64, i64, i64); 4] =
     [("SBW_SpellBook1", 0, 0, 305, 305), ("SBW_SpellBook2", 305, 0, 305, 305), ("SBW_SpellBook3", 0, 305, 305, 128), ("SBW_SpellBook4", 305, 305, 305, 128)];
@@ -465,6 +465,13 @@ const OG_SPELLS: [(i64, i64); 16] = [
     (102, 53), (222, 43), (102, 130), (222, 120), (102, 207), (222, 197), (102, 284), (222, 274),
     (344, 43), (464, 53), (344, 120), (464, 130), (344, 197), (464, 207), (344, 274), (464, 284),
 ];
+/// Page arrows (18 x 32) over the jewels on the left and right covers.
+pub const OG_ARROWS: [(i64, i64); 2] = [(6, 176), (584, 176)];
+/// Memorize and scribe bars (124 x 14), stacked at the top of the left page.
+pub const OG_GAUGES: [(i64, i64); 2] = [(104, 8), (104, 24)];
+/// Actions button (21 x 21) and "Always Open to Actions" (112 x 34) at the top of the right page.
+pub const OG_ACTIONS: (i64, i64) = (356, 12);
+pub const OG_TOGGLE: (i64, i64) = (382, 5);
 /// Dark ink for writing on the parchment.
 pub const OG_INK: Rgb = (44, 30, 16);
 /// The X painted on the book's top right corner (closes it).
@@ -520,15 +527,20 @@ pub fn og(b: &mut Builder) -> Result<()> {
         x.set_size(n, 40, 16);
         set_text_color(x, n, OG_INK);
     }
-    // controls under the book
-    x.set_loc("SBW_PageDown_Button", 16, 401);
-    x.set_size("SBW_PageDown_Button", 18, 32);
-    x.set_loc("SBW_PageUp_Button", OG_W - 34, 401);
-    x.set_size("SBW_PageUp_Button", 18, 32);
-    x.set_loc("SBW_Memorize_Gauge", 60, 402);
-    x.set_loc("SBW_Scribe_Gauge", 60, 418);
-    x.set_loc("SBW_ActionsButton", 384, 407);
-    x.set_loc("SBW_ActionsToggle", 410, 400);
+    // page arrows over the jewels in the middle of the covers' edges
+    for (n, (ax, ay)) in [("SBW_PageDown_Button", OG_ARROWS[0]), ("SBW_PageUp_Button", OG_ARROWS[1])] {
+        x.set_loc(n, ax, ay);
+        x.set_size(n, 18, 32);
+    }
+    // memorize and scribe bars at the top of the left page
+    for (n, (gx, gy)) in [("SBW_Memorize_Gauge", OG_GAUGES[0]), ("SBW_Scribe_Gauge", OG_GAUGES[1])] {
+        x.set_loc(n, gx, gy);
+        set_text_color(x, n, OG_INK);
+    }
+    // actions button and checkbox at the top of the right page
+    x.set_loc("SBW_ActionsButton", OG_ACTIONS.0, OG_ACTIONS.1);
+    x.set_loc("SBW_ActionsToggle", OG_TOGGLE.0, OG_TOGGLE.1);
+    set_text_color(x, "SBW_ActionsToggle", OG_INK);
     // the X painted on the book closes it
     let (cx, cy, cw, ch) = OG_CLOSE;
     x.set_loc("SBW_DoneButton", cx, cy);

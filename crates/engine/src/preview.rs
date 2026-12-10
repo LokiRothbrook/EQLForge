@@ -571,17 +571,18 @@ fn og_book_scene(b: &mut Builder) -> RgbaImage {
         }
     }
     let gauge = piece(b, "A_GaugeBackground", 0);
-    for (y, label) in [(402i64, "Memorization"), (418, "Scribing")] {
+    for (&(gx, gy), label) in crate::features::spellbook::OG_GAUGES.iter().zip(["Memorization", "Scribing"]) {
         if let Some(g) = &gauge {
-            ops::over_at(&mut w, &ops::resize(g, 124, 8), 60, y + 6);
+            ops::over_at(&mut w, &ops::resize(g, 124, 8), gx, gy + 6);
         }
-        text(&mut w, label, 62.0, (y - 2) as f32, 10.0, (230, 226, 216), false);
+        text(&mut w, label, (gx + 2) as f32, (gy - 2) as f32, 10.0, OG_INK, false);
     }
     if let Some(&(x, y, _, hh)) = rects.get("SBW_ActionsToggle") {
         if let Some(c) = piece(b, "A_CheckBoxNormal_Double", 0) {
             ops::over_at(&mut w, &c, x, y + (hh - c.height() as i64) / 2);
         }
-        text(&mut w, "Always Open to Actions", (x + 22) as f32, (y + hh / 2 - 7) as f32, 11.0, (230, 226, 216), false);
+        text(&mut w, "Always Open", (x + 20) as f32, (y + 3) as f32, 11.0, OG_INK, false);
+        text(&mut w, "to Actions", (x + 20) as f32, (y + 17) as f32, 11.0, OG_INK, false);
     }
     ops::over_at(&mut im, &w, pad, pad);
     im
