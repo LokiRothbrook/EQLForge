@@ -380,11 +380,16 @@ pub struct Gauges {
     pub hp: String,
     pub mana: String,
     pub endurance: String,
+    /// Casting, experience and AA bars; None = the color they'd have anyway
+    /// (the game's own, or the palette's with segmented bars).
+    pub casting: Option<String>,
+    pub exp: Option<String>,
+    pub aa: Option<String>,
 }
 
 impl Default for Gauges {
     fn default() -> Self {
-        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into() }
+        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None }
     }
 }
 

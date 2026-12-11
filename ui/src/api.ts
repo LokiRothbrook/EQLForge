@@ -17,7 +17,7 @@ export interface TextureColors { base: string; dark: string; detail: string; det
 export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
 export interface TitleBars { color: string | null; brightness: number; buttonColor?: string | null }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string; ornateDeco: string; ornateCorner: string }
-export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string }
+export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null }
 export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
 export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
@@ -100,6 +100,8 @@ export const api = {
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
   startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) => invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
   fantasyTiles: (recipe: Recipe) => invoke<TextureTile[]>("fantasy_tiles", { recipe }),
+  /** Casting, experience and AA bar colors when none is picked. */
+  barDefaults: (recipe: Recipe) => invoke<string[]>("bar_defaults", { recipe }),
   metalTones: (recipe: Recipe, choices: string[]) => invoke<string[][]>("metal_tones", { recipe, choices }),
   textureColors: (recipe: Recipe) => invoke<TextureColors & { detailAmount: number }>("texture_colors", { recipe }),
   backgroundTiles: (recipe: Recipe) => invoke<BackgroundTile[]>("background_tiles", { recipe }),

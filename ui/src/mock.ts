@@ -113,6 +113,7 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     }
     case "ui_files": return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }, { label: "Alt (qeynos)", file: "UI_Alt_qeynos.ini" }];
     case "reset_window_layouts": return (_args.files as string[]).length;
+    case "bar_defaults": return ["#820082", "#dc9600", "#339633"];
     case "metal_tones": return (_args.choices as string[]).map((c) => { const h = c.startsWith("#") ? c : c === "follow-accent" ? _args.recipe.palette.accent : c === "follow" ? _args.recipe.palette.main : "#c89640"; return ["#1a1208", h, h, "#fff4d0"]; });
     case "fantasy_tiles": return ([["leather", "Worn leather"], ["marble", "Veined marble"], ["plate", "Hammered plate"], ["stone", "Cracked stone"], ["bark", "Mossy bark"], ["wood", "Lacquered wood"], ["damask", "Damask cloth"], ["hide", "Painted hide"], ["starchart", "Star chart"], ["fur", "Striped fur"]] as const).map(([id, label]) => ({ id, label, desc: "", detailName: "Detail", hasDetail2: id === "hide", natural: ["bark", "fur", "hide"].includes(id), best: id === "bark" ? ["fantasy-druid"] : id === "leather" ? ["fantasy-warrior", "fantasy-ranger", "fantasy-rogue"] : [], thumb: realShot(id, "tiles") ?? previewSvg }));
     case "texture_colors": return { base: "#482a1c", dark: "#160c08", detail: "#dc2424", detail2: "#96361e", detailAmount: 1 };

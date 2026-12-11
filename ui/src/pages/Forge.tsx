@@ -624,16 +624,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
               ["neon", "Segmented", "Glossy bars with segment lines and a framed background."],
               ["liquid", "Liquid", "Sloshing surface and rising bubbles in your bar colors."],
             ]} />
-          <div className="card">
-            <h3>Bar colors</h3>
-            <p className="small muted">Your health color is also used for pet health bars, so every health bar matches.</p>
-            <div className="row" style={{ marginTop: 10 }}>
-              <ColorInput label="Health" value={r.gauges.hp} onChange={(v) => set({ gauges: { ...r.gauges, hp: v } })} />
-              <ColorInput label="Mana" value={r.gauges.mana} onChange={(v) => set({ gauges: { ...r.gauges, mana: v } })} />
-              <ColorInput label="Endurance" value={r.gauges.endurance} onChange={(v) => set({ gauges: { ...r.gauges, endurance: v } })} />
-              <button className="btn small" onClick={async () => { const d = await api.defaultRecipe(); set({ gauges: { ...r.gauges, hp: d.gauges.hp, mana: d.gauges.mana, endurance: d.gauges.endurance } }); }}>Reset</button>
-            </div>
-          </div>
+          <BarColors {...p} />
           </>
         );
       case "frames":
@@ -1599,6 +1590,41 @@ const CLASS_SIGIL: Record<string, string> = {
   warrior: "swords", cleric: "sun", paladin: "shield", ranger: "bow", shadowknight: "helm", druid: "leaf", monk: "fist", bard: "lute",
   rogue: "daggers", shaman: "totem", necromancer: "skull", wizard: "star", magician: "elements", enchanter: "eye", beastlord: "claws", berserker: "axes",
 };
+
+function BarColors(p: Props) {
+  const r = p.recipe;
+  const g = r.gauges;
+  const setG = (o: Partial<typeof g>) => p.setRecipe({ ...r, gauges: { ...g, ...o } });
+  // what the casting, experience and AA bars look like until a color is picked
+  const [auto, setAuto] = useState(["#820082", "#dc9600", "#339633"]);
+  const look = JSON.stringify([r.look.gauges, r.look.text, r.palette]);
+  useEffect(() => {
+    let live = true;
+    api.barDefaults(r).then((v) => { if (live) setAuto(v); }).catch(() => {});
+    return () => { live = false; };
+  }, [look]);
+  const reset = async () => {
+    const d = (await api.defaultRecipe()).gauges;
+    setG({ hp: d.hp, mana: d.mana, endurance: d.endurance, casting: null, exp: null, aa: null });
+  };
+  return (
+    <div className="card">
+      <h3>Bar colors</h3>
+      <p className="small muted">Your health color is also used for pet health bars, so every health bar matches. The casting bar is the one that covers your mana bar while you cast. Each color is used in every window that shows that bar.</p>
+      <div className="row" style={{ marginTop: 10 }}>
+        <ColorInput label="Health" value={g.hp} onChange={(v) => setG({ hp: v })} />
+        <ColorInput label="Mana" value={g.mana} onChange={(v) => setG({ mana: v })} />
+        <ColorInput label="Endurance" value={g.endurance} onChange={(v) => setG({ endurance: v })} />
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <ColorInput label="Casting" value={g.casting ?? auto[0]} onChange={(v) => setG({ casting: v })} />
+        <ColorInput label="Experience" value={g.exp ?? auto[1]} onChange={(v) => setG({ exp: v })} />
+        <ColorInput label="AA" value={g.aa ?? auto[2]} onChange={(v) => setG({ aa: v })} />
+        <button className="btn small" onClick={reset}>Reset</button>
+      </div>
+    </div>
+  );
+}
 
 function SpellbookSection(p: Props) {
   const r = p.recipe;

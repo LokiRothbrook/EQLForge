@@ -234,7 +234,13 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     text(&mut pw, "Xaelin", c.0 as f32 + 6.0, c.1 as f32 + 4.0, 12.0, (240, 236, 250), true);
     for (i, (tint, frac)) in [(hp_t, 0.82), (mana, 0.64), (end, 0.93)].iter().enumerate() {
         let gg = gauge(b, (c.2 - c.0 - 12) as u32, 10, *frac, *tint);
-        ops::over_at(&mut pw, &gg, c.0 + 6, c.1 + 24 + i as i64 * 16);
+        ops::over_at(&mut pw, &gg, c.0 + 6, c.1 + 22 + i as i64 * 13);
+    }
+    // casting, experience and AA side by side under them
+    let w3 = (c.2 - c.0 - 12 - 8) / 3;
+    for (i, (tint, frac)) in crate::features::tints::bar_colors(&b.recipe).into_iter().zip([0.7, 0.45, 0.6]).enumerate() {
+        let gg = gauge(b, w3 as u32, 10, frac, tint);
+        ops::over_at(&mut pw, &gg, c.0 + 6 + i as i64 * (w3 + 4), c.1 + 61);
     }
     ops::over_at(&mut im, &pw, 16, 16);
 

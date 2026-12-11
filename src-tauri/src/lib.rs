@@ -170,6 +170,12 @@ fn texture_colors(recipe: Recipe) -> TextureColorsOut {
     TextureColorsOut { base: to_hex(c.base), dark: to_hex(c.dark), detail: to_hex(c.detail), detail2: to_hex(c.detail2), detail_amount: c.detail_amount }
 }
 
+/// The casting, experience and AA bar colors when none is picked, for the swatches.
+#[tauri::command]
+fn bar_defaults(recipe: Recipe) -> Vec<String> {
+    eqlforge_engine::features::tints::default_bar_colors(&recipe).into_iter().map(eqlforge_engine::color::to_hex).collect()
+}
+
 /// The four tones (dark to highlight) of each metal choice, for swatches.
 #[tauri::command]
 fn metal_tones(recipe: Recipe, choices: Vec<String>) -> Vec<Vec<String>> {
@@ -761,6 +767,7 @@ pub fn run() {
             fantasy_tiles,
             texture_colors,
             metal_tones,
+            bar_defaults,
             ui_files,
             reset_window_layouts,
             load_forged_recipe,

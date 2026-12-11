@@ -148,8 +148,88 @@ pub fn user_gauge_colors(b: &mut Builder, stock: bool) -> usize {
         map.insert(ENDURANCE, end);
     }
     map.retain(|k, v| k != v);
-    if map.is_empty() {
-        return 0;
+    let mut n = 0;
+    if !map.is_empty() {
+        n += each_xml(b, |x| x.replace_all(FILL, |c| map.get(&rgb_of(c)).map(|to| fill_with(c, *to))));
     }
-    each_xml(b, |x| x.replace_all(FILL, |c| map.get(&rgb_of(c)).map(|to| fill_with(c, *to))))
+    let picks: Vec<(u32, Rgb)> = [(CASTING, &g.casting), (EXP, &g.exp), (AA, &g.aa)]
+        .into_iter()
+        .filter_map(|(t, c)| Some((t, parse_hex(c.as_deref()?)?)))
+        .collect();
+    if !picks.is_empty() {
+        n += each_xml(b, |x| tint_types(x, &picks));
+    }
+    n
+}
+
+/// What the game calls the casting, experience and AA bars (a gauge's EQType).
+const CASTING: u32 = 7;
+const EXP: u32 = 4;
+const AA: u32 = 5;
+
+/// Give every gauge of these EQTypes its own fill color, in any window.
+fn tint_types(x: &mut crate::xml::XFile, picks: &[(u32, Rgb)]) -> usize {
+    let eq = rx(r"<EQType>\s*(\d+)\s*</EQType>");
+    let fill = rx(FILL);
+    x.replace_all(r#"(<Gauge\s+item\s*=\s*"[^"]+"\s*>)(.*?)(</Gauge>)"#, |c| {
+        let body = c.get(2).unwrap().as_bytes();
+        let t: u32 = cap(&eq.captures(body)?, 1).parse().ok()?;
+        let to = picks.iter().find(|p| p.0 == t)?.1;
+        if !fill.is_match(body) {
+            return None;
+        }
+        let nb = fill.replacen(body, 1, |fc: &regex::bytes::Captures| crate::xml::to_latin1(&fill_with(fc, to)));
+        Some(format!("{}{}{}", cap(c, 1), crate::xml::latin1(&nb), cap(c, 3)))
+    })
+}
+
+/// The colors the casting, experience and AA bars get when none is picked:
+/// the game's own, or the neon tints with segmented bars, through the palette
+/// whenever the build recolors the windows' XML.
+pub fn default_bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 3] {
+    let mut out: [Rgb; 3] = [(130, 0, 130), (220, 150, 0), (51, 150, 51)];
+    let neon = r.look.gauges == "neon";
+    if neon {
+        let m = tint_map();
+        out = out.map(|c| m.get(&c).copied().unwrap_or(c));
+    }
+    let remap = r.palette.remap();
+    if (neon || r.look.text == "neon") && !remap.is_identity() {
+        out = out.map(|c| remap.remap_rgb(c, true));
+    }
+    out
+}
+
+/// The casting, experience and AA bar colors as built: picked or default.
+pub fn bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 3] {
+    let d = default_bar_colors(r);
+    let g = &r.gauges;
+    let pick = |c: &Option<String>, d: Rgb| c.as_deref().and_then(parse_hex).unwrap_or(d);
+    [pick(&g.casting, d[0]), pick(&g.exp, d[1]), pick(&g.aa, d[2])]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picked_bar_colors_follow_the_bar_not_its_old_color() {
+        let gauge = |n: &str, t: u32| format!("<Gauge item=\"{n}\"><EQType>{t}</EQType><FillTint><R>9</R><G>9</G><B>9</B></FillTint><LinesFillTint><R>9</R><G>9</G><B>9</B></LinesFillTint></Gauge>");
+        let t = format!("<XML>{}{}{}</XML>", gauge("Cast", 7), gauge("Mana", 2), gauge("Exp", 4));
+        let mut x = crate::xml::XFile::new("t.xml", t.into_bytes());
+        assert_eq!(tint_types(&mut x, &[(CASTING, (1, 2, 3))]), 1);
+        let s = x.text();
+        assert!(s.contains("<EQType>7</EQType><FillTint><R>1</R><G>2</G><B>3</B></FillTint><LinesFillTint><R>9</R>"));
+        assert_eq!(s.matches("<FillTint><R>9</R>").count(), 2);
+    }
+
+    #[test]
+    fn unpicked_bars_keep_the_games_colors() {
+        let mut r = crate::recipe::Recipe::default();
+        r.look.gauges = "stock".into();
+        r.look.text = "stock".into();
+        assert_eq!(bar_colors(&r), [(130, 0, 130), (220, 150, 0), (51, 150, 51)]);
+        r.gauges.exp = Some("#102030".into());
+        assert_eq!(bar_colors(&r)[1], (16, 32, 48));
+    }
 }
