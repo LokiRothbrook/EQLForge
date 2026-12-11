@@ -1069,6 +1069,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "eqlforge-engine",
+ "glib",
  "image",
  "rayon",
  "serde",

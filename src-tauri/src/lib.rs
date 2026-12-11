@@ -1,6 +1,9 @@
 //! Lokisoft EQL Forge — desktop shell. All real work happens in the engine;
 //! these commands are thin wrappers the React UI calls.
 
+#[cfg(target_os = "linux")]
+mod desktop_id;
+
 use base64::Engine as _;
 use eqlforge_engine::{features, install, recipe, settings, Recipe};
 use serde::{Deserialize, Serialize};
@@ -718,6 +721,8 @@ pub fn run() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    #[cfg(target_os = "linux")]
+    desktop_id::set();
     let args: Vec<String> = std::env::args().collect();
     tauri::Builder::default()
         // a second launch (double-clicking a .eqlforge file while the app is
@@ -734,7 +739,8 @@ pub fn run() {
         .manage(StartupFile(std::sync::Mutex::new(eqlforge_arg(&args))))
         .setup(|app| {
             // sharp icon for the taskbar / Alt-Tab on Windows and X11 (KDE and
-            // GNOME on Wayland use the installed .desktop entry's icon instead)
+            // GNOME on Wayland use the installed .desktop entry's icon instead,
+            // see desktop_id)
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png")) {
                     let _ = w.set_icon(icon);
