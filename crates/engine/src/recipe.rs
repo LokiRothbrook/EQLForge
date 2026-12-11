@@ -1161,7 +1161,7 @@ impl Recipe {
 
     /// Images the recipe needs that aren't on disk.
     pub fn missing_images(&self) -> Vec<String> {
-        let mut v: Vec<String> = self.images().into_iter().map(|(_, p)| p).filter(|p| !std::path::Path::new(p).is_file()).collect();
+        let mut v: Vec<String> = self.images().into_iter().map(|(_, p)| p).filter(|p| !crate::disk::is_file(std::path::Path::new(p))).collect();
         if self.background.material == "custom" && self.background.image.is_none() {
             v.push("no image chosen".into());
         }
@@ -1175,7 +1175,7 @@ impl Recipe {
         let mut assets = vec![];
         if let Some(src) = self.images().into_iter().find(|(w, _)| *w == "background").map(|(_, p)| p) {
             let sp = std::path::PathBuf::from(&src);
-            if sp.is_file() {
+            if crate::disk::is_file(&sp) {
                 let ext = sp.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
                 let rel = format!("{ASSET_DIR}/background.{ext}");
                 assets.push((rel.clone(), sp));
@@ -1214,7 +1214,8 @@ impl Recipe {
     pub fn keep_library_images(&mut self, library: &std::path::Path) {
         if let Some(p) = &self.background.image {
             let p = std::path::Path::new(p);
-            let inside = p.is_absolute()
+            // (`is_absolute` is never true in the browser; `library` itself is absolute)
+            let inside = p.has_root()
                 && p.components().all(|c| !matches!(c, std::path::Component::ParentDir))
                 && p.starts_with(library);
             if !inside {
@@ -1235,13 +1236,13 @@ pub fn import_image(src: &std::path::Path, library: &std::path::Path) -> anyhow:
 /// Store image bytes in the app's library (checked to be a real image first).
 pub fn import_image_bytes(data: &[u8], ext: &str, library: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
     use sha2::{Digest, Sha256};
-    image::load_from_memory(data).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
+    // by its extension: a TGA can't be told from its contents
+    crate::img::io::decode_texture(data, &std::path::Path::new("image").with_extension(ext)).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
     let ext = ext.to_ascii_lowercase();
     let ext = if !ext.is_empty() && ext.len() <= 5 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "png".into() };
-    std::fs::create_dir_all(library)?;
     let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(&data)[..8])));
-    if !dst.is_file() {
-        std::fs::write(&dst, data)?;
+    if !crate::disk::is_file(&dst) {
+        crate::disk::write(&dst, data)?;
     }
     Ok(dst)
 }
@@ -1334,5 +1335,16 @@ mod tests {
         assert_eq!(n.look, Look::neon());
         assert_eq!(n.version, RECIPE_VERSION);
         assert_eq!(r.bags.inventory.len(), 12);
+    }
+
+    #[test]
+    fn imports_tga_images() {
+        let tmp = std::env::temp_dir().join(format!("eqlf-tga-{}", std::process::id()));
+        let tga = crate::img::io::encode_tga(&image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 255])));
+        let p = import_image_bytes(&tga, "TGA", &tmp).unwrap();
+        assert_eq!(p.extension().unwrap(), "tga");
+        assert!(import_image_bytes(b"not an image", "tga", &tmp).is_err());
+        assert!(import_image_bytes(b"not an image", "png", &tmp).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

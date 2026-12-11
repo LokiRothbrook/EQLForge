@@ -10,7 +10,10 @@ use anyhow::{bail, Result};
 use image::RgbaImage;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
 /// Progress callback: (fraction 0..1, message).
 pub type Progress<'a> = &'a mut dyn FnMut(f32, &str);

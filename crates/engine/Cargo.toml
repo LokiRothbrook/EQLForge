@@ -17,6 +17,7 @@ rand_pcg = "0.3"
 rand_distr = "0.4"
 regex = "1"
 once_cell = "1"
+base64 = "0.22"
 rayon = "1"
 sha2 = "0.10"
 hex = "0.4"
@@ -27,3 +28,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = "1"

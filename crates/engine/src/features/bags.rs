@@ -542,8 +542,19 @@ pub struct OutputFile {
 
 /// Bag sizes from a `/outputfile inventory` file (Name_server-Inventory.txt).
 pub fn read_outputfile(path: &Path) -> Result<OutputFile> {
-    let raw = std::fs::read(path)?;
-    let t = crate::xml::latin1(&raw);
+    let modified = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default();
+    let mut o = parse_outputfile(&path.file_name().unwrap().to_string_lossy(), &std::fs::read(path)?)?;
+    o.file = path.to_string_lossy().to_string();
+    o.modified = modified;
+    Ok(o)
+}
+
+/// The same from the file's name and contents (no path or date).
+pub fn parse_outputfile(name: &str, raw: &[u8]) -> Result<OutputFile> {
+    let t = crate::xml::latin1(raw);
     let mut inv = vec![0u8; 12];
     let mut bank = vec![0u8; BANK_SLOTS];
     let mut inv_names = vec![String::new(); 12];
@@ -576,13 +587,8 @@ pub fn read_outputfile(path: &Path) -> Result<OutputFile> {
     if !found {
         anyhow::bail!("That file has no bag information. Make it in game with /outputfile inventory");
     }
-    let name = path.file_name().unwrap().to_string_lossy().to_string();
     let character = name.trim_end_matches("-Inventory.txt").replace('_', " (") + ")";
-    let modified = std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_default();
-    Ok(OutputFile { file: path.to_string_lossy().to_string(), character, modified, inventory: inv, bank, inventory_bags: inv_names, bank_bags: bank_names })
+    Ok(OutputFile { file: name.to_string(), character, modified: String::new(), inventory: inv, bank, inventory_bags: inv_names, bank_bags: bank_names })
 }
 
 /// Every `*-Inventory.txt` in the game folder, newest first.

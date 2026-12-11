@@ -1,10 +1,11 @@
 // Typed wrappers around the Tauri commands in src-tauri/src/lib.rs.
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { mockInvoke } from "./mock";
+import { webPlatform } from "./platform";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
-  inTauri ? tauriInvoke<T>(cmd, args) : (mockInvoke(cmd, args) as Promise<T>);
+  inTauri ? tauriInvoke<T>(cmd, args) : ((webPlatform()?.invoke(cmd, args) ?? mockInvoke(cmd, args)) as Promise<T>);
 
 /** Art per part: "stock" = the game's own, "line" (borders only), "tinted" (window art only), "neon". */
 export interface Look {

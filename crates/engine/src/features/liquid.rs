@@ -35,7 +35,8 @@ struct Bubble {
 
 fn bubbles(variant: usize) -> Vec<Bubble> {
     let mut rng = rand_pcg::Pcg64::seed_from_u64(if variant == 0 { 11 } else { 11 + 97 * variant as u64 });
-    let nb = rng.gen_range(5..=8usize);
+    // u64, not usize: the 32-bit browser build must draw the same bubbles
+    let nb = rng.gen_range(5..=8u64) as usize;
     let loop_s = FRAMES as f32 * COPY_MS[variant] as f32 / 1000.0;
     let mut spots: Vec<f32> = vec![];
     for _ in 0..400 {

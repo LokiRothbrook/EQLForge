@@ -12,7 +12,7 @@ use image::RgbaImage;
 use std::path::Path;
 
 pub fn read_texture(path: &Path) -> Result<RgbaImage> {
-    let data = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let data = crate::disk::read(path).with_context(|| format!("reading {}", path.display()))?;
     decode_texture(&data, path)
 }
 

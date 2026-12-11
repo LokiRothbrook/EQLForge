@@ -1067,11 +1067,8 @@ name = "eqlforge"
 version = "1.2.2"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
  "eqlforge-engine",
  "glib",
- "image",
- "rayon",
  "serde",
  "serde_json",
  "tauri",
@@ -1100,6 +1097,7 @@ version = "1.2.2"
 dependencies = [
  "ab_glyph",
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "dirs 5.0.1",
  "hex",
@@ -1115,8 +1113,22 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tiny-skia",
+ "web-time",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "eqlforge-web"
+version = "1.2.2"
+dependencies = [
+ "anyhow",
+ "eqlforge-engine",
+ "getrandom 0.2.17",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1500,8 +1512,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]

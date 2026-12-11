@@ -78,7 +78,7 @@ pub fn analyze(img: &RgbaImage) -> ImageReport {
 }
 
 pub fn analyze_file(path: &Path) -> Result<ImageReport> {
-    let img = image::open(path).with_context(|| format!("can't open {}", path.display()))?.to_rgba8();
+    let img = crate::img::io::read_texture(path).with_context(|| format!("can't open {}", path.display()))?;
     Ok(analyze(&img))
 }
 
@@ -167,7 +167,7 @@ pub fn load_custom_background(b: &mut Builder) -> Result<Option<RgbaImage>> {
         return Ok(None);
     }
     let Some(path) = bg.image else { return Ok(None) };
-    let img = image::open(&path).with_context(|| format!("can't open background image {path}"))?.to_rgba8();
+    let img = crate::img::io::read_texture(Path::new(&path)).with_context(|| format!("can't open background image {path}"))?;
     let mut t = prepare(&img, TILE, &Prep::default());
     let k = bg.brightness.clamp(0.3, 2.0);
     for p in t.pixels_mut() {

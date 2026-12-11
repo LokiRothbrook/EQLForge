@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { listen } from "@tauri-apps/api/event";
+import { isWeb, listen, pickFile, webPlatform } from "../platform";
 import { api, AppInfo, BuildReport, Group, InstallInfo, PalettePreset, Recipe, WindowLook, errText } from "../api";
 import { skippedText } from "../buildNotes";
 import { askUser, Check, ColorInput } from "../widgets";
@@ -83,6 +83,7 @@ export default function Forge(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }); }, [step, section]);
   const ready = !!p.install?.ok;
+  const web = webPlatform();
   // a new UI counts as unsaved even before it's changed
   const unsaved = p.dirty || !p.savedId;
   const impl = (k: string) => p.info.implemented.includes(k);
@@ -105,12 +106,12 @@ export default function Forge(props: Props) {
         <div className="editing">
           <div className="faint small">Editing</div>
           <div className="ellipsis" title={p.recipe.name}>{p.recipe.name}</div>
-          <div className={`small ${unsaved ? "warnc" : "faint"}`}>{unsaved ? (p.savedId ? "● Unsaved changes" : "● New, not saved yet") : "Saved"}</div>
-          {!p.dirty && p.notBuilt && <div className="small warnc">● {p.neverBuilt ? "Not built yet" : "Saved changes not built yet"}</div>}
-          {!p.dirty && p.savedId && !p.notBuilt && <div className="small okc">● Built</div>}
+          {web ? <div className="small faint">Kept in this browser</div> : <div className={`small ${unsaved ? "warnc" : "faint"}`}>{unsaved ? (p.savedId ? "● Unsaved changes" : "● New, not saved yet") : "Saved"}</div>}
+          {!web && !p.dirty && p.notBuilt && <div className="small warnc">● {p.neverBuilt ? "Not built yet" : "Saved changes not built yet"}</div>}
+          {!web && !p.dirty && p.savedId && !p.notBuilt && <div className="small okc">● Built</div>}
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
-            <button className="btn small" disabled={!unsaved || saving || nameBad} title={nameBad ? "Fix the name of your UI first" : undefined} onClick={async () => { setSaving(true); await p.save(); setSaving(false); }}>Save</button>
-            <button className="btn small primary" disabled={!ready || saving || !canGo} title={canGo ? "Save, then build it into the game folder" : gateHint} onClick={async () => {
+            {!web && <button className="btn small" disabled={!unsaved || saving || nameBad} title={nameBad ? "Fix the name of your UI first" : undefined} onClick={async () => { setSaving(true); await p.save(); setSaving(false); }}>Save</button>}
+            <button className="btn small primary" disabled={!ready || saving || !canGo} title={!canGo ? gateHint : web ? "Build it and get your files" : "Save, then build it into the game folder"} onClick={async () => {
               setSaving(true);
               const ok = !unsaved || (await p.save());
               setSaving(false);
@@ -130,7 +131,7 @@ export default function Forge(props: Props) {
             ))}
           </div>
         )}
-        <StepBtn n={3} label="Build & install" sub="Write your UI" active={step === "build"} done={false} disabled={!canGo} onClick={() => go("build")} />
+        <StepBtn n={3} label={web ? "Build & download" : "Build & install"} sub={web ? "Get your files" : "Write your UI"} active={step === "build"} done={false} disabled={!canGo} onClick={() => go("build")} />
         </div>
       </aside>
 
@@ -139,7 +140,9 @@ export default function Forge(props: Props) {
           <div className="section">
             {ready && missing.length > 0 && (
               <div className="notice bad">
-                Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.
+                {web
+                  ? (p.recipe.background.image ? "Your background image isn't kept when the page is closed. Choose it again, or pick another background, before you build." : "You haven't chosen your background image yet. Choose one, or pick another background, before you build.")
+                  : <>Your custom background image is missing ({missing.join(", ")}). The preview uses the nebula instead, and building is blocked until you fix it.</>}
                 <div className="row" style={{ marginTop: 8 }}>
                   <button className="btn small" onClick={() => { setStep("customize"); setSection("background"); }}>Fix it in Backgrounds</button>
                 </div>
@@ -147,7 +150,7 @@ export default function Forge(props: Props) {
             )}
             {step === "look" && <LookStep {...p} picked={picked} onPicked={() => setLookPicked(true)} />}
             {step === "customize" && <Customize {...p} section={section} impl={impl} />}
-            {step === "build" && <BuildStep {...p} autoBuild={autoBuild} />}
+            {step === "build" && (web ? <web.Build recipe={p.recipe} autoBuild={autoBuild} nameProblems={nameProblems(p)} /> : <BuildStep {...p} autoBuild={autoBuild} />)}
           </div>
         </div>
         {(() => {
@@ -167,7 +170,7 @@ export default function Forge(props: Props) {
                 <button className="btn" title="Opt-in options that are still being tested" onClick={() => setSection("experimental")}>Experimental</button>
               )}
               {step === "build" && p.done && (
-                <button className="btn primary" title="Back to My UIs" onClick={() => p.done?.()}>Done ✓</button>
+                <button className="btn primary" title={web ? "Back to the first page" : "Back to My UIs"} onClick={() => p.done?.()}>{web ? "Back to start" : "Done ✓"}</button>
               )}
               {step !== "build" && (
                 <button className="btn primary" disabled={step === "look" && !canGo} onClick={() => {
@@ -177,7 +180,7 @@ export default function Forge(props: Props) {
                   } else if (toBuild) setStep("build");
                   else if (next) setSection(next.id);
                 }}>
-                  {step === "look" ? "Next: customize" : toBuild ? "Next: build & install" : `Next: ${next!.label}`} ›
+                  {step === "look" ? "Next: customize" : toBuild ? (web ? "Next: build & download" : "Next: build & install") : `Next: ${next!.label}`} ›
                 </button>
               )}
             </div>
@@ -744,7 +747,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
         return (
           <div className="card">
             <h3>Cursors</h3>
-            <SystemCursorNotice game={p.game} />
+            {isWeb() ? <div className="notice small">If your new cursors don't show in game, turn off <b>Use system cursor</b> in the game's options.</div> : <SystemCursorNotice game={p.game} />}
             <div className="row">
               {[["stock", "Game's own"], ["neon", "Neon set"], ["fantasy", "Fantasy set"]].map(([s, l]) => (
                 <label key={s} className="check"><input type="radio" checked={r.cursors.set === s || (s === "neon" && r.cursors.set === "custom")} onChange={() => set({ cursors: { ...r.cursors, set: s } })} />{l}</label>
@@ -1284,8 +1287,8 @@ function BackgroundSection(p: Props) {
   const [report, setReport] = useState<import("../api").ImageReport | null>(null);
 
   const pickImage = async () => {
-    const f = await open({ filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "tga", "bmp"] }] });
-    if (typeof f !== "string") return;
+    const f = await pickFile({ filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "tga", "bmp"] }] });
+    if (!f) return;
     try {
       setReport(await api.analyzeImage(f));
       // a copy goes into EQL Forge's own image folder, so moving or deleting
@@ -1327,7 +1330,7 @@ function BackgroundSection(p: Props) {
           <h3>Your image</h3>
           {(p.missing?.length ?? 0) > 0 ? (
             <div className="notice bad small">
-              {r.background.image ? <>This image can't be found: <span className="mono">{r.background.image}</span></> : "No image chosen yet."}
+              {r.background.image && isWeb() ? "Choose your image again." : r.background.image ? <>This image can't be found: <span className="mono">{r.background.image}</span></> : "No image chosen yet."}
               <div className="row" style={{ marginTop: 8 }}>
                 <button className="btn small" onClick={pickImage}>Choose an image…</button>
                 <button className="btn small" onClick={() => set({ material: "nebula", image: null })}>Use the nebula instead</button>
@@ -1335,7 +1338,7 @@ function BackgroundSection(p: Props) {
             </div>
           ) : (
             <>
-              <p className="small faint">EQL Forge keeps its own copy of your image, and bundles it inside the UI folder when you build, so shared UIs keep it too.</p>
+              <p className="small faint">{isWeb() ? "Your image stays on your computer. It's packed into your UI and your recipe file when you build." : "EQL Forge keeps its own copy of your image, and bundles it inside the UI folder when you build, so shared UIs keep it too."}</p>
               <button className="btn small" onClick={pickImage}>Choose another…</button>
             </>
           )}
@@ -1360,6 +1363,7 @@ const BAG_DEFAULT_COLORS = ["#a855ff", "#ff46d6", "#28c8ff", "#34e8b2", "#ffb830
 const BAG_CLASSIC_COLORS = ["#c42228", "#285ac8", "#2e9642", "#dcb034", "#8238a4", "#c4cad4", "#d27422", "#70ace2", "#962860", "#80562c", "#22968c", "#e27896"];
 
 function BagsSection(p: Props) {
+  const web = webPlatform();
   const r = p.recipe;
   const tabs = r.bags.mode === "views" || r.bags.mode === "legacy";
   // older recipes had one choice for the inventory and the bank
@@ -1421,7 +1425,7 @@ function BagsSection(p: Props) {
             {sizes(b.inventory, "inventory", "Inventory bags")}
             {sizes(b.bank, "bank", "Bank bags")}
             <div className="row" style={{ marginTop: 6 }}>
-              <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />
+              {web ? <web.Inventory onPick={(inv, bank) => set({ inventory: inv, bank })} /> : <OutputFileReader game={p.game} onPick={(inv, bank) => set({ inventory: inv, bank })} />}
             </div>
             <div className="field" style={{ marginTop: 10 }}>
               <label>Item slots show their bag's color</label>
@@ -1684,7 +1688,8 @@ function buffAllowed(panel: string, buffs: string) {
   return !(panel === "below" && buffs === "bottom") && !(panel === "above" && buffs === "top");
 }
 
-const FORGE_LAYOUT_NOTE = "Every entry in this window's right-click menu becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized. If the window opens at an odd size, use Reset window sizes after building.";
+const FORGE_LAYOUT_NOTE = "Every entry in this window's right-click menu becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized.";
+const layoutNote = () => `${FORGE_LAYOUT_NOTE} ${isWeb() ? "If the window opens at an odd size, drag its edges." : "If the window opens at an odd size, use Reset window sizes after building."}`;
 
 function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
   const show = (k: string) => p.part === k;
@@ -1847,7 +1852,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
             </div>
           )}
           </>}
-          {show("player") && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
+          {show("player") && <div className="notice small">{layoutNote()}</div>}
         </>
       )}
       {show("target") && (
@@ -1879,7 +1884,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
           )}
         </div>
       )}
-      {show("target") && pw.forgeTarget && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
+      {show("target") && pw.forgeTarget && <div className="notice small">{layoutNote()}</div>}
       {show("pet") && (
         <div className="card">
           <h3>Pet window <span className="small muted">(your pet's health and its target)</span></h3>
@@ -1902,7 +1907,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
           )}
         </div>
       )}
-      {show("pet") && pw.forgePet && <div className="notice small">{FORGE_LAYOUT_NOTE}</div>}
+      {show("pet") && pw.forgePet && <div className="notice small">{layoutNote()}</div>}
       {show("player") && <div className="card">
         <h3>Buff and song windows</h3>
         <div className="row">
@@ -1920,7 +1925,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
         </div>
         <p className="hint">
           The window opens with the one you pick, and our other two are in its right-click menu along with the game's layouts. A compact list wraps into more columns when you make the window shorter.
-          A window you've used before opens with the layout you last picked in game: pick it from the right-click menu, or use <b>Reset window sizes</b> after building.
+          A window you've used before opens with the layout you last picked in game: pick it from the right-click menu{isWeb() ? "." : <>, or use <b>Reset window sizes</b> after building.</>}
           Spell names can only go in these two windows: the game doesn't give the target or pet windows the names of their buffs, so those keep icons (which you can make bigger).
         </p>
       </div>}

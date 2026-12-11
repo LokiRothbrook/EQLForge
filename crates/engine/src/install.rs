@@ -1,5 +1,6 @@
 //! Finding and checking the player's EverQuest Legends install.
 
+use crate::disk;
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -7,12 +8,10 @@ use std::path::{Path, PathBuf};
 /// Case-insensitive child lookup (game folders under Wine keep Windows casing).
 pub fn child_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     let p = dir.join(name);
-    if p.exists() {
+    if disk::exists(&p) {
         return Some(p);
     }
-    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| {
-        p.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case(name)).unwrap_or(false)
-    })
+    disk::list(dir).ok()?.into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(n, _)| dir.join(n))
 }
 
 pub fn uifiles(game: &Path) -> PathBuf {
@@ -22,7 +21,7 @@ pub fn uifiles(game: &Path) -> PathBuf {
 pub fn find_skin(game: &Path, skin: &str) -> Result<PathBuf> {
     let ui = uifiles(game);
     match child_ci(&ui, skin) {
-        Some(p) if p.is_dir() => Ok(p),
+        Some(p) if disk::is_dir(&p) => Ok(p),
         _ => bail!("the game's '{skin}' skin was not found in {}", ui.display()),
     }
 }
@@ -59,30 +58,26 @@ pub fn inspect(path: &Path) -> InstallInfo {
         characters: vec![],
         stock_fingerprint: None,
     };
-    if !path.is_dir() {
+    if !disk::is_dir(path) {
         info.problem = Some("That folder doesn't exist.".into());
         return info;
     }
     let ui = uifiles(path);
-    if !ui.is_dir() {
+    if !disk::is_dir(&ui) {
         info.problem = Some(
             "No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it).".into(),
         );
         return info;
     }
-    if let Ok(rd) = std::fs::read_dir(&ui) {
-        for e in rd.flatten() {
-            if e.path().is_dir() {
-                let n = e.file_name().to_string_lossy().to_string();
-                if n.starts_with('.') {
-                    continue;
-                }
-                if e.path().join(crate::skin::MARKER).exists() {
-                    info.forged.push(n.clone());
-                }
-                info.skins.push(n);
-            }
+    for (n, _) in disk::list(&ui).unwrap_or_default() {
+        let dir = ui.join(&n);
+        if n.starts_with('.') || !disk::is_dir(&dir) {
+            continue;
         }
+        if disk::exists(&dir.join(crate::skin::MARKER)) {
+            info.forged.push(n.clone());
+        }
+        info.skins.push(n);
     }
     info.skins.sort_by_key(|s| s.to_ascii_lowercase());
     info.forged.sort_by_key(|s| s.to_ascii_lowercase());

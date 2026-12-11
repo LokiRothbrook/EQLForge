@@ -129,7 +129,7 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
             ours_files.push((n.clone(), x.t.clone()));
         }
         if b.fs.files.contains_key(&n.to_ascii_lowercase()) {
-            if let Ok(raw) = std::fs::read(b.fs.src.join(b.fs.real_name(n).unwrap())) {
+            if let Ok(raw) = crate::disk::read(&b.fs.src.join(b.fs.real_name(n).unwrap())) {
                 stock_files.push((n.clone(), raw));
             }
         }

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p ui && vite build",
+    "build:web": "scripts/build-web.sh",
     "tauri": "tauri"
   },
   "dependencies": {

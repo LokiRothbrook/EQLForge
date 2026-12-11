@@ -7,6 +7,7 @@
 pub mod anims;
 pub mod build;
 pub mod color;
+pub mod disk;
 pub mod features;
 pub mod img;
 pub mod install;
@@ -18,6 +19,7 @@ pub mod recipe;
 pub mod settings;
 pub mod share;
 pub mod skin;
+pub mod studio;
 pub mod xml;
 
 pub use build::{build, BuildReport, Builder};

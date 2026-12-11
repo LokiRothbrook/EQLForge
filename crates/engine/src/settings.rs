@@ -531,6 +531,8 @@ pub fn game_running() -> bool {
             .map(|o| o.status.success())
             .unwrap_or(false)
     }
+    #[cfg(target_arch = "wasm32")]
+    false
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
 //!   left out (the game falls back to those), and the recipe rides along so
 //!   EQL Forge users can rebuild it on their own game.
 
+use crate::disk;
 use crate::recipe::{import_image_bytes, Recipe};
 use crate::skin::MARKER;
 use anyhow::{bail, Context, Result};
@@ -33,14 +34,19 @@ pub fn export_share(recipe: &Recipe, preview_png: Option<&[u8]>, out: &Path) -> 
     if !missing.is_empty() {
         bail!("Your background image can't be found ({}). Fix it in Backgrounds first.", missing.join(", "));
     }
-    let (portable, assets) = recipe.portable();
     let f = std::fs::File::create(out).with_context(|| format!("can't write {}", out.display()))?;
-    let mut z = zip::ZipWriter::new(f);
+    write_share(recipe, preview_png, f).map(|_| ())
+}
+
+/// Write a share file anywhere (a file, or memory in the browser).
+pub fn write_share<W: Write + std::io::Seek>(recipe: &Recipe, preview_png: Option<&[u8]>, out: W) -> Result<W> {
+    let (portable, assets) = recipe.portable();
+    let mut z = zip::ZipWriter::new(out);
     z.start_file(SHARE_RECIPE, opts())?;
     z.write_all(portable.to_json().as_bytes())?;
     for (rel, src) in assets {
         z.start_file(rel, opts())?;
-        z.write_all(&std::fs::read(&src)?)?;
+        z.write_all(&disk::read(&src)?)?;
     }
     if let Some(png) = preview_png {
         z.start_file(SHARE_PREVIEW, opts())?;
@@ -54,8 +60,7 @@ pub fn export_share(recipe: &Recipe, preview_png: Option<&[u8]>, out: &Path) -> 
         )
         .as_bytes(),
     )?;
-    z.finish()?;
-    Ok(())
+    Ok(z.finish()?)
 }
 
 /// What a shared file contained.
@@ -83,6 +88,23 @@ pub fn import_any(path: &Path, library: &Path) -> Result<Imported> {
         return Ok(Imported { recipe, preview_png: None, kind: "recipe file" });
     }
     let f = std::fs::File::open(path).with_context(|| format!("can't open {}", path.display()))?;
+    import_zip(f, library)
+}
+
+/// The same for a file's name and contents (the browser has no paths).
+pub fn import_bytes(name: &str, data: &[u8], library: &Path) -> Result<Imported> {
+    if !name.to_ascii_lowercase().ends_with(".json") {
+        return import_zip(std::io::Cursor::new(data), library);
+    }
+    if data.len() as u64 > MAX_RECIPE {
+        bail!("That file is too big to be an EQL Forge recipe.");
+    }
+    let mut recipe = Recipe::from_json(&String::from_utf8_lossy(data))?;
+    recipe.keep_library_images(library);
+    Ok(Imported { recipe, preview_png: None, kind: "recipe file" })
+}
+
+fn import_zip<R: Read + std::io::Seek>(f: R, library: &Path) -> Result<Imported> {
     let mut z = zip::ZipArchive::new(f).context("This isn't an EQL Forge file or a zip.")?;
     let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.replace('\\', "/")))).collect();
     // the recipe: recipe.json (share) or <Skin>/EQLForge_recipe.json (UI zip)
@@ -95,7 +117,7 @@ pub fn import_any(path: &Path, library: &Path) -> Result<Imported> {
         bail!("This zip has no EQL Forge recipe in it.");
     };
     // Read one entry, refusing anything bigger than `max` (a tiny zip can unpack to gigabytes).
-    let read = |z: &mut zip::ZipArchive<std::fs::File>, n: &str, max: u64| -> Result<Vec<u8>> {
+    let read = |z: &mut zip::ZipArchive<R>, n: &str, max: u64| -> Result<Vec<u8>> {
         let e = z.by_name(n)?;
         if e.size() > max {
             bail!("{n} in this file is too big.");
@@ -136,6 +158,61 @@ fn same_as_default(default: &Option<PathBuf>, name: &str, data: &[u8]) -> bool {
         Ok(m) if m.len() == data.len() as u64 => std::fs::read(&p).map(|v| v == data).unwrap_or(false),
         _ => false,
     }
+}
+
+/// Build a recipe straight into a zip, without writing the UI anywhere first
+/// (the browser has no disk). Makes the same files as [`export_ui_zip`].
+pub fn build_zip<W: Write + std::io::Seek>(game: &Path, recipe: &Recipe, out: W, progress: crate::build::Progress) -> Result<(W, crate::BuildReport)> {
+    let problems = recipe.validate();
+    if !problems.is_empty() {
+        bail!(problems.join("\n"));
+    }
+    let stock = crate::install::find_skin(game, &recipe.base)?;
+    let mut b = crate::Builder::new(&stock, recipe.clone())?;
+    b.run(&mut |f, m| progress(f * 0.7, m))?;
+    progress(0.7, "Packing files");
+    let default = crate::install::find_skin(game, "default").ok();
+    let mut theirs = std::collections::HashMap::new();
+    if let Some(d) = &default {
+        for (n, is_file) in disk::list(d)? {
+            if is_file {
+                theirs.insert(n.to_ascii_lowercase(), d.join(n));
+            }
+        }
+    }
+    let name = &recipe.name;
+    let mut z = zip::ZipWriter::new(out);
+    let plan = b.fs.plan_output();
+    let n = plan.len().max(1) as f32;
+    let mut files = 0;
+    for (i, (file, data)) in plan.into_iter().enumerate() {
+        if i % 25 == 0 {
+            progress(0.7 + 0.3 * i as f32 / n, "Packing files");
+        }
+        let data = match data {
+            Some(d) => crate::skin::safe_size(&file, d),
+            None => disk::read(&stock.join(&file)).with_context(|| format!("reading {file}"))?,
+        };
+        // the game falls back to `default`, so files identical to it can stay out
+        if theirs.get(&file.to_ascii_lowercase()).is_some_and(|p| disk::read(p).is_ok_and(|v| v == data)) {
+            continue;
+        }
+        z.start_file(format!("{name}/{file}"), opts())?;
+        z.write_all(&data)?;
+        files += 1;
+    }
+    let (portable, assets) = recipe.portable();
+    z.start_file(format!("{name}/{MARKER}"), opts())?;
+    z.write_all(portable.to_json().as_bytes())?;
+    for (rel, src) in assets {
+        z.start_file(format!("{name}/{rel}"), opts())?;
+        z.write_all(&disk::read(&src)?)?;
+    }
+    z.start_file(format!("{name}/{name}_README.txt"), opts())?;
+    z.write_all(readme(name).as_bytes())?;
+    let out = z.finish()?;
+    progress(1.0, "Done");
+    Ok((out, crate::BuildReport { folder: PathBuf::from(name), files, log: b.log, warnings: b.warnings, skipped: b.skipped, game_ui: None }))
 }
 
 fn readme(name: &str) -> String {

@@ -4,7 +4,7 @@
 #[cfg(target_os = "linux")]
 mod desktop_id;
 
-use base64::Engine as _;
+use eqlforge_engine::studio::{self, png_data_url};
 use eqlforge_engine::{features, install, recipe, settings, Recipe};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -103,90 +103,32 @@ fn default_recipe() -> Recipe {
 
 /// Apply a starting look from step 2 ("default", "classic", "neon").
 #[tauri::command]
-fn starting_look(mut recipe: Recipe, kind: String, preset: Option<String>, texture: Option<String>) -> Recipe {
-    let p = preset.and_then(|id| recipe::palette_presets().into_iter().find(|p| p.id == id));
-    recipe.starting_look(&kind, p.as_ref());
-    if let Some(t) = texture {
-        recipe.background.texture = t;
-    }
-    recipe
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TextureTile {
-    id: String,
-    label: String,
-    desc: String,
-    detail_name: String,
-    has_detail2: bool,
-    natural: bool,
-    /// Fantasy color sets that look best on this texture.
-    best: Vec<String>,
-    thumb: String,
+fn starting_look(recipe: Recipe, kind: String, preset: Option<String>, texture: Option<String>) -> Recipe {
+    studio::starting_look(recipe, &kind, preset.as_deref(), texture)
 }
 
 /// Picture tiles for the fantasy textures, in the recipe's colors.
 #[tauri::command]
-async fn fantasy_tiles(recipe: Recipe) -> Vec<TextureTile> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use eqlforge_engine::paint::fantasy as Fz;
-        use rayon::prelude::*;
-        Fz::TEXTURES
-            .par_iter()
-            .map(|t| {
-                let mut r = recipe.clone();
-                r.background.texture = t.id.into();
-                if recipe.background.texture != t.id {
-                    r.background.colors = None;
-                    r.background.color_mode = String::new();
-                    r.background.detail_amount = None;
-                }
-                let rgb = Fz::paint(t.id, &r.texture_colors(), 256, 7);
-                let img = Fz::background(&rgb, 256, 0, recipe.background.brightness.clamp(0.3, 2.0));
-                let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
-                let mut out = std::io::Cursor::new(Vec::new());
-                let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
-                TextureTile { id: t.id.into(), label: t.label.into(), desc: t.desc.into(), detail_name: t.detail_name.into(), has_detail2: t.has_detail2, natural: t.natural, best: Fz::best_sets(t.id).iter().map(|c| format!("fantasy-{c}")).collect(), thumb: png_data_url(&out.into_inner()) }
-            })
-            .collect()
-    })
-    .await
-    .unwrap_or_default()
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TextureColorsOut {
-    base: String,
-    dark: String,
-    detail: String,
-    detail2: String,
-    detail_amount: f32,
+async fn fantasy_tiles(recipe: Recipe) -> Vec<studio::TextureTile> {
+    tauri::async_runtime::spawn_blocking(move || studio::fantasy_tiles(&recipe)).await.unwrap_or_default()
 }
 
 /// The colors the current fantasy texture is painted with (for the pickers).
 #[tauri::command]
-fn texture_colors(recipe: Recipe) -> TextureColorsOut {
-    use eqlforge_engine::color::to_hex;
-    let c = recipe.texture_colors();
-    TextureColorsOut { base: to_hex(c.base), dark: to_hex(c.dark), detail: to_hex(c.detail), detail2: to_hex(c.detail2), detail_amount: c.detail_amount }
+fn texture_colors(recipe: Recipe) -> studio::TextureColorsOut {
+    studio::texture_colors(&recipe)
 }
 
 /// The casting, experience and AA bar colors when none is picked, for the swatches.
 #[tauri::command]
 fn bar_defaults(recipe: Recipe) -> Vec<String> {
-    eqlforge_engine::features::tints::default_bar_colors(&recipe).into_iter().map(eqlforge_engine::color::to_hex).collect()
+    studio::bar_defaults(&recipe)
 }
 
 /// The four tones (dark to highlight) of each metal choice, for swatches.
 #[tauri::command]
 fn metal_tones(recipe: Recipe, choices: Vec<String>) -> Vec<Vec<String>> {
-    use eqlforge_engine::color::to_hex;
-    choices
-        .iter()
-        .map(|c| recipe.metal_tones(c).iter().map(|t| to_hex((t[0].round() as u8, t[1].round() as u8, t[2].round() as u8))).collect())
-        .collect()
+    studio::metal_tones(&recipe, &choices)
 }
 
 #[tauri::command]
@@ -365,7 +307,7 @@ async fn preview(game: PathBuf, recipe: Recipe) -> Res<String> {
         .await
         .map_err(err)?
         .map_err(err)?;
-    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+    Ok(png_data_url(&png))
 }
 
 /// Close-up preview for a Customize section ("icons", "slots", "art").
@@ -375,7 +317,7 @@ async fn closeup(game: PathBuf, recipe: Recipe, kind: String) -> Res<String> {
         .await
         .map_err(err)?
         .map_err(err)?;
-    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+    Ok(png_data_url(&png))
 }
 
 /// Liquid bar animation frames as PNG data URLs.
@@ -384,7 +326,7 @@ async fn liquid_frames(recipe: Recipe) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || {
         eqlforge_engine::liquid_frames(&recipe)
             .into_iter()
-            .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+            .map(|png| png_data_url(&png))
             .collect()
     })
     .await
@@ -518,58 +460,18 @@ fn find_outputfiles(game: PathBuf) -> Vec<eqlforge_engine::features::bags::Outpu
 /// PNG data URL of the cursor set a recipe would build.
 #[tauri::command]
 fn cursor_preview(recipe: Recipe) -> String {
-    use eqlforge_engine::features::cursors as C;
-    let Some(all) = C::recipe_cursors(&recipe) else { return String::new() };
-    let mut out = std::io::Cursor::new(Vec::new());
-    let _ = image::DynamicImage::ImageRgba8(C::sheet_of(&all)).write_to(&mut out, image::ImageFormat::Png);
-    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
-}
-
-#[derive(Serialize)]
-struct RingInfo {
-    id: String,
-    label: String,
+    studio::cursor_preview(&recipe)
 }
 
 #[tauri::command]
-fn ring_list() -> Vec<RingInfo> {
-    let mut v = vec![RingInfo { id: "stock".into(), label: "Game's own".into() }, RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() }, RingInfo { id: "halo".into(), label: "Halo (con-colored disc, beaded rim)".into() }];
-    for (k, l, _, _) in eqlforge_engine::features::ring::CLASS_RINGS {
-        v.push(RingInfo { id: format!("class:{k}"), label: l.into() });
-    }
-    v
+fn ring_list() -> Vec<studio::RingInfo> {
+    studio::ring_list()
 }
 
 /// On-the-ground look of a ring (tinted yellow like a "difficult" con).
 #[tauri::command]
 async fn ring_preview(style: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use eqlforge_engine::features::ring as R;
-        if style == "halo" {
-            let img = R::ring_preview_in(&R::halo_frame(), 160, (255, 214, 40), R::DISC);
-            let mut out = std::io::Cursor::new(Vec::new());
-            image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok()?;
-            return Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())));
-        }
-        let tex = if let Some(k) = style.strip_prefix("class:") {
-            R::class_ring_frames(k, Some(1)).into_iter().next()?
-        } else if style == "plasma" {
-            R::plasma_frame(0, 1)
-        } else {
-            return None;
-        };
-        let img = R::ring_preview(&tex, 160, (255, 214, 40));
-        let mut out = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok()?;
-        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
-    })
-    .await
-    .ok()
-    .flatten()
-}
-
-fn png_data_url(png: &[u8]) -> String {
-    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+    tauri::async_runtime::spawn_blocking(move || studio::ring_preview(&style)).await.ok().flatten()
 }
 
 /// Write a .eqlforge share file (recipe + your images + a preview picture).
@@ -669,44 +571,10 @@ fn eqlforge_arg(args: &[String]) -> Option<String> {
     args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(".eqlforge") || a.to_ascii_lowercase().ends_with(".zip")).cloned()
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct BackgroundTile {
-    id: String,
-    label: String,
-    desc: String,
-    seed: u64,
-    thumb: String,
-}
-
 /// Picture tiles for the background choices, in the recipe's colors.
 #[tauri::command]
-async fn background_tiles(recipe: Recipe) -> Vec<BackgroundTile> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use eqlforge_engine::paint::neon as N;
-        let remap = recipe.palette.remap();
-        let bright = recipe.background.brightness.clamp(0.3, 2.0);
-        let thumb = |mut img: image::RgbaImage| {
-            remap.grey_background(&mut img);
-            remap.remap_image(&mut img, |_, _| true);
-            let small = image::imageops::resize(&img, 132, 132, image::imageops::FilterType::Triangle);
-            let mut out = std::io::Cursor::new(Vec::new());
-            let _ = image::DynamicImage::ImageRgba8(small).write_to(&mut out, image::ImageFormat::Png);
-            png_data_url(&out.into_inner())
-        };
-        let mut v = vec![BackgroundTile { id: "plain".into(), label: "Plain".into(), desc: "A flat color that matches your palette".into(), seed: 0, thumb: thumb(N::paint_plain(0, bright)) }];
-        let presets = N::nebula_presets();
-        let imgs: Vec<image::RgbaImage> = {
-            use rayon::prelude::*;
-            presets.par_iter().map(|p| N::paint_background(1024, 0, p.seed, bright, &p.look)).collect()
-        };
-        for (p, img) in presets.iter().zip(imgs) {
-            v.push(BackgroundTile { id: p.id.into(), label: p.label.into(), desc: p.desc.into(), seed: p.seed, thumb: thumb(img) });
-        }
-        v
-    })
-    .await
-    .unwrap_or_default()
+async fn background_tiles(recipe: Recipe) -> Vec<studio::BackgroundTile> {
+    tauri::async_runtime::spawn_blocking(move || studio::background_tiles(&recipe)).await.unwrap_or_default()
 }
 
 #[tauri::command]

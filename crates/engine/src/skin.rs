@@ -7,6 +7,7 @@
 //! and replaces the ones we changed. Nothing is ever written into a stock
 //! skin folder.
 
+use crate::disk;
 use crate::img::io;
 use crate::xml::XFile;
 use anyhow::{bail, Context, Result};
@@ -54,14 +55,12 @@ pub struct SkinFs {
 
 impl SkinFs {
     pub fn open(src: &Path) -> Result<SkinFs> {
-        if !src.is_dir() {
+        if !disk::is_dir(src) {
             bail!("stock skin folder not found: {}", src.display());
         }
         let mut files = BTreeMap::new();
-        for e in std::fs::read_dir(src)? {
-            let e = e?;
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.ends_with(":crc") || !e.file_type()?.is_file() {
+        for (name, is_file) in disk::list(src)? {
+            if name.ends_with(":crc") || !is_file {
                 continue;
             }
             files.insert(name.to_ascii_lowercase(), name);
@@ -103,7 +102,7 @@ impl SkinFs {
             return Ok(d.clone());
         }
         let real = self.files.get(&k).with_context(|| format!("{name} is not in the stock skin"))?;
-        Ok(std::fs::read(self.src.join(real))?)
+        Ok(disk::read(&self.src.join(real))?)
     }
 
     /// Open (cached) an XML file for editing.

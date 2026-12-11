@@ -1,0 +1,30 @@
+/* Only for the browser version; everything else is the app's styles.css. */
+a.brand { text-decoration: none; color: inherit; }
+a.chip { text-decoration: none; }
+.card.off { opacity: 0.55; }
+
+.webstart { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; }
+.webchoice {
+  flex: 1 1 180px; display: flex; flex-direction: column; gap: 4px; text-align: left;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel2); color: var(--text); font: inherit; cursor: pointer;
+}
+.webchoice b { color: var(--gold-hi); overflow-wrap: anywhere; }
+.webchoice:hover:not(:disabled) { border-color: var(--gold-lo); }
+.webchoice:disabled { cursor: default; }
+
+.webfiles { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; }
+.webfiles > div { flex: 1 1 220px; }
+.webfiles b { overflow-wrap: anywhere; }
+.webhow { padding-left: 20px; margin: 8px 0; }
+.webhow li { margin: 8px 0; }
+
+/* narrow windows: the steps go on top and the preview below */
+@media (max-width: 1040px) {
+  .forge, .forge.nopreview { display: block; height: auto; overflow: visible; }
+  .main { overflow: auto; }
+  .steps, .previewcol { border: 0; }
+  .steps-nav { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  .substeps { order: 1; flex: 1 1 100%; flex-flow: row wrap; margin: 6px 0 0; }
+  .content-scroll { overflow: visible; }
+}
