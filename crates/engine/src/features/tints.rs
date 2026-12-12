@@ -152,20 +152,44 @@ pub fn user_gauge_colors(b: &mut Builder, stock: bool) -> usize {
     if !map.is_empty() {
         n += each_xml(b, |x| x.replace_all(FILL, |c| map.get(&rgb_of(c)).map(|to| fill_with(c, *to))));
     }
-    let picks: Vec<(u32, Rgb)> = [(CASTING, &g.casting), (EXP, &g.exp), (AA, &g.aa)]
-        .into_iter()
-        .filter_map(|(t, c)| Some((t, parse_hex(c.as_deref()?)?)))
-        .collect();
+    let picks = gauge_picks(&g);
     if !picks.is_empty() {
         n += each_xml(b, |x| tint_types(x, &picks));
     }
     n
 }
 
+/// The bars colored by what they are (their EQType) rather than their old color.
+fn gauge_picks(g: &crate::recipe::Gauges) -> Vec<(u32, Rgb)> {
+    // the target window's bars: the player window's colors, or its own
+    let t = &g.target;
+    let own = |c: &Option<String>| if t.custom() { c.clone() } else { None };
+    let target_casting = own(&t.casting).or_else(|| g.casting.clone());
+    [
+        (CASTING, &g.casting),
+        (EXP, &g.exp),
+        (AA, &g.aa),
+        (TARGET_CASTING, &target_casting),
+        (TARGET_HP, &own(&t.hp)),
+        (TARGET_MANA, &own(&t.mana)),
+        (TARGET_ENDURANCE, &own(&t.endurance)),
+        (TARGET_OF_TARGET, &own(&t.tot)),
+    ]
+    .into_iter()
+    .filter_map(|(t, c)| Some((t, parse_hex(c.as_deref()?)?)))
+    .collect()
+}
+
 /// What the game calls the casting, experience and AA bars (a gauge's EQType).
 const CASTING: u32 = 7;
 const EXP: u32 = 4;
 const AA: u32 = 5;
+/// The target window's bars.
+const TARGET_HP: u32 = 6;
+const TARGET_MANA: u32 = 186;
+const TARGET_CASTING: u32 = 187;
+const TARGET_ENDURANCE: u32 = 188;
+const TARGET_OF_TARGET: u32 = 27;
 
 /// Give every gauge of these EQTypes its own fill color, in any window.
 fn tint_types(x: &mut crate::xml::XFile, picks: &[(u32, Rgb)]) -> usize {
@@ -183,11 +207,11 @@ fn tint_types(x: &mut crate::xml::XFile, picks: &[(u32, Rgb)]) -> usize {
     })
 }
 
-/// The colors the casting, experience and AA bars get when none is picked:
-/// the game's own, or the neon tints with segmented bars, through the palette
-/// whenever the build recolors the windows' XML.
-pub fn default_bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 3] {
-    let mut out: [Rgb; 3] = [(130, 0, 130), (220, 150, 0), (51, 150, 51)];
+/// The colors the casting, experience, AA and target of target bars get when
+/// none is picked: the game's own, or the neon tints with segmented bars,
+/// through the palette whenever the build recolors the windows' XML.
+pub fn default_bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 4] {
+    let mut out: [Rgb; 4] = [(130, 0, 130), (220, 150, 0), (51, 150, 51), (0, 100, 60)];
     let neon = r.look.gauges == "neon";
     if neon {
         let m = tint_map();
@@ -200,12 +224,28 @@ pub fn default_bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 3] {
     out
 }
 
+fn pick(c: &Option<String>, d: Rgb) -> Rgb {
+    c.as_deref().and_then(parse_hex).unwrap_or(d)
+}
+
 /// The casting, experience and AA bar colors as built: picked or default.
 pub fn bar_colors(r: &crate::recipe::Recipe) -> [Rgb; 3] {
     let d = default_bar_colors(r);
     let g = &r.gauges;
-    let pick = |c: &Option<String>, d: Rgb| c.as_deref().and_then(parse_hex).unwrap_or(d);
     [pick(&g.casting, d[0]), pick(&g.exp, d[1]), pick(&g.aa, d[2])]
+}
+
+/// The target window's health, mana, endurance, target of target and
+/// casting bars as built, given the player window's health, mana and
+/// endurance as they look.
+pub fn target_bar_colors(r: &crate::recipe::Recipe, player: [Rgb; 3]) -> [Rgb; 5] {
+    let d = default_bar_colors(r);
+    let t = &r.gauges.target;
+    let follow = [player[0], player[1], player[2], d[3], bar_colors(r)[0]];
+    if !t.custom() {
+        return follow;
+    }
+    [pick(&t.hp, follow[0]), pick(&t.mana, follow[1]), pick(&t.endurance, follow[2]), pick(&t.tot, follow[3]), pick(&t.casting, follow[4])]
 }
 
 #[cfg(test)]
@@ -231,5 +271,35 @@ mod tests {
         assert_eq!(bar_colors(&r), [(130, 0, 130), (220, 150, 0), (51, 150, 51)]);
         r.gauges.exp = Some("#102030".into());
         assert_eq!(bar_colors(&r)[1], (16, 32, 48));
+    }
+
+    fn built(r: &crate::recipe::Recipe) -> String {
+        let gauge = |n: &str, t: u32| format!("<Gauge item=\"{n}\"><EQType>{t}</EQType><FillTint><R>9</R><G>9</G><B>9</B></FillTint></Gauge>");
+        let body: String = [("Cast", 7), ("TCast", 187), ("THP", 6), ("TMana", 186), ("TEnd", 188), ("ToT", 27)].iter().map(|(n, t)| gauge(n, *t)).collect();
+        let mut x = crate::xml::XFile::new("t.xml", format!("<XML>{body}</XML>").into_bytes());
+        tint_types(&mut x, &gauge_picks(&r.gauges));
+        x.text()
+    }
+
+    #[test]
+    fn target_bars_follow_the_player_window_or_use_their_own() {
+        let fill = |s: &str, t: u32| s.split(&format!("<EQType>{t}</EQType>")).nth(1).unwrap()[..40].to_string();
+        let mut r = crate::recipe::Recipe::default();
+        r.gauges.casting = Some("#010203".into());
+        let s = built(&r);
+        assert!(fill(&s, 187).contains("<R>1</R><G>2</G><B>3</B>"), "{s}");
+        assert!(fill(&s, 6).contains("<R>9</R>"));
+        // custom colors are only used when chosen
+        r.gauges.target.hp = Some("#0a0b0c".into());
+        r.gauges.target.casting = Some("#040506".into());
+        assert!(fill(&built(&r), 6).contains("<R>9</R>"));
+        r.gauges.target.colors = "custom".into();
+        let s = built(&r);
+        assert!(fill(&s, 6).contains("<R>10</R><G>11</G><B>12</B>"));
+        assert!(fill(&s, 187).contains("<R>4</R><G>5</G><B>6</B>"));
+        assert!(fill(&s, 7).contains("<R>1</R><G>2</G><B>3</B>"));
+        assert!(fill(&s, 27).contains("<R>9</R>") && fill(&s, 186).contains("<R>9</R>"));
+        let c = target_bar_colors(&r, [(1, 1, 1), (2, 2, 2), (3, 3, 3)]);
+        assert_eq!(c, [(10, 11, 12), (2, 2, 2), (3, 3, 3), (0, 100, 60), (4, 5, 6)]);
     }
 }

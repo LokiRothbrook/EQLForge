@@ -244,15 +244,21 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     }
     ops::over_at(&mut im, &pw, 16, 16);
 
-    // target window
-    let (mut tw_, c) = window(b, "WDT_RoundedNoTitle", 328, 56, false, "");
+    // target window: health, then mana and endurance, then target of target and casting
+    let (mut tw_, c) = window(b, "WDT_RoundedNoTitle", 328, 92, false, "");
     text(&mut tw_, "a restless griffin", c.0 as f32 + 6.0, c.1 as f32 + 4.0, 12.0, (240, 236, 250), true);
-    let gg = gauge(b, (c.2 - c.0 - 12) as u32, 10, 0.47, hp_t);
-    ops::over_at(&mut tw_, &gg, c.0 + 6, c.1 + 24);
+    let [t_hp, t_mana, t_end, t_tot, t_cast] = crate::features::tints::target_bar_colors(&b.recipe, [hp_t, mana, end]);
+    let gg = gauge(b, (c.2 - c.0 - 12) as u32, 10, 0.47, t_hp);
+    ops::over_at(&mut tw_, &gg, c.0 + 6, c.1 + 22);
+    let w2 = (c.2 - c.0 - 12 - 4) / 2;
+    for (i, (tint, frac)) in [(t_mana, 0.8), (t_end, 0.66), (t_tot, 0.9), (t_cast, 0.35)].into_iter().enumerate() {
+        let gg = gauge(b, w2 as u32, 10, frac, tint);
+        ops::over_at(&mut tw_, &gg, c.0 + 6 + (i as i64 % 2) * (w2 + 4), c.1 + 35 + (i as i64 / 2) * 13);
+    }
     ops::over_at(&mut im, &tw_, 16, 118);
 
     // a titled window with buttons, text and a scrollbar
-    let (mut ww, c) = window(b, "WDT_Rounded", 328, 236, true, "Options");
+    let (mut ww, c) = window(b, "WDT_Rounded", 328, 200, true, "Options");
     let labels = ["Show names", "Auto attack", "Loot all"];
     for (i, l) in labels.iter().enumerate() {
         text(&mut ww, l, c.0 as f32 + 12.0, c.1 as f32 + 12.0 + i as f32 * 26.0, 12.0, (230, 226, 240), false);
@@ -276,7 +282,7 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     at(&mut ww, &t_, sx, ty);
     stretch(&mut ww, &m_, sx, ty + dim(&t_).1, sx + dim(&m_).0.max(12), ty + dim(&t_).1 + 30);
     at(&mut ww, &b_, sx, ty + dim(&t_).1 + 30);
-    ops::over_at(&mut im, &ww, 16, 184);
+    ops::over_at(&mut im, &ww, 16, 220);
 
     // a small inventory-like window with item slots
     let (mut iw, c) = window(b, "WDT_Rounded", 328, 160, true, "Inventory");

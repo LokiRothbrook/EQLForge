@@ -119,7 +119,7 @@ fn texture_colors(recipe: Recipe) -> studio::TextureColorsOut {
     studio::texture_colors(&recipe)
 }
 
-/// The casting, experience and AA bar colors when none is picked, for the swatches.
+/// The casting, experience, AA and target of target bar colors when none is picked, for the swatches.
 #[tauri::command]
 fn bar_defaults(recipe: Recipe) -> Vec<String> {
     studio::bar_defaults(&recipe)

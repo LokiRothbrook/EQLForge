@@ -385,11 +385,39 @@ pub struct Gauges {
     pub casting: Option<String>,
     pub exp: Option<String>,
     pub aa: Option<String>,
+    /// The target window's bars.
+    pub target: TargetBars,
 }
 
 impl Default for Gauges {
     fn default() -> Self {
-        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None }
+        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None, target: TargetBars::default() }
+    }
+}
+
+/// The target window's health, mana, endurance, target of target and casting bars.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TargetBars {
+    /// "player": the same colors as the player window; "custom": the ones below.
+    pub colors: String,
+    /// Custom colors; None = the one it would have with "player".
+    pub hp: Option<String>,
+    pub mana: Option<String>,
+    pub endurance: Option<String>,
+    pub tot: Option<String>,
+    pub casting: Option<String>,
+}
+
+impl Default for TargetBars {
+    fn default() -> Self {
+        TargetBars { colors: "player".into(), hp: None, mana: None, endurance: None, tot: None, casting: None }
+    }
+}
+
+impl TargetBars {
+    pub fn custom(&self) -> bool {
+        self.colors == "custom"
     }
 }
 
