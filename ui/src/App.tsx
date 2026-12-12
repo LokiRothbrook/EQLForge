@@ -11,7 +11,7 @@ import { checkOnStart, DONATE_URL, findUpdate, openLink, Release, setSelfUpdate,
 import UpdateDialog from "./UpdateDialog";
 import CoffeeIcon from "./CoffeeIcon";
 import ContextMenu from "./ContextMenu";
-import { DialogHost, TooltipHost } from "./widgets";
+import { askUser, DialogHost, TooltipHost } from "./widgets";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -232,11 +232,12 @@ export default function App() {
           </button>
         )}
         {!welcome && (
-          <button className="chip chipbtn" title="Change the game folder" onClick={() => setScreen("game")}>
+          <button className="chip chipbtn gamechip" title={`${game}\nClick to change the game folder`} onClick={() => setScreen("game")}>
             <span className={`dot ${install?.ok ? "ok" : ""}`} />
-            {game}
+            <span className="ellipsis">{folderName(game ?? "")}</span>
           </button>
         )}
+        {!welcome && install?.ok && game && <PlayButton game={game} />}
       </header>
       <main className="main">
         {welcome ? (
@@ -378,5 +379,40 @@ function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean;
         </div>}
       </div>
     </div>
+  );
+}
+
+/** The last folder of a path ("EverQuest-Legends"), for the header. */
+function folderName(path: string) {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+/** Starts the game the way the player normally does (Lutris, Steam or LaunchPad). */
+function PlayButton({ game }: { game: string }) {
+  const [via, setVia] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setVia(null);
+    api.gameLauncher(game).then((v) => { if (live) setVia(v); }).catch(() => {});
+    return () => { live = false; };
+  }, [game]);
+  if (!via) return null;
+  const play = async () => {
+    setStarting(true);
+    try {
+      await api.launchGame(game);
+      // the launcher takes a moment to show up
+      setTimeout(() => setStarting(false), 8000);
+    } catch (e) {
+      setStarting(false);
+      await askUser(errText(e), "Couldn't start the game", "OK", "");
+    }
+  };
+  return (
+    <button className="chip chipbtn playbtn" title={`Start EverQuest Legends (through ${via})`} disabled={starting} onClick={play}>
+      <svg viewBox="0 0 10 12" width="9" height="11" aria-hidden="true"><path d="M0 0 L10 6 L0 12 Z" fill="currentColor" /></svg>
+      {starting ? "Starting…" : "Play"}
+    </button>
   );
 }

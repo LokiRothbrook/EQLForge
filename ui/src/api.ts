@@ -133,6 +133,9 @@ export const api = {
   readIni: (game: string, rel: string) => invoke<IniEntry[]>("read_ini", { game, rel }),
   editIni: (game: string, rel: string, changes: IniEntry[]) => invoke<Snapshot>("edit_ini", { game, rel, changes }),
   gameRunning: () => invoke<boolean>("game_running"),
+  /** How the game can be started from this folder ("Lutris", "Steam", "LaunchPad"), or null. */
+  gameLauncher: (game: string) => invoke<string | null>("game_launcher", { game }),
+  launchGame: (game: string) => invoke<void>("launch_game", { game }),
   uiFiles: (game: string) => invoke<{ label: string; file: string }[]>("ui_files", { game }),
   skinUsers: (game: string, skin: string) => invoke<{ label: string; file: string }[]>("skin_users", { game, skin }),
   switchSkin: (game: string, files: string[], to: string) => invoke<number>("switch_skin", { game, files, to }),

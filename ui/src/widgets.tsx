@@ -27,6 +27,7 @@ type Question = { message: string; title: string; okLabel: string; cancelLabel: 
 let showQuestion: ((q: Question) => void) | null = null;
 
 /** Yes/no question in the app's own themed dialog. */
+/** A question with OK and cancel buttons (no cancel button when cancelLabel is ""). */
 export function askUser(message: string, title: string, okLabel: string, cancelLabel = "Cancel"): Promise<boolean> {
   return new Promise((resolve) => {
     if (!showQuestion) return resolve(window.confirm(message));
@@ -56,7 +57,7 @@ export function DialogHost() {
         {q.message.split("\n\n").map((para, i) => <p key={i} className="small" style={{ whiteSpace: "pre-line" }}>{para}</p>)}
         <div className="row" style={{ marginTop: 12 }}>
           <button className={`btn ${/delete|remove/i.test(q.okLabel) ? "danger" : "primary"}`} autoFocus onClick={() => done(true)}>{q.okLabel}</button>
-          <button className="btn" onClick={() => done(false)}>{q.cancelLabel}</button>
+          {q.cancelLabel && <button className="btn" onClick={() => done(false)}>{q.cancelLabel}</button>}
         </div>
       </div>
     </div>

@@ -141,6 +141,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "config_files": return ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini"];
     case "read_ini": return [{ section: "Defaults", key: "ChatFontSize", value: "3" }, { section: "Defaults", key: "UIScale", value: "0" }, { section: "Defaults", key: "Sound", value: "1" }];
     case "game_running": return false;
+    case "game_launcher": return "Lutris";
+    case "launch_game": return null;
     case "skin_users": return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }];
     case "switch_skin": return 1;
     case "game_skins": return ["Default", "default_light", "default_modern", "MyUI", "Crimson"];

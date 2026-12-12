@@ -334,3 +334,7 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55); font-size: 12.5px; line-height: 1.35; white-space: pre-line;
 }
 .card h4.barhead { margin: 14px 0 2px; font-family: var(--title); font-size: 13px; letter-spacing: 0.04em; color: var(--gold-hi); }
+.chip.gamechip { max-width: 190px; }
+.chip.playbtn { gap: 6px; color: var(--gold-hi); border-color: var(--gold-lo); }
+.chip.playbtn:hover:not(:disabled) { background: rgba(201, 162, 74, 0.12); }
+.chip.playbtn:disabled { cursor: default; opacity: 0.7; }
