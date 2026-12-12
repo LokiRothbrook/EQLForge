@@ -45,7 +45,7 @@ const recipe = {
   background: { material: "stock", preset: "original", texture: "leather", colors: null, detailAmount: null, image: null, brightness: 1, seed: 1234 },
   frames: { borderColor: null, pulse: false, metal: "", ornateDeco: "", ornateCorner: "" },
   titleBars: { color: null, brightness: 0.4 },
-  gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16" },
+  gauges: { liquid: true, hp: "#c82828", mana: "#1c76ec", endurance: "#e48a16", target: { colors: "player" } },
   cursors: { set: "neon", fill: null, border: null, glow: null, glowOn: true },
   targetRing: { style: "plasma" },
   bags: { mode: "views", inventory: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0], bank: Array(16).fill(10), colors: [], bankColors: [], bankPreview: false },
@@ -60,7 +60,7 @@ const stamp = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 const install = { path: "/games/EverQuest-Legends", ok: true, problem: null, hasDefaultModern: true, hasEqgame: true, skins: ["default", "default_modern", "NeonNorrath"], forged: ["MyForgedUI"], characters: ["Xaelin (qeynos)"], stockFingerprint: "abc" };
 const snaps = [{ id: "20261206-101010.000", label: "Before building MyForgedUI", created: "2026-12-06 10:10:10", game: install.path, files: ["eqclient.ini", "UI_Xaelin_qeynos.ini", "Xaelin_qeynos.ini", "userdata/AddressBook.txt"], bytes: 182000, automatic: true }];
 
-const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="606"><rect width="360" height="606" fill="#24302b"/><rect x="16" y="16" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="118" width="328" height="56" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="184" width="328" height="236" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="180" y="202" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text><rect x="16" y="430" width="328" height="160" rx="6" fill="#120a1f" stroke="#9648fa"/></svg>')}`;
+const previewSvg = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="606"><rect width="360" height="606" fill="#24302b"/><rect x="16" y="16" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="118" width="328" height="92" rx="6" fill="#120a1f" stroke="#9648fa"/><rect x="16" y="220" width="328" height="200" rx="6" fill="#120a1f" stroke="#9648fa"/><text x="180" y="238" fill="#eee" font-family="sans-serif" font-size="12" text-anchor="middle">Options (mock preview)</text><rect x="16" y="430" width="328" height="160" rx="6" fill="#120a1f" stroke="#9648fa"/></svg>')}`;
 
 // Real renders can be handed in for screenshots (scripts/screenshots.mjs):
 // window.__eqlfMock = { preview, closeup: { icons, ... }, tiles: { leather, ... }, bg: { plain, ... } } (data URLs)

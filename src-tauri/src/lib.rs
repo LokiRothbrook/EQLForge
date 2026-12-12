@@ -173,7 +173,7 @@ fn texture_colors(recipe: Recipe) -> TextureColorsOut {
     TextureColorsOut { base: to_hex(c.base), dark: to_hex(c.dark), detail: to_hex(c.detail), detail2: to_hex(c.detail2), detail_amount: c.detail_amount }
 }
 
-/// The casting, experience and AA bar colors when none is picked, for the swatches.
+/// The casting, experience, AA and target of target bar colors when none is picked, for the swatches.
 #[tauri::command]
 fn bar_defaults(recipe: Recipe) -> Vec<String> {
     eqlforge_engine::features::tints::default_bar_colors(&recipe).into_iter().map(eqlforge_engine::color::to_hex).collect()

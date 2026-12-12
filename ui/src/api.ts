@@ -17,7 +17,9 @@ export interface TextureColors { base: string; dark: string; detail: string; det
 export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
 export interface TitleBars { color: string | null; brightness: number; buttonColor?: string | null }
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string; ornateDeco: string; ornateCorner: string }
-export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null }
+/** The target window's bars: the player window's colors, or custom ones (unset = the player window's). */
+export interface TargetBars { colors: "player" | "custom"; hp?: string | null; mana?: string | null; endurance?: string | null; tot?: string | null; casting?: string | null }
+export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null; target?: TargetBars }
 export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
 export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
