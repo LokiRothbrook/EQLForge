@@ -509,6 +509,17 @@ fn game_running() -> bool {
     settings::game_running()
 }
 
+/// How the game in this folder can be started ("Lutris", "Steam", "LaunchPad"), if it can.
+#[tauri::command]
+async fn game_launcher(game: String) -> Option<String> {
+    eqlforge_engine::launch::find(std::path::Path::new(&game)).map(|l| l.name().to_string())
+}
+
+#[tauri::command]
+async fn launch_game(game: String) -> Result<(), String> {
+    eqlforge_engine::launch::launch(std::path::Path::new(&game)).map_err(|e| e.to_string())
+}
+
 /// Bag sizes from the player's /outputfile inventory files.
 #[tauri::command]
 fn find_outputfiles(game: PathBuf) -> Vec<eqlforge_engine::features::bags::OutputFile> {
@@ -800,6 +811,8 @@ pub fn run() {
             read_ini,
             edit_ini,
             game_running,
+            game_launcher,
+            launch_game,
             skin_users,
             switch_skin,
             game_skins,

@@ -10,6 +10,7 @@ pub mod color;
 pub mod features;
 pub mod img;
 pub mod install;
+pub mod launch;
 pub mod library;
 pub mod paint;
 pub mod patches;

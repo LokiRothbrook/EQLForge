@@ -83,6 +83,10 @@ fn main() -> Result<()> {
             }
             std::fs::write(out, eqlforge_engine::closeup_png(&game, &r, kind)?)?;
         }
+        "launcher" => {
+            let game = PathBuf::from(args.get(1).context("give the game folder")?);
+            println!("{:?}", eqlforge_engine::launch::find(&game));
+        }
         "preview" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let out = args.get(2).context("give an output .png")?;
