@@ -561,9 +561,6 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
         }
     }
 
-    if lay.is_some() {
-        clear_template(b)?;
-    }
     let mut n_files = 0;
     let mut names = b.fs.xml_names();
     names.sort();
@@ -631,39 +628,6 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
         .unwrap_or((40, 40))
 }
 
-/// The shaped bars' window template: the game's own, with a fully clear
-/// background and a clear border EDGE px wide. The border is there to be
-/// clicked: the window's menu (lock, fades...) opens from a window's frame,
-/// and without one there was nowhere to right-click for it.
-const CLEAR_WDT: &str = "WDT_EFSpellClear";
-const EDGE: i64 = 6;
-
-fn clear_template(b: &mut Builder) -> Result<()> {
-    b.in_part("exact", |b| b.register_texture("eqlf_clear.tga", RgbaImage::new(64, 64), false))?;
-    if b.rect("A_EFClearEdge").is_none() {
-        b.add_anim("A_EFClearEdge", &[("eqlf_clear.tga".into(), 0, 0, EDGE as u32, EDGE as u32, 1000)])?;
-    }
-    let xt = b.fs.xml("EQUI_Templates.xml")?;
-    if crate::xml::find(&xt.t, CLEAR_WDT.as_bytes()).is_some() {
-        return Ok(());
-    }
-    let m = crate::xml::mask_comments(&xt.t);
-    let any = rx(r#"(?s)\t?<WindowDrawTemplate item="([^"]+)">.*?</WindowDrawTemplate>"#);
-    let pick = rx(r#"(?s)\t?<WindowDrawTemplate item="WDT_RoundedNoTitle">.*?</WindowDrawTemplate>"#);
-    let Some(f) = pick.find(&m).or_else(|| any.find(&m)) else { return Ok(()) };
-    let base = crate::xml::latin1(&xt.t[f.start()..f.end()]);
-    let t = regex::Regex::new(r#"<WindowDrawTemplate item="[^"]+">"#).unwrap().replace(&base, format!("<WindowDrawTemplate item=\"{CLEAR_WDT}\">").as_str()).to_string();
-    let t = regex::Regex::new(r"<Background>[^<]*</Background>").unwrap().replace(&t, "<Background>eqlf_clear.tga</Background>").to_string();
-    // every border piece: the clear EDGE x EDGE square
-    let t = regex::Regex::new(r"(?s)<Border>.*?</Border>").unwrap().replace(&t, |c: &regex::Captures| {
-        regex::Regex::new(r"<(\w+)>A_[^<]*</\w+>").unwrap().replace_all(&c[0], "<$1>A_EFClearEdge</$1>").to_string()
-    }).to_string();
-    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
-    let nl = xt.nl;
-    xt.splice(pos, pos, &crate::xml::to_latin1(&format!("\t{}{nl}", t.trim())));
-    Ok(())
-}
-
 /// Put the art and the gems straight on the window at fixed spots, the way
 /// the game's older spell bars were built, and lock the window to the
 /// shape's size. Not inside the gem layout box: the game shrinks the window
@@ -671,6 +635,14 @@ fn clear_template(b: &mut Builder) -> Result<()> {
 /// whole bar vanished). Locked gems just hide.
 fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, large: bool, fx: Option<&(u32, u32, Vec<(i64, i64)>)>) {
     let nl = x.nl;
+    // an invisible drag box over the whole window, under everything else:
+    // the game's own way (player, target, pet windows, the minimap) to make
+    // a window's empty space drag it and open its menu (display type,
+    // lock, fades) on a right-click. Without it the shaped bars showed the
+    // drag cursor but wouldn't move, and the menu only opened by luck. The
+    // gems and the book sit over it and keep their own clicks.
+    let drag = format!("\t<DragBox item=\"EF_SpellDrag\">{nl}\t\t<ScreenID>EF_SpellDrag</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>false</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>true</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>false</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>0</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>0</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>0</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>0</RightAnchorOffset>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t</DragBox>{nl}");
+    x.insert_before_item("CastSpellWnd", &drag);
     if stem {
         let defs = format!("\t<StaticAnimation item=\"EF_SpellStem\">{nl}\t\t<ScreenID>EF_SpellStem</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellStem</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
         x.insert_before_item("CastSpellWnd", &defs);
@@ -701,7 +673,7 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
     x.remove("CastSpellWnd", "Layout");
     // the art first (drawn under the gems), then the gems
     if let Some(body) = x.body("CastSpellWnd") {
-        let mut add = String::new();
+        let mut add = format!("{nl}\t\t<Pieces>DragBox:EF_SpellDrag</Pieces>");
         if stem {
             add += &format!("{nl}\t\t<Pieces>EF_SpellStem</Pieces>");
         }
@@ -723,12 +695,17 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
         };
         x.put_body("CastSpellWnd", &nb);
     }
-    // both orientations: the book sits on the shape, centered in its medallion
+    // the game's two orientation templates are empty screens over nearly
+    // the whole window, listed last so they sit on top: stretched over the
+    // shape they swallowed every drag and right-click. The shape doesn't
+    // use them, so they shrink to nothing in the corner, click-through.
     for t in ["CSPW_HorizontalOrientationTemplate", "CSPW_VerticalOrientationTemplate"] {
         if x.has(t) {
-            x.anchors(t, 0, 0, 0, 0, true, false, true, false);
+            x.anchors(t, 0, 0, 0, 0, true, true, true, true);
+            x.set(t, "Style_TransparentControl", "true");
         }
     }
+    // the book: centered in its medallion or gem
     for t in ["CSPW_HorizontalOrientationBook", "CSPW_VerticalOrientationBook"] {
         if x.has(t) {
             x.anchors(t, l.book.1, l.book.1 + BOOK.1, l.book.0, l.book.0 + BOOK.0, true, true, true, true);
@@ -752,15 +729,9 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
     };
     x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
     x.set("CastSpellWnd", "Style_Sizable", "false");
-    x.set("CastSpellWnd", "Style_Border", "true");
-    // not transparent: a transparent window lets clicks through its empty
-    // parts, and with gems and the book taking the rest, nothing was left
-    // to right-click for the window's menu (lock, fades...). Its own
-    // template draws a clear background instead.
-    x.set("CastSpellWnd", "Style_Transparent", "false");
-    x.set("CastSpellWnd", "DrawTemplate", CLEAR_WDT);
-    // the shape plus the clear border around it
-    x.set_size("CastSpellWnd", l.w + 2 * EDGE, l.h + 2 * EDGE);
+    x.set("CastSpellWnd", "Style_Border", "false");
+    x.set("CastSpellWnd", "Style_Transparent", "true");
+    x.set_size("CastSpellWnd", l.w, l.h);
 }
 
 /// The close-up: the spell bar as built, ten slots with a spell and four
