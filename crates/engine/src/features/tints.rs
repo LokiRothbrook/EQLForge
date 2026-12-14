@@ -156,6 +156,42 @@ pub fn user_gauge_colors(b: &mut Builder, stock: bool) -> usize {
     if !picks.is_empty() {
         n += each_xml(b, |x| tint_types(x, &picks));
     }
+    // your own row in the group window (the player window's bar types, so by name)
+    if g.group.custom() {
+        let [hp, mana, end, _] = group_bar_colors(&b.recipe, [hp, mana, end]);
+        if let Ok(x) = b.fs.xml("EQUI_GroupWindow.xml") {
+            n += tint_items(x, &[("EF_GWYouHP", hp), ("EF_GWYouMana", mana), ("EF_GWYouEnd", end)]);
+        }
+    }
+    n
+}
+
+/// The group window's health, mana, endurance and pet bars as built, given
+/// the player window's health, mana and endurance.
+pub fn group_bar_colors(r: &crate::recipe::Recipe, player: [Rgb; 3]) -> [Rgb; 4] {
+    let gb = &r.gauges.group;
+    let follow = [player[0], player[1], player[2], player[0]];
+    if !gb.custom() {
+        return follow;
+    }
+    [pick(&gb.hp, follow[0]), pick(&gb.mana, follow[1]), pick(&gb.endurance, follow[2]), pick(&gb.pet, follow[3])]
+}
+
+/// Give the gauges named here their own fill color.
+fn tint_items(x: &mut crate::xml::XFile, picks: &[(&str, Rgb)]) -> usize {
+    let fill = rx(FILL);
+    let mut n = 0;
+    for (item, to) in picks {
+        let pat = format!(r#"(<Gauge\s+item\s*=\s*"{}"\s*>)(.*?)(</Gauge>)"#, regex::escape(item));
+        n += x.replace_all(&pat, |c| {
+            let body = c.get(2).unwrap().as_bytes();
+            if !fill.is_match(body) {
+                return None;
+            }
+            let nb = fill.replacen(body, 1, |fc: &regex::bytes::Captures| crate::xml::to_latin1(&fill_with(fc, *to)));
+            Some(format!("{}{}{}", cap(c, 1), crate::xml::latin1(&nb), cap(c, 3)))
+        });
+    }
     n
 }
 
@@ -177,8 +213,33 @@ fn gauge_picks(g: &crate::recipe::Gauges) -> Vec<(u32, Rgb)> {
     ]
     .into_iter()
     .filter_map(|(t, c)| Some((t, parse_hex(c.as_deref()?)?)))
+    .chain(group_picks(g))
     .collect()
 }
+
+/// The group window's member bars (one EQType per member), when it has its
+/// own colors.
+fn group_picks(g: &crate::recipe::Gauges) -> Vec<(u32, Rgb)> {
+    let gb = &g.group;
+    if !gb.custom() {
+        return vec![];
+    }
+    let hp = parse_hex(&g.hp).unwrap_or(HP_RED);
+    let base = [
+        (GROUP_HP, pick(&gb.hp, hp)),
+        (GROUP_MANA, pick(&gb.mana, parse_hex(&g.mana).unwrap_or(MANA))),
+        (GROUP_ENDURANCE, pick(&gb.endurance, parse_hex(&g.endurance).unwrap_or(ENDURANCE))),
+        (GROUP_PET, pick(&gb.pet, hp)),
+    ];
+    base.into_iter().flat_map(|(t0, c)| (0..GROUP_ROWS).map(move |i| (t0 + i, c))).collect()
+}
+
+/// The group window's bars: member 1's EQType, one more per member.
+const GROUP_HP: u32 = 1001;
+const GROUP_MANA: u32 = 1101;
+const GROUP_ENDURANCE: u32 = 1201;
+const GROUP_PET: u32 = 1301;
+const GROUP_ROWS: u32 = 11;
 
 /// What the game calls the casting, experience and AA bars (a gauge's EQType).
 const CASTING: u32 = 7;

@@ -10,8 +10,7 @@
 //! moving every top-anchored piece down, and medallions on the left by
 //! moving every left-anchored row piece right.
 
-use super::player_layouts::{column, slot_bg};
-use super::windows::inv_slot;
+use super::player_layouts::slot_bg;
 use crate::build::Builder;
 use crate::features::heraldry::trim;
 use crate::paint::heraldry::{self as H, Frame};
@@ -29,8 +28,13 @@ const MED: i64 = 28;
 const MAX_ROWS: u32 = 11;
 /// Member rows when they're always shown: the whole raid (you and 7).
 const RAID: i64 = 7;
-/// The side panel's width.
-const SIDE_W: i64 = 108;
+/// Room the window's title bar and borders take from its height.
+const PANEL_CHROME: i64 = 28;
+/// The panel's stat column width, row height, gaps and padding.
+const COL_W: i64 = 118;
+const RH: i64 = 13;
+const GAP: i64 = 8;
+const PAD: i64 = 4;
 
 /// Grow every `GroupSize{n}` of `item` by dw x dh (the per-member-count sizes
 /// of the group window; nothing in other windows).
@@ -206,9 +210,25 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     for a in &added {
         x.add_piece(TOP, a);
     }
+    // your bar would show your first and last name, which wraps onto the
+    // bar: the bar's text goes (as the game's pet window does it) and a
+    // one-line name label sits where it was
+    if x.has("EF_GWYouHP") {
+        x.set("EF_GWYouHP", "TextOffsetX", -1000);
+        x.set("EF_GWYouHP", "TextOffsetY", -1000);
+        let top = int(x, "EF_GWYouHP", "TopAnchorOffset");
+        let (l, r) = (int(x, "EF_GWYouHP", "LeftAnchorOffset"), int(x, "EF_GWYouHP", "RightAnchorOffset"));
+        let (lf, rf) = (flag(x, "EF_GWYouHP", "LeftAnchorToLeft"), flag(x, "EF_GWYouHP", "RightAnchorToLeft"));
+        let name = format!(
+            "\t<Label item = \"EF_GWYouName\">{nl}\t\t<ScreenID>EF_GWYouName</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{l}</X>{nl}\t\t\t<Y>{top}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>120</CX>{nl}\t\t\t<CY>14</CY>{nl}\t\t</Size>{nl}\t\t<Text></Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>240</R>{nl}\t\t\t<G>240</G>{nl}\t\t\t<B>240</B>{nl}\t\t</TextColor>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>true</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{lf}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{rf}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{top}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{l}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{r}</RightAnchorOffset>{nl}\t\t<EQType>1</EQType>{nl}\t\t<NoWrap>true</NoWrap>{nl}\t</Label>{nl}",
+            top + 14
+        );
+        x.insert_before_item(TOP, &name);
+        x.add_piece(TOP, "EF_GWYouName");
+    }
     // our row's pieces were copied from member 1's, so they move right with the members
     if mw > 0 {
-        for k in ["EF_GWYouHP", "EF_GWYouMana", "EF_GWYouEnd", "EF_GWYouHPPct"] {
+        for k in ["EF_GWYouHP", "EF_GWYouMana", "EF_GWYouEnd", "EF_GWYouHPPct", "EF_GWYouName"] {
             if x.has(k) && flag(x, k, "LeftAnchorToLeft") {
                 let v = int(x, k, "LeftAnchorOffset");
                 x.set(k, "LeftAnchorOffset", v + mw);
@@ -216,52 +236,42 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         }
     }
 
-    // the side panel: everything already there keeps its place (pieces tied
-    // to the right edge move in by the panel's width), the panel is tied to
-    // the right edge
+    // the panel: on the right, pieces tied to the right edge move in by its
+    // width; on the left, everything moves right by it
     let mut side = 0;
     if always && g.side_panel {
-        let stats = g.stats.clone().unwrap_or_else(|| pw.stats.clone());
-        let slot_ids = g.slot_ids.clone().unwrap_or_else(|| pw.slots.clone());
-        let st: Vec<(&str, &str, &[u32])> = if g.you_stats { stats.iter().filter_map(|id| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).copied()).collect() } else { vec![] };
-        let ids: Vec<u32> = if g.you_slots { slot_ids.iter().copied().filter(|n| *n <= 34).collect() } else { vec![] };
-        if !st.is_empty() || !ids.is_empty() {
-            side = SIDE_W;
+        let left = g.panel_side == "left";
+        let avail = p + RAID * ROW + BUTTONS - PANEL_CHROME;
+        let blocks = panel_blocks(&g, &pw);
+        let (placed, pw_) = pack(&blocks, avail);
+        if pw_ > 0 {
+            side = pw_;
             for k in pieces(x, TOP) {
-                if !stretches(x, &k) {
-                    continue;
-                }
-                for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
-                    if !flag(x, &k, to) {
-                        let v = int(x, &k, off);
-                        x.set(&k, off, v + side);
+                if stretches(x, &k) {
+                    for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
+                        // right: pieces tied to the right edge; left: pieces tied to the left
+                        if flag(x, &k, to) == left {
+                            let v = int(x, &k, off);
+                            x.set(&k, off, v + side);
+                        }
                     }
+                } else if left {
+                    let lx = int(x, &k, "X");
+                    x.set_field(&k, "Location/X", lx + side);
                 }
             }
-            let inner = SIDE_W - 8;
             let mut defs = String::new();
-            let mut added = vec![];
-            let mut y = 4;
-            if !st.is_empty() {
-                let (d, item, h) = column(nl, "EF_GWStats", &st, inner, y);
-                defs += &d;
-                added.push((format!("VerticalLayoutBox:{item}"), item, y, h, 4));
-                y += h + 6;
-            }
-            let s = (pw.slot_size.clamp(20, 40)) as i64;
-            let per = ((inner + 4) / (s + 4)).max(1) as usize;
-            for (i, n) in ids.iter().enumerate() {
-                let it = format!("EF_GWSlot{i}");
-                let (r, c) = ((i / per) as i64, (i % per) as i64);
-                defs += &inv_slot(nl, &it, *n, slot_bg(*n), 0, 0, s);
-                added.push((it.clone(), it, y + r * (s + 4), s, 4 + c * (s + 4)));
+            let mut names = vec![];
+            for (bx, by, blk) in &placed {
+                for pc in &blk.pieces {
+                    let (d, item) = pc.xml(nl, *bx, *by, side, left);
+                    defs += &d;
+                    names.push(item);
+                }
             }
             x.insert_before_item(TOP, &defs);
-            for (piece, item, top, h, left) in &added {
-                x.add_piece(TOP, piece);
-                // from the right edge: the panel's left side is SIDE_W in
-                let w = if item.starts_with("EF_GWSlot") { *h } else { inner };
-                x.anchors(item, *top, top + h, SIDE_W - left, SIDE_W - left - w, true, true, false, false);
+            for n in &names {
+                x.add_piece(TOP, n);
             }
         }
     }
@@ -294,4 +304,359 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         if medal { ", medallions" } else { "" },
     ));
     Ok(())
+}
+
+// ------------------------------------------------------------- the panel
+
+const CAPTION: (u8, u8, u8) = (190, 190, 205);
+const VALUE: (u8, u8, u8) = (255, 255, 255);
+/// The inventory window's section headings.
+const HEADING: (u8, u8, u8) = (138, 163, 255);
+
+/// One piece of the panel, placed inside its block.
+#[derive(Clone, Debug)]
+enum Piece {
+    Label { item: String, eq: Option<u32>, text: String, x: i64, y: i64, w: i64, align: char, color: (u8, u8, u8) },
+    Slot { item: String, n: u32, x: i64, y: i64, s: i64 },
+}
+
+impl Piece {
+    /// The element, tied to the panel's edge of the window (`side` px wide).
+    fn xml(&self, nl: &str, bx: i64, by: i64, side: i64, left: bool) -> (String, String) {
+        let (item, x, y, w, h) = match self {
+            Piece::Label { item, x, y, w, .. } => (item, *x, *y, *w, RH),
+            Piece::Slot { item, x, y, s, .. } => (item, *x, *y, *s, *s),
+        };
+        let (x, y) = (bx + x, by + y);
+        let (l, r) = if left { (x, x + w) } else { (side - x, side - x - w) };
+        let lf = if left { "true" } else { "false" };
+        let anchors = format!(
+            "\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>true</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{lf}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{lf}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{y}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{l}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{r}</RightAnchorOffset>{nl}",
+            y + h
+        );
+        let head = format!("\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{x}</X>{nl}\t\t\t<Y>{y}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}");
+        let d = match self {
+            Piece::Label { eq, text, align, color, .. } => {
+                let eq = eq.map(|e| format!("\t\t<EQType>{e}</EQType>{nl}")).unwrap_or_default();
+                let al = match align {
+                    'R' => format!("\t\t<AlignRight>true</AlignRight>{nl}"),
+                    'C' => format!("\t\t<AlignCenter>true</AlignCenter>{nl}"),
+                    _ => String::new(),
+                };
+                format!(
+                    "\t<Label item = \"{item}\">{nl}{head}\t\t<Font>2</Font>{nl}\t\t<Text>{text}</Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>{nl}{anchors}{eq}\t\t<NoWrap>true</NoWrap>{nl}{al}\t\t<FontShadow>true</FontShadow>{nl}\t</Label>{nl}",
+                    color.0, color.1, color.2
+                )
+            }
+            Piece::Slot { n, .. } => format!(
+                "\t<InvSlot item = \"{item}\">{nl}{head}{anchors}\t\t<Background>{}</Background>{nl}\t\t<EQType>inventory/Equip {n}</EQType>{nl}\t</InvSlot>{nl}",
+                slot_bg(*n)
+            ),
+        };
+        (d, item.clone())
+    }
+}
+
+/// A heading with its rows, or a block of slots: kept together in a column.
+#[derive(Clone, Debug, Default)]
+struct Block {
+    w: i64,
+    h: i64,
+    pieces: Vec<Piece>,
+}
+
+impl Block {
+    fn heading(&mut self, id: &str, text: &str) {
+        self.pieces.push(Piece::Label { item: format!("EF_GWP_{id}Head"), eq: None, text: text.into(), x: 0, y: self.h, w: COL_W, align: 'L', color: HEADING });
+        self.h += RH + 1;
+    }
+
+    fn stat(&mut self, id: &str, caption: &str, eq: &[u32]) {
+        let (y, w, r) = (self.h, COL_W, format!("EF_GWP_{id}"));
+        let lab = |item: String, eq: Option<u32>, text: &str, x: i64, x1: i64, align: char, color| Piece::Label { item, eq, text: text.into(), x, y, w: x1 - x, align, color };
+        if eq.len() == 2 {
+            let capw = 40;
+            let mid = capw + (w - capw) / 2;
+            self.pieces.push(lab(format!("{r}Cap"), None, caption, 2, capw, 'L', CAPTION));
+            self.pieces.push(lab(format!("{r}Cur"), Some(eq[0]), "", capw, mid - 3, 'R', VALUE));
+            self.pieces.push(lab(format!("{r}Sl"), None, "/", mid - 3, mid + 3, 'C', CAPTION));
+            self.pieces.push(lab(format!("{r}Max"), Some(eq[1]), "", mid + 3, w, 'L', VALUE));
+        } else {
+            self.pieces.push(lab(format!("{r}Cap"), None, caption, 2, w - 30, 'L', CAPTION));
+            self.pieces.push(lab(format!("{r}Val"), Some(eq[0]), "", 60, w - 2, 'R', VALUE));
+        }
+        self.h += RH;
+    }
+
+    fn slots(&mut self, id: &str, rows: &[&[u32]], s: i64) {
+        let pitch = s + 3;
+        let y0 = self.h;
+        for (r, row) in rows.iter().enumerate() {
+            for (c, n) in row.iter().enumerate() {
+                self.pieces.push(Piece::Slot { item: format!("EF_GWP_{id}{n}"), n: *n, x: c as i64 * pitch, y: y0 + r as i64 * pitch, s });
+            }
+        }
+        let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0) as i64;
+        self.w = self.w.max(cols * pitch - 3);
+        self.h += rows.len() as i64 * pitch - 3;
+    }
+}
+
+/// A section: id, heading, and its (stat id, caption) rows.
+type Section = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+/// The inventory window's stats, in its sections, with its captions.
+const SECTIONS: [Section; 7] = [
+    ("Vitals", "Vitals", &[("hp", "HP"), ("mana", "Mana"), ("endurance", "End")]),
+    ("Combat", "Combat", &[("ac", "Armor Class"), ("atk", "Attack"), ("haste", "Haste"), ("speed", "Velocity"), ("avoidance", "Avoidance"), ("accuracy", "Accuracy")]),
+    ("Regen", "Regeneration", &[("hpRegen", "Health"), ("manaRegen", "Mana"), ("endRegen", "Endurance")]),
+    ("Progress", "Progress", &[("weight", "Weight"), ("exp", "Experience"), ("aaExp", "AA Exp"), ("aaUnspent", "AA Points")]),
+    ("Stats", "Stats", &[("str", "Strength"), ("sta", "Stamina"), ("agi", "Agility"), ("dex", "Dexterity"), ("wis", "Wisdom"), ("int", "Intelligence"), ("cha", "Charisma")]),
+    ("Resists", "Resists", &[("magic", "Magic"), ("fire", "Fire"), ("cold", "Cold"), ("disease", "Disease"), ("poison", "Poison"), ("corruption", "Corruption")]),
+    ("Mods", "Modifiers", &[("heal", "Heal Amount"), ("spellDamage", "Spell Damage"), ("spellShield", "Spell Shield"), ("shielding", "Shielding"), ("damageShield", "Dmg Shield"), ("strikethrough", "Strikethrough"), ("luck", "Luck")]),
+];
+
+/// The equipment slots, laid out like a paper doll (charm, power source and
+/// ammo on the last row), and the bags.
+const EQUIPMENT: [&[u32]; 6] = [&[1, 2, 3, 4], &[5, 6, 7, 8], &[9, 10, 11, 12], &[13, 14, 15, 16], &[17, 18, 19, 20], &[0, 21, 22]];
+const BAGS: [&[u32]; 3] = [&[23, 24, 25, 26], &[27, 28, 29, 30], &[31, 32, 33, 34]];
+
+fn eq_of(id: &str) -> Option<&'static [u32]> {
+    crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).map(|r| r.2)
+}
+
+fn caption_of(id: &str) -> String {
+    SECTIONS.iter().flat_map(|s| s.2.iter()).find(|r| r.0 == id).map(|r| r.1.to_string())
+        .or_else(|| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).map(|r| r.1.to_string()))
+        .unwrap_or_default()
+}
+
+fn panel_blocks(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow) -> Vec<Block> {
+    let mut out = vec![];
+    if g.you_stats {
+        // who you are: name, then level and class
+        let mut who = Block { w: COL_W, ..Block::default() };
+        who.pieces.push(Piece::Label { item: "EF_GWP_Name".into(), eq: Some(1), text: String::new(), x: 2, y: 0, w: COL_W - 2, align: 'L', color: (240, 225, 170) });
+        who.pieces.push(Piece::Label { item: "EF_GWP_Level".into(), eq: Some(2), text: String::new(), x: 2, y: RH, w: 22, align: 'L', color: VALUE });
+        who.pieces.push(Piece::Label { item: "EF_GWP_Class".into(), eq: Some(3), text: String::new(), x: 24, y: RH, w: COL_W - 24, align: 'L', color: CAPTION });
+        who.h = 2 * RH;
+        out.push(who);
+        if g.stats_mode == "picked" {
+            let ids = g.stats.clone().unwrap_or_else(|| pw.stats.clone());
+            let mut blk = Block { w: COL_W, ..Block::default() };
+            blk.heading("Picked", "Stats");
+            for row in crate::recipe::STAT_ROWS.iter().filter(|r| ids.iter().any(|i| i == r.0)) {
+                blk.stat(row.0, &caption_of(row.0), row.2);
+            }
+            out.push(blk);
+        } else {
+            for (id, head, rows) in SECTIONS {
+                if g.sections.as_ref().is_some_and(|v| !v.iter().any(|x| x == id)) {
+                    continue;
+                }
+                let mut blk = Block { w: COL_W, ..Block::default() };
+                blk.heading(id, head);
+                for (sid, cap) in rows {
+                    if let Some(eq) = eq_of(sid) {
+                        blk.stat(sid, cap, eq);
+                    }
+                }
+                out.push(blk);
+            }
+        }
+    }
+    let s = (g.slot_size.clamp(20, 40)) as i64;
+    for (on, id, head, rows) in [(g.equipment, "Equip", "Equipment", &EQUIPMENT[..]), (g.bags, "Bag", "Bags", &BAGS[..])] {
+        if on {
+            let mut blk = Block::default();
+            blk.heading(id, head);
+            blk.slots(id, rows, s);
+            out.push(blk);
+        }
+    }
+    out
+}
+
+type Column = (Vec<(i64, Block)>, i64, i64);
+
+/// Blocks into columns no taller than `avail`: each into the first column it
+/// fits (your name stays on top of the first), the slots in columns after
+/// the stats. Returns each block's spot and the panel's width (0 = empty).
+fn pack(blocks: &[Block], avail: i64) -> (Vec<(i64, i64, Block)>, i64) {
+    let is_slots = |b: &Block| b.pieces.iter().any(|p| matches!(p, Piece::Slot { .. }));
+    // each column: its blocks with their y, the height used, its width
+    let mut cols: Vec<Column> = vec![];
+    for group in [false, true] {
+        let first = cols.len();
+        for b in blocks.iter().filter(|b| is_slots(b) == group) {
+            let at = cols[first..].iter().position(|c| c.1 + b.h <= avail).map(|i| i + first);
+            let i = at.unwrap_or_else(|| {
+                cols.push((vec![], PAD, 0));
+                cols.len() - 1
+            });
+            let c = &mut cols[i];
+            c.0.push((c.1, b.clone()));
+            c.1 += b.h + 6;
+            c.2 = c.2.max(b.w);
+        }
+    }
+    let mut placed = vec![];
+    let mut x = PAD;
+    for (bs, _, w) in &cols {
+        for (y, b) in bs {
+            placed.push((x, *y, b.clone()));
+        }
+        x += w + GAP;
+    }
+    if placed.is_empty() {
+        return (placed, 0);
+    }
+    (placed, x - GAP + PAD)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inventory_panel_packs_into_columns() {
+        let g = crate::recipe::Group { slots: 7, side_panel: true, ..Default::default() };
+        let pw = crate::recipe::PlayerWindow::default();
+        let blocks = panel_blocks(&g, &pw);
+        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
+        let (placed, w) = pack(&blocks, avail);
+        // every block fits its column, and there's a stats column or two and a slots column
+        for (_, y, b) in &placed {
+            assert!(y + b.h <= avail.max(b.h + PAD), "block runs off the bottom");
+        }
+        let cols = placed.iter().map(|p| p.0).collect::<std::collections::BTreeSet<_>>().len();
+        assert!((2..=4).contains(&cols), "{cols} columns");
+        assert!(w > COL_W * 2 && w < 560, "panel {w} wide");
+        // every stat id the sections name exists
+        for (_, _, rows) in SECTIONS {
+            for (id, _) in rows {
+                assert!(eq_of(id).is_some(), "{id}");
+            }
+        }
+        // all 23 equipment slots and 12 bags, once each
+        let mut n: Vec<u32> = EQUIPMENT.iter().chain(BAGS.iter()).flat_map(|r| r.iter().copied()).collect();
+        n.sort();
+        assert_eq!(n, (0..=34).collect::<Vec<_>>());
+    }
+}
+
+/// The group window as designed, drawn for the Forge's close-up: member
+/// rows in the group bar colors, your row, and the panel laid out as built.
+pub fn scene(b: &mut Builder) -> image::RgbaImage {
+    use crate::preview::{text, text_width};
+    use image::{Rgba, RgbaImage};
+    let g = b.recipe.group.clone();
+    let pw = b.recipe.player_window.clone();
+    let r = b.recipe.clone();
+    let hex = |s: &str, d| crate::color::parse_hex(s).unwrap_or(d);
+    let player = [hex(&r.gauges.hp, (200, 40, 40)), hex(&r.gauges.mana, (28, 118, 236)), hex(&r.gauges.endurance, (228, 138, 22))];
+    let [hp, mana, end, pet] = super::tints::group_bar_colors(&r, player);
+    let main = hex(&r.palette.main, (120, 110, 90));
+    let always = g.slots > 0;
+    let medal = always && g.style == "medallion";
+    let mw = if medal { MED_W } else { 0 };
+    let p = if g.you { ROW } else { 0 };
+    let members = if always { RAID } else { 3 };
+    let rows_h = p + members * ROW + BUTTONS;
+    let (placed, side) = if always && g.side_panel { pack(&panel_blocks(&g, &pw), p + RAID * ROW + BUTTONS - PANEL_CHROME) } else { (vec![], 0) };
+    let left = g.panel_side == "left";
+    let (title_h, base_w) = (18i64, 167i64);
+    let (w, h) = (base_w + mw + side, rows_h + title_h);
+    let mut im = RgbaImage::from_pixel(w as u32, h as u32, Rgba([24, 22, 28, 255]));
+    let fill = |im: &mut RgbaImage, x: i64, y: i64, ww: i64, hh: i64, c: (u8, u8, u8), a: u8| {
+        for yy in y.max(0)..(y + hh).min(im.height() as i64) {
+            for xx in x.max(0)..(x + ww).min(im.width() as i64) {
+                let d = im.get_pixel(xx as u32, yy as u32).0;
+                let m = |s: u8, t: u8| ((s as u32 * (255 - a as u32) + t as u32 * a as u32) / 255) as u8;
+                im.put_pixel(xx as u32, yy as u32, Rgba([m(d[0], c.0), m(d[1], c.1), m(d[2], c.2), 255]));
+            }
+        }
+    };
+    fill(&mut im, 0, 0, w, title_h, (main.0 / 3, main.1 / 3, main.2 / 3), 255);
+    text(&mut im, "Group", 6.0, 3.0, 11.0, (226, 220, 204), true);
+    let rx0 = if left { side } else { 0 };
+    let names = ["Brannoc", "Elowen", "Grimtusk", "Ysolde", "Kerrin", "Talwyn", "Odessa"];
+    let fills = [0.92, 0.64, 0.38, 1.0, 0.81, 0.55, 0.73];
+    let row = |im: &mut RgbaImage, y: i64, name: &str, k: usize, you: bool| {
+        let (x0, x1) = (rx0 + mw + 20, rx0 + mw + base_w - 6);
+        let bw = x1 - x0;
+        text(im, name, x0 as f32, (y + 1) as f32, 11.0, (240, 240, 240), false);
+        let f = fills[k % fills.len()];
+        fill(im, x0, y + 15, bw, 6, (40, 36, 40), 255);
+        fill(im, x0, y + 15, (bw as f32 * f) as i64, 6, hp, 255);
+        fill(im, x0, y + 23, bw, 3, (40, 36, 40), 255);
+        fill(im, x0, y + 23, (bw as f32 * (1.0 - f * 0.4)) as i64, 3, mana, 255);
+        fill(im, x0, y + 28, bw, 3, (40, 36, 40), 255);
+        fill(im, x0, y + 28, (bw as f32 * 0.9) as i64, 3, end, 255);
+        if !you && k % 3 == 1 {
+            fill(im, x0, y + 33, bw / 2, 3, pet, 255);
+        }
+        if medal {
+            fill(im, rx0 + 4, y + 7, MED - 4, MED - 4, (150, 130, 90), 255);
+        }
+    };
+    let mut y = title_h + 2;
+    if g.you {
+        row(&mut im, y, "You", 3, true);
+        y += ROW;
+    }
+    for i in 0..members {
+        let filled = (i as usize) < if always { 5 } else { 3 };
+        if filled {
+            row(&mut im, y, names[i as usize], i as usize, false);
+        }
+        y += ROW;
+    }
+    // Invite / Disband strip
+    let by = title_h + rows_h - BUTTONS + 8;
+    for (i, t) in ["Invite", "Disband"].iter().enumerate() {
+        let bx = rx0 + mw + 8 + i as i64 * 76;
+        fill(&mut im, bx, by, 70, 20, (60, 56, 64), 255);
+        let tw = text_width(t, 11.0, false) as i64;
+        text(&mut im, t, (bx + 35 - tw / 2) as f32, (by + 4) as f32, 11.0, (230, 230, 230), false);
+    }
+    // the panel
+    if side > 0 {
+        let px0 = if left { 0 } else { base_w + mw };
+        fill(&mut im, px0, title_h, side, rows_h, (12, 12, 16), 110);
+        for (bx, byy, blk) in &placed {
+            for pc in &blk.pieces {
+                match pc {
+                    Piece::Label { eq, text: t, x, y, w: lw, align, color, .. } => {
+                        let s = match eq {
+                            None => t.clone(),
+                            Some(1) => "Tamsin".into(),
+                            Some(2) => "65".into(),
+                            Some(3) => "Paladin".into(),
+                            Some(17 | 124 | 126) => "4520".into(),
+                            Some(18 | 125 | 127) => "4880".into(),
+                            Some(24) => "112".into(),
+                            Some(25) => "205".into(),
+                            Some(26 | 27) => "42%".into(),
+                            Some(211) => "38%".into(),
+                            Some(n) => format!("{}", 40 + (n * 37) % 260),
+                        };
+                        let tw = text_width(&s, 10.0, false) as i64;
+                        let tx = px0 + bx + x + match align {
+                            'R' => lw - tw,
+                            'C' => (lw - tw) / 2,
+                            _ => 0,
+                        };
+                        text(&mut im, &s, tx as f32, (title_h + byy + y) as f32, 10.0, *color, false);
+                    }
+                    Piece::Slot { x, y, s, .. } => {
+                        let (sx, sy) = (px0 + bx + x, title_h + byy + y);
+                        fill(&mut im, sx, sy, *s, *s, (70, 66, 74), 255);
+                        fill(&mut im, sx + 1, sy + 1, s - 2, s - 2, (30, 28, 34), 255);
+                    }
+                }
+            }
+        }
+    }
+    im
 }

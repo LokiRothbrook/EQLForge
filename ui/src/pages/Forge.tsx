@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isWeb, listen, pickFile, webPlatform } from "../platform";
-import { api, AppInfo, BuildReport, Group, InstallInfo, PalettePreset, Recipe, WindowLook, errText, TargetBars, BuffWin } from "../api";
+import { api, AppInfo, BuildReport, Group, GroupBars, InstallInfo, PalettePreset, Recipe, WindowLook, errText, TargetBars, BuffWin } from "../api";
 import { skippedText } from "../buildNotes";
 import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "look" | "customize" | "build";
 type Section =
   | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "spellbar" | "gauges"
-  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "buffs" | "spellbook" | "layout" | "experimental";
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "buffs" | "group" | "spellbook" | "layout" | "experimental";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
@@ -28,6 +28,7 @@ const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "target", label: "Target window", key: "playerWindow" },
   { id: "pet", label: "Pet window", key: "playerWindow" },
   { id: "buffs", label: "Buff & song windows", key: "playerWindow" },
+  { id: "group", label: "Group window", key: "group" },
   { id: "spellbook", label: "Spellbook", key: "spellbook" },
   { id: "layout", label: "Window layout", key: "hudLayouts" },
   { id: "experimental", label: "Experimental", key: "windows" },
@@ -831,6 +832,8 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       case "pet":
       case "buffs":
         return <PlayerSection {...p} part={p.section} />;
+      case "group":
+        return <GroupSection {...p} />;
       case "spellbook":
         return <SpellbookSection {...p} />;
       case "layout":
@@ -923,58 +926,97 @@ const SB_DECOR: Record<string, [string, string][]> = {
   holy: [["crosses", "Gold crosses"], ["stars", "Twinkling stars (animated)"]],
 };
 
-const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, youStats: true, youSlots: true, style: "stock", stats: null, slotIds: null };
+const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, panelSide: "right", youStats: true, statsMode: "all", style: "stock", stats: null, sections: null, equipment: true, bags: true, slotSize: 26 };
 
-function GroupCard(p: Props) {
+// the panel's sections, as the engine names them (features::group::SECTIONS)
+const GROUP_SECTIONS: [string, string, string][] = [
+  ["Vitals", "Vitals", "Health, mana and endurance, current and max"],
+  ["Combat", "Combat", "Armor class, attack, haste, velocity, avoidance, accuracy"],
+  ["Regen", "Regeneration", "Health, mana and endurance regen"],
+  ["Progress", "Progress", "Weight, experience, AA experience and unspent AA points"],
+  ["Stats", "Stats", "Strength, stamina, agility, dexterity, wisdom, intelligence, charisma"],
+  ["Resists", "Resists", "Magic, fire, cold, disease, poison, corruption"],
+  ["Mods", "Modifiers", "Heal amount, spell damage, spell shield, shielding, damage shield, strikethrough, luck"],
+];
+
+function GroupSection(p: Props) {
   const r = p.recipe;
   const g = { ...GROUP_DEFAULT, ...(r.group ?? {}) };
   const set = (o: Partial<typeof g>) => p.setRecipe({ ...r, group: { ...g, ...o } });
   const always = g.slots > 0;
   const gStats = g.stats ?? r.playerWindow.stats ?? [];
-  const gSlots = g.slotIds ?? r.playerWindow.slots ?? [];
+  const secs = g.sections ?? GROUP_SECTIONS.map((x) => x[0]);
   return (
-    <div className="card">
-      <h3>Group window <span className="small muted">(still being worked on)</span></h3>
-      <span className="lbl2">Member rows</span>
-      <label className="check"><input type="radio" checked={!always} onChange={() => set({ slots: 0 })} />Grow as members join (the game's)</label>
-      <label className="check"><input type="radio" checked={always} onChange={() => set({ slots: 7 })} />Always show all 7 members (a full raid: you and 7)</label>
-      <Check label="A row for yourself on top (health, mana, endurance)" checked={g.you} onChange={(v) => set({ you: v })} />
-      <Check label="% next to the members' health numbers" checked={r.playerWindow.groupPercent ?? r.playerWindow.percentLabels}
-        onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, groupPercent: v, targetPercent: r.playerWindow.targetPercent ?? r.playerWindow.percentLabels, petPercent: r.playerWindow.petPercent ?? r.playerWindow.percentLabels, targetLayout: r.playerWindow.targetLayout ?? r.playerWindow.statsLayout, petLayout: r.playerWindow.petLayout ?? r.playerWindow.statsLayout } })} />
+    <>
+      <div className="card">
+        <h3>Group window</h3>
+        <span className="lbl2">Member rows</span>
+        <label className="check"><input type="radio" checked={!always} onChange={() => set({ slots: 0 })} />Grow as members join (the game's)</label>
+        <label className="check"><input type="radio" checked={always} onChange={() => set({ slots: 7 })} />Always show all 7 members (a full raid: you and 7)</label>
+        <Check label="A row for yourself on top (health, mana, endurance)" checked={g.you} onChange={(v) => set({ you: v })} />
+        {g.you && <p className="hint" style={{ marginLeft: 22 }}>Your name shows on one line above your bar.</p>}
+        <Check label="% next to the members' health numbers" checked={r.playerWindow.groupPercent ?? r.playerWindow.percentLabels}
+          onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, groupPercent: v, targetPercent: r.playerWindow.targetPercent ?? r.playerWindow.percentLabels, petPercent: r.playerWindow.petPercent ?? r.playerWindow.percentLabels, targetLayout: r.playerWindow.targetLayout ?? r.playerWindow.statsLayout, petLayout: r.playerWindow.petLayout ?? r.playerWindow.statsLayout } })} />
+        {always && (
+          <>
+            <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
+            <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
+          </>
+        )}
+        <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and panel need that." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or the panel. Pick \"Always show all 7\" for those."} The bar colors are in <b>Health &amp; mana bars</b>.</p>
+      </div>
       {always && (
-        <>
-          <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
-          <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
-          <Check label="A stats panel down the right side (like the one on the player window)" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
+        <div className="card">
+          <h3>Character panel</h3>
+          <Check label="A panel beside the rows with your stats, equipment and bags, like the inventory window" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
           {g.sidePanel && (
             <div style={{ marginLeft: 22 }}>
-              <Check label="Stats" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
+              <div className="row" style={{ gap: 14 }}>
+                <span className="small">Side:</span>
+                <label className="check"><input type="radio" checked={g.panelSide !== "left"} onChange={() => set({ panelSide: "right" })} />Right</label>
+                <label className="check"><input type="radio" checked={g.panelSide === "left"} onChange={() => set({ panelSide: "left" })} />Left</label>
+              </div>
+              <Check label="Stats (your name, level and class on top)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
               {g.youStats && (
-                <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
-                  {STAT_ROWS.map(([id, label, desc]) => (
-                    <label key={id} className="check small" title={desc}>
-                      <input type="checkbox" checked={gStats.includes(id)} onChange={(e) => set({ stats: STAT_ROWS.map((x) => x[0]).filter((k) => (k === id ? e.target.checked : gStats.includes(k))) })} />{label}
-                    </label>
-                  ))}
+                <div style={{ marginLeft: 22 }}>
+                  <label className="check"><input type="radio" checked={g.statsMode !== "picked"} onChange={() => set({ statsMode: "all" })} />Every stat, in the inventory window's sections</label>
+                  {g.statsMode !== "picked" && (
+                    <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
+                      {GROUP_SECTIONS.map(([id, label, desc]) => (
+                        <label key={id} className="check small" title={desc}>
+                          <input type="checkbox" checked={secs.includes(id)} onChange={(e) => set({ sections: GROUP_SECTIONS.map((x) => x[0]).filter((k) => (k === id ? e.target.checked : secs.includes(k))) })} />{label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <label className="check"><input type="radio" checked={g.statsMode === "picked"} onChange={() => set({ statsMode: "picked" })} />Only the ones I pick</label>
+                  {g.statsMode === "picked" && (
+                    <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
+                      {STAT_ROWS.map(([id, label, desc]) => (
+                        <label key={id} className="check small" title={desc}>
+                          <input type="checkbox" checked={gStats.includes(id)} onChange={(e) => set({ stats: STAT_ROWS.map((x) => x[0]).filter((k) => (k === id ? e.target.checked : gStats.includes(k))) })} />{label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-              <Check label="Item slots" checked={g.youSlots} onChange={(v) => set({ youSlots: v })} />
-              {g.youSlots && (
-                <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
-                  {SLOT_OPTS.filter(([n]) => n <= 34).map(([n, label]) => (
-                    <label key={n} className="check small">
-                      <input type="checkbox" checked={gSlots.includes(n)} onChange={(e) => set({ slotIds: SLOT_OPTS.map((x) => x[0]).filter((k) => (k === n ? e.target.checked : gSlots.includes(k))) })} />{label}
-                    </label>
-                  ))}
-                </div>
+              <Check label="Equipment slots (all 23, laid out like the inventory)" checked={g.equipment !== false} onChange={(v) => set({ equipment: v })} />
+              <Check label="Bag slots (all 12)" checked={g.bags !== false} onChange={(v) => set({ bags: v })} />
+              {(g.equipment !== false || g.bags !== false) && (
+                <label className="small" style={{ marginLeft: 22 }}>Slot size{" "}
+                  <select value={g.slotSize ?? 26} onChange={(e) => set({ slotSize: parseInt(e.target.value) })}>
+                    {[20, 22, 24, 26, 28, 32].map((n) => <option key={n} value={n}>{n} px</option>)}
+                  </select>
+                </label>
               )}
-              <p className="hint">The group window's panel has its own picks, so it can show more (or different) stats than the player window. It starts with the player window's.</p>
+              <p className="hint">The slots work like the inventory's: click to pick up or equip, right-click a bag to open it. The panel fills columns as tall as the rows; turning sections off makes it narrower.</p>
             </div>
           )}
-        </>
+        </div>
       )}
-      <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and stats panel need that, so they're only here." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or a stats panel. Pick \"Always show all 7\" for those."}</p>
-    </div>
+      <Closeup game={p.game} recipe={r} kind="group" title="Group window close-up" />
+    </>
   );
 }
 
@@ -1760,6 +1802,8 @@ function BarColors(p: Props) {
   const [auto, setAuto] = useState(["#820082", "#dc9600", "#339633", "#00643c"]);
   const t = g.target ?? { colors: "player" };
   const setT = (o: Partial<TargetBars>) => setG({ target: { ...t, ...o } });
+  const gb = g.group ?? { colors: "player" };
+  const setGB = (o: Partial<GroupBars>) => setG({ group: { ...gb, ...o } });
   const look = JSON.stringify([r.look.gauges, r.look.text, r.palette]);
   useEffect(() => {
     let live = true;
@@ -1768,7 +1812,7 @@ function BarColors(p: Props) {
   }, [look]);
   const reset = async () => {
     const d = (await api.defaultRecipe()).gauges;
-    setG({ hp: d.hp, mana: d.mana, endurance: d.endurance, casting: null, exp: null, aa: null, target: { ...d.target!, colors: t.colors } });
+    setG({ hp: d.hp, mana: d.mana, endurance: d.endurance, casting: null, exp: null, aa: null, target: { ...d.target!, colors: t.colors }, group: { ...d.group!, colors: gb.colors } });
   };
   const casting = g.casting ?? auto[0];
   return (
@@ -1802,6 +1846,23 @@ function BarColors(p: Props) {
           <ColorInput label="Endurance" value={t.endurance ?? g.endurance} onChange={(v) => setT({ endurance: v })} />
           <ColorInput label="Target of target" value={t.tot ?? auto[3] ?? "#00643c"} onChange={(v) => setT({ tot: v })} />
           <ColorInput label="Casting" value={t.casting ?? casting} onChange={(v) => setT({ casting: v })} />
+        </div>
+      )}
+      <h4 className="barhead">Group Window</h4>
+      <label className="check">
+        <input type="radio" checked={gb.colors !== "custom"} onChange={() => setGB({ colors: "player" })} />
+        <span>Use Player Info Colors <span className="small muted">(every member's bars match your player window)</span></span>
+      </label>
+      <label className="check">
+        <input type="radio" checked={gb.colors === "custom"} onChange={() => setGB({ colors: "custom" })} />
+        <span>Custom Colors</span>
+      </label>
+      {gb.colors === "custom" && (
+        <div className="row" style={{ marginTop: 6 }}>
+          <ColorInput label="Health" value={gb.hp ?? g.hp} onChange={(v) => setGB({ hp: v })} />
+          <ColorInput label="Mana" value={gb.mana ?? g.mana} onChange={(v) => setGB({ mana: v })} />
+          <ColorInput label="Endurance" value={gb.endurance ?? g.endurance} onChange={(v) => setGB({ endurance: v })} />
+          <ColorInput label="Pet health" value={gb.pet ?? gb.hp ?? g.hp} onChange={(v) => setGB({ pet: v })} />
         </div>
       )}
       <div className="row" style={{ marginTop: 12 }}>
@@ -2189,7 +2250,6 @@ function ExperimentalSection(p: Props) {
           );
         })()}
       </div>
-      <GroupCard {...p} />
       <div className="card">
         <h3>Health and mana orbs <span className="small muted">(mostly broken)</span></h3>
         <Check label="Make the first player window layout health and mana orbs" checked={r.playerWindow.orb ?? false} onChange={(v) => p.setRecipe({ ...r, playerWindow: { ...r.playerWindow, orb: v, statsLayout: v ? true : r.playerWindow.statsLayout } })} />

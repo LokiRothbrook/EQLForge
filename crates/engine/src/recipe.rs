@@ -387,11 +387,13 @@ pub struct Gauges {
     pub aa: Option<String>,
     /// The target window's bars.
     pub target: TargetBars,
+    /// The group window's bars.
+    pub group: GroupBars,
 }
 
 impl Default for Gauges {
     fn default() -> Self {
-        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None, target: TargetBars::default() }
+        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None, target: TargetBars::default(), group: GroupBars::default() }
     }
 }
 
@@ -416,6 +418,31 @@ impl Default for TargetBars {
 }
 
 impl TargetBars {
+    pub fn custom(&self) -> bool {
+        self.colors == "custom"
+    }
+}
+
+/// The group window's health, mana, endurance and pet health bars.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GroupBars {
+    /// "player": the same colors as the player window; "custom": the ones below.
+    pub colors: String,
+    /// Custom colors; None = the one it would have with "player".
+    pub hp: Option<String>,
+    pub mana: Option<String>,
+    pub endurance: Option<String>,
+    pub pet: Option<String>,
+}
+
+impl Default for GroupBars {
+    fn default() -> Self {
+        GroupBars { colors: "player".into(), hp: None, mana: None, endurance: None, pet: None }
+    }
+}
+
+impl GroupBars {
     pub fn custom(&self) -> bool {
         self.colors == "custom"
     }
@@ -466,25 +493,49 @@ pub struct Group {
     pub f_keys: bool,
     /// A row for yourself on top (health, mana, endurance).
     pub you: bool,
-    /// With all rows shown: a panel down the right side with the player
-    /// window's stats and item slots.
+    /// With all rows shown: a panel beside the rows with your stats,
+    /// equipment and bags, like the inventory window.
     pub side_panel: bool,
-    /// The side panel shows the stats picked for the player window.
+    /// The panel's side: "right" or "left".
+    pub panel_side: String,
+    /// The panel shows stats.
     pub you_stats: bool,
-    /// The side panel shows the item slots picked for the player window.
-    pub you_slots: bool,
+    /// "all": every stat, in sections like the inventory window; "picked":
+    /// the ones in `stats`.
+    pub stats_mode: String,
     /// With all rows shown: "stock" or "medallion" (a metal medallion
     /// beside each row).
     pub style: String,
-    /// The side panel's own stats; None = the player window's.
+    /// The panel's own stat picks; None = the player window's.
     pub stats: Option<Vec<String>>,
-    /// The side panel's own item slots; None = the player window's.
-    pub slot_ids: Option<Vec<u32>>,
+    /// With every stat: the sections shown (Vitals, Combat, Regen,
+    /// Progress, Stats, Resists, Mods); None = all of them.
+    pub sections: Option<Vec<String>>,
+    /// The panel shows your equipment slots.
+    pub equipment: bool,
+    /// The panel shows your bag slots.
+    pub bags: bool,
+    /// The panel's slot size in px.
+    pub slot_size: u32,
 }
 
 impl Default for Group {
     fn default() -> Self {
-        Group { slots: 0, f_keys: false, you: false, side_panel: false, you_stats: true, you_slots: true, style: "stock".into(), stats: None, slot_ids: None }
+        Group {
+            slots: 0,
+            f_keys: false,
+            you: false,
+            side_panel: false,
+            panel_side: "right".into(),
+            you_stats: true,
+            stats_mode: "all".into(),
+            style: "stock".into(),
+            stats: None,
+            sections: None,
+            equipment: true,
+            bags: true,
+            slot_size: 26,
+        }
     }
 }
 

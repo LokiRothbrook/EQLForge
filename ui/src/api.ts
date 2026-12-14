@@ -20,7 +20,8 @@ export interface TitleBars { color: string | null; brightness: number; buttonCol
 export interface Frames { borderColor: string | null; pulse: boolean; metal: string; ornateDeco: string; ornateCorner: string }
 /** The target window's bars: the player window's colors, or custom ones (unset = the player window's). */
 export interface TargetBars { colors: "player" | "custom"; hp?: string | null; mana?: string | null; endurance?: string | null; tot?: string | null; casting?: string | null }
-export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null; target?: TargetBars }
+export interface GroupBars { colors: "player" | "custom"; hp?: string | null; mana?: string | null; endurance?: string | null; pet?: string | null }
+export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null; target?: TargetBars; group?: GroupBars }
 export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
 export interface TargetRing { style: string }
 export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
@@ -29,7 +30,7 @@ export interface Compass { mode: string; showLocation: boolean; showZone: boolea
 export interface BuffWin { style: string; iconSide: string; direction: string; lines: number; shown: number; icon: number; gap: number; nameWidth: number; start: string; timer: string; timerFont: number; titlebar: string; frame: boolean }
 export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackLabel?: boolean; petBuffSize?: number; buffLayout?: string; songLayout?: string; buffWindow?: Partial<BuffWin>; songWindow?: Partial<BuffWin>; orb?: boolean; hidePetBar?: boolean; petBarColor?: string | null; targetLayout?: boolean | null; petLayout?: boolean | null; targetPercent?: boolean | null; petPercent?: boolean | null; groupPercent?: boolean | null }
 export interface Spellbook { style: string; sigil: string }
-export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; youStats: boolean; youSlots: boolean; style: string; stats?: string[] | null; slotIds?: number[] | null }
+export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; panelSide?: "right" | "left"; youStats: boolean; statsMode?: "all" | "picked"; style: string; stats?: string[] | null; sections?: string[] | null; equipment?: boolean; bags?: boolean; slotSize?: number }
 export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number; decor?: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }

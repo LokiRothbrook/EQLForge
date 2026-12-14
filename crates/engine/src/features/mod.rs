@@ -85,7 +85,7 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
         return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
     }
     let mut keep: Vec<Step> = preview_pipeline(r);
-    if kind == "buffs" {
+    if kind == "buffs" || kind == "group" {
         return vec![];
     }
     if kind == "spellbar" {
