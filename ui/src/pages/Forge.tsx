@@ -4,6 +4,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isWeb, listen, pickFile, webPlatform } from "../platform";
 import { api, AppInfo, BuildReport, Group, GroupBars, InstallInfo, PalettePreset, Recipe, WindowLook, errText, TargetBars, BuffWin } from "../api";
 import { skippedText } from "../buildNotes";
+import { ISSUES_URL, openLink } from "../updates";
 import { askUser, Check, ColorInput } from "../widgets";
 
 type Step = "look" | "customize" | "build";
@@ -982,6 +983,12 @@ function GroupSection(p: Props) {
   const partOn = (k: string) => k === "group" || (k === "stats" ? g.youStats : g.equipment !== false || g.bags !== false);
   return (
     <>
+      <div className="notice warn">
+        <b>Experimental.</b> The group window options are new, and a lot of them can only be checked in real groups and raids, so not everything has been tested yet.
+        If something looks or works wrong, please{" "}
+        <button className="btn link small" onClick={() => openLink(ISSUES_URL)}>report it on GitHub</button>{" "}
+        and say which options you had on. Turning an option off and rebuilding puts that part back the way it was.
+      </div>
       <div className="card">
         <h3>Group window</h3>
         <span className="lbl2">Member rows</span>

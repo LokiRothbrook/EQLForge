@@ -5,6 +5,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 export const REPO = "LokiRothbrook/EQLForge";
 export const REPO_URL = `https://github.com/${REPO}`;
+/** Where players report bugs. */
+export const ISSUES_URL = `${REPO_URL}/issues`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const WEBSITE_URL = "https://eqlforge.lokisoft.xyz";
 

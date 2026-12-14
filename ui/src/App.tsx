@@ -7,8 +7,9 @@ import Help from "./pages/Help";
 import Overview, { uniqueName } from "./pages/Overview";
 import Welcome, { GameChooser } from "./pages/Welcome";
 import icon from "./icon.png";
-import { checkOnStart, DONATE_URL, findUpdate, openLink, Release, setSelfUpdate, skippedVersion } from "./updates";
+import { checkOnStart, DONATE_URL, findUpdate, ISSUES_URL, openLink, Release, setSelfUpdate, skippedVersion } from "./updates";
 import UpdateDialog from "./UpdateDialog";
+import BugIcon from "./BugIcon";
 import CoffeeIcon from "./CoffeeIcon";
 import ContextMenu from "./ContextMenu";
 import { askUser, DialogHost, TooltipHost } from "./widgets";
@@ -226,6 +227,11 @@ export default function App() {
           </nav>
         )}
         <div className="spacer" />
+        {!welcome && (
+          <button className="chip chipbtn coffee" title="Report a bug (opens the issue tracker on GitHub)" aria-label="Report a bug" onClick={() => openLink(ISSUES_URL)}>
+            <BugIcon />
+          </button>
+        )}
         {!welcome && DONATE_URL && (
           <button className="chip chipbtn coffee" title="Support EQL Forge" aria-label="Support EQL Forge" onClick={() => openLink(DONATE_URL)}>
             <CoffeeIcon />
