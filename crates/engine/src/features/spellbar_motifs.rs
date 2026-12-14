@@ -300,11 +300,9 @@ pub fn brilliant(size: u32, color: C3) -> RgbaImage {
             // facing away get some back
             let fire = 0.35 * (-(ang.cos() * tilt * light.0 + ang.sin() * tilt * light.1)).max(0.0);
             let b = (lam * 0.9 + fire) * scatter[i % scatter.len()];
-            // two facets catch the light full on: an upper girdle facet at
-            // the upper left and a kite at the lower right
+            // one upper girdle facet at the upper left catches the light
             let a = ang.to_degrees().rem_euclid(360.0);
-            let near = |t: f32| (a - t).abs() < 6.0;
-            if (*tilt > 0.6 && near(214.0)) || (*tilt > 0.4 && *tilt < 0.6 && near(45.0)) { 1.65 } else { b }
+            if *tilt > 0.6 && (a - 214.0).abs() < 6.0 { 1.65 } else { b }
         })
         .collect();
     let shade = |b: f32| -> [f32; 3] {
