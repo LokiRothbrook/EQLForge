@@ -10,7 +10,9 @@
 //! - simple line and neon borders run over the top of the title (the 1 px
 //!   strip above it, which every titled window already has);
 //! - metal trim stops under the title, which stretches out to the trim's
-//!   outer edge with a thin metal line on top and at the ends;
+//!   outer edge with a thin metal line on top and at the ends (the pieces
+//!   beside the title shrink to that line, so the title itself covers the
+//!   rest: the game draws borders with the window's fade, titles solid);
 //! - the title's own ends lose the 2 columns of the game's frame edge;
 //! - ornate rails lose the dark inner edge that showed as a gap.
 //!
@@ -111,7 +113,7 @@ pub fn join(b: &mut Builder) {
     }
 
     if sides {
-        n_pieces += join_sides(b, &mut tex, &fl, &fr);
+        n_pieces += join_sides(b, &mut tex);
     }
     if frames_style == "ornate" {
         n_pieces += ornate_rails(b, &fl, &fr);
@@ -123,7 +125,7 @@ pub fn join(b: &mut Builder) {
 
 /// New pieces beside and above the title, one set per frame of the border
 /// (the breathing border has several).
-fn join_sides(b: &mut Builder, tex: &mut RgbaImage, fl: &[Rgba<u8>], fr: &[Rgba<u8>]) -> usize {
+fn join_sides(b: &mut Builder, tex: &mut RgbaImage) -> usize {
     let name = |p: &str| format!("A_RoundedFrameWithTitle{p}");
     let (Some(lt0), Some(rt0)) = (pick(b, &name("LeftTop"), 0), pick(b, &name("RightTop"), 0)) else { return 0 };
     let n = frames(b, "A_RoundedFrameLeft").min(frames(b, "A_RoundedFrameRight")).clamp(1, 14);
@@ -133,30 +135,22 @@ fn join_sides(b: &mut Builder, tex: &mut RgbaImage, fl: &[Rgba<u8>], fr: &[Rgba<
     }
     let mut out: Vec<Frames> = vec![vec![]; SIDES.len()];
     let ms = if n > 1 { 260 } else { 1000 };
+    let mut keep: Option<(u32, u32)> = None;
     for i in 0..n {
         let (Some(left), Some(right)) = (pick(b, "A_RoundedFrameLeft", i), pick(b, "A_RoundedFrameRight", i)) else { return 0 };
         let (Some(el), Some(er)) = (edge(&left, false), edge(&right, true)) else { return 0 };
+        // the pieces beside the title end at the border's bright outer line,
+        // as wide as in the first frame: the game starts the title right
+        // after them, and draws the title solid but the border with the
+        // window's fade (title-colored border pixels looked washed out)
+        let (sl, sr) = *keep.get_or_insert(((el + 1).min(left.width()), right.width().saturating_sub(er).max(1)));
         let mid = left.height() / 2;
         let line = *left.get_pixel(el, mid);
         let y0 = i as u32 * h;
-        let fill = |f: &[Rgba<u8>], y: u32| f.get(y as usize).copied().unwrap_or(line);
-        // beside the title: the border's outer part, then the title's color
-        let mut lt = RgbaImage::new(lw, h);
-        for y in 0..h {
-            for x in 0..lw {
-                let p = if x <= el && x < left.width() { *left.get_pixel(x, y % left.height()) } else { fill(fl, y) };
-                lt.put_pixel(x, y, p);
-            }
-        }
-        let mut rt = RgbaImage::new(rw, h);
+        let lt = RgbaImage::from_fn(sl, h, |x, y| *left.get_pixel(x, y % left.height()));
+        let r0 = right.width() - sr;
+        let rt = RgbaImage::from_fn(sr, h, |x, y| *right.get_pixel(r0 + x, y % right.height()));
         let off = right.width() as i64 - rw as i64;
-        for y in 0..h {
-            for x in 0..rw {
-                let sx = x as i64 + off;
-                let p = if sx >= er as i64 && sx >= 0 { *right.get_pixel(sx as u32, y % right.height()) } else { fill(fr, y) };
-                rt.put_pixel(x, y, p);
-            }
-        }
         // the 1 px strip above the title: the border line (metal: its bright
         // outer edge), with the border's own outer glow at the corners
         let top_line = line;
@@ -169,8 +163,16 @@ fn join_sides(b: &mut Builder, tex: &mut RgbaImage, fl: &[Rgba<u8>], fr: &[Rgba<
             let sx = (x as i64 + off).max(0) as u32;
             tr.put_pixel(x, 0, if sx <= er { top_line } else { *right.get_pixel(sx.min(right.width() - 1), 0) });
         }
+        // the top is stretched across the window: a margin of the same color
+        // around it, so the game's smoothing doesn't pull in empty pixels
+        // (a dark dot where it meets the corner)
+        for yy in y0.saturating_sub(1)..y0 + 2 {
+            for xx in 30..37 {
+                tex.put_pixel(xx, yy, top_line);
+            }
+        }
         let top = RgbaImage::from_pixel(1, 1, top_line);
-        let at = [(0u32, &lt), (8, &rt), (16, &tl), (32, &top), (40, &tr)];
+        let at = [(0u32, &lt), (8, &rt), (16, &tl), (33, &top), (40, &tr)];
         for (k, (x, img)) in at.iter().enumerate() {
             ops::blit(tex, img, *x as i64, y0 as i64);
             out[k].push((TEX.to_string(), *x, y0, img.width(), img.height(), ms));
