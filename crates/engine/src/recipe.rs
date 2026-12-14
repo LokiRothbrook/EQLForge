@@ -554,7 +554,8 @@ pub struct Bags {
     /// Bank preview tab in the inventory window.
     pub bank_preview: bool,
     /// How item slots show their bag's color: "fill" (tinted inside, colored
-    /// border) or "border" (colored border, plain dark inside).
+    /// border), "border" (colored border, plain dark inside) or "plain" (no
+    /// colors: the game's own boxes and frames).
     pub slot_style: String,
 }
 

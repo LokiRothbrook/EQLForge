@@ -39,12 +39,26 @@ const MENU_TABS: &str = "Default - Bags and Bank tabs";
 const STOCK_PAGE: (i64, i64) = (388, 401);
 const MENU_EQL: &str = "Default - EQL";
 
+/// Bag numbers when the bags aren't color-coded: the game's plain light text.
+const PLAIN_TEXT: Rgb = (220, 220, 220);
+
+/// No bag colors at all: the game's own boxes and frames.
+fn plain(b: &Builder) -> bool {
+    b.recipe.bags.slot_style == "plain"
+}
+
 fn colors(b: &Builder) -> Vec<Rgb> {
+    if plain(b) {
+        return vec![PLAIN_TEXT; 12];
+    }
     (0..12).map(|i| b.recipe.bags.colors.get(i).and_then(|c| parse_hex(c)).unwrap_or(DEFAULT_COLORS[i])).collect()
 }
 
 /// Bank bag colors (one per bank slot); unset ones follow the inventory defaults in order.
 fn bank_colors(b: &Builder) -> Vec<Rgb> {
+    if plain(b) {
+        return vec![PLAIN_TEXT; BANK_SLOTS];
+    }
     (0..BANK_SLOTS).map(|i| b.recipe.bags.bank_colors.get(i).and_then(|c| parse_hex(c)).unwrap_or(DEFAULT_COLORS[i % 12])).collect()
 }
 
@@ -180,6 +194,9 @@ fn frame_part(part: &str, bright: Rgb, dim: Rgb) -> RgbaImage {
 /// A bag color for its number label: deep colors (azure, purpure) are
 /// lifted toward white so the number reads on a dark window.
 fn readable(c: Rgb) -> Rgb {
+    if c == PLAIN_TEXT {
+        return c;
+    }
     let l = (0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32) / 255.0;
     if l < 0.5 { ops::lerp_rgb(c, (255, 255, 255), ((0.5 - l) / 0.5 * 0.6).min(0.45)) } else { c }
 }
@@ -190,6 +207,9 @@ fn scale(c: Rgb, k: f32) -> Rgb {
 
 /// Texture, animations and one WindowDrawTemplate per bag color.
 pub fn assets(b: &mut Builder) -> Result<()> {
+    if plain(b) {
+        return plain_assets(b);
+    }
     let mut cols = colors(b);
     cols.extend(bank_colors(b));
     let border_only = b.recipe.bags.slot_style == "border";
@@ -241,6 +261,26 @@ pub fn assets(b: &mut Builder) -> Result<()> {
         let t = frr.replace_all(&t, |c: &regex::Captures| format!("A_EFBag{i}{}{}", &c[1], &c[2])).to_string();
         tpls += &format!("\t{}{}", t.trim(), xt.nl);
     }
+    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
+    xt.splice(pos, pos, &crate::xml::to_latin1(&tpls));
+    Ok(())
+}
+
+/// No colors: every bag's template is the game's own inner frame and every
+/// item slot its recessed box, under the same names the colored ones use.
+fn plain_assets(b: &mut Builder) -> Result<()> {
+    let boxed = b.rect("A_RecessedBox").context("A_RecessedBox animation not found")?;
+    for i in 0..SETS {
+        for name in [format!("A_EFSlot{i}"), format!("A_EFSlotFill{i}")] {
+            b.add_anim(&name, &[(boxed.tex.clone(), boxed.x, boxed.y, boxed.w, boxed.h, 1000)])?;
+        }
+    }
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    let m = mask_comments(&xt.t);
+    let r = rx(r#"\t?<WindowDrawTemplate item="WDT_Inner">.*?</WindowDrawTemplate>"#);
+    let f = r.find(&m).context("WDT_Inner template not found")?;
+    let base = crate::xml::latin1(&xt.t[f.start()..f.end()]);
+    let tpls: String = (0..SETS).map(|i| format!("\t{}{}", base.replace("item=\"WDT_Inner\"", &format!("item=\"WDT_EFBag{i}\"")).trim(), xt.nl)).collect();
     let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
     xt.splice(pos, pos, &crate::xml::to_latin1(&tpls));
     Ok(())
