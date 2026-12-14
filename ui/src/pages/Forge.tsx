@@ -927,7 +927,7 @@ const SB_DECOR: Record<string, [string, string][]> = {
   holy: [["crosses", "Gold crosses"], ["stars", "Twinkling stars (animated)"]],
 };
 
-const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, order: ["group", "stats", "items"], youStats: true, statsMode: "all", style: "stock", stats: null, sections: null, equipment: true, equipSlots: null, bags: true, bagSlots: null, slotSize: 26, resizable: false, oneColumn: false };
+const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, order: ["group", "stats", "items"], youStats: true, statsMode: "all", style: "stock", stats: null, sections: null, equipment: true, equipSlots: null, bags: true, bagSlots: null, slotSize: 26 };
 
 // the panel's sections, as the engine names them (features::group::SECTIONS)
 const GROUP_SECTIONS: [string, string, string][] = [
@@ -1002,10 +1002,6 @@ function GroupSection(p: Props) {
           <>
             <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
             <Check label="Medallions beside the rows, with the F keys on them" checked={g.fKeys && g.style === "medallion"} disabled={!g.fKeys} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
-            <span className="lbl2">Window size</span>
-            <label className="check"><input type="radio" checked={!g.resizable} onChange={() => set({ resizable: false })} />Fixed: everything always shows</label>
-            <label className="check"><input type="radio" checked={!!g.resizable} onChange={() => set({ resizable: true })} />Resizable: drag the height smaller and scroll</label>
-            {g.resizable && <p className="hint" style={{ marginLeft: 22 }}>The width stays fixed so everything fits. When the window is shorter than what's in it, a scrollbar on the right scrolls the whole window, the way the game's Extended Target window does. Invite, Disband and the other buttons sit under the last row.</p>}
           </>
         )}
         <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and panel need that." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or the panel. Pick \"Always show all 7\" for those."} The bar colors are in <b>Health &amp; mana bars</b>.</p>
@@ -1052,12 +1048,6 @@ function GroupSection(p: Props) {
                       ))}
                     </div>
                   )}
-                </div>
-              )}
-              {g.youStats && (
-                <div style={{ marginLeft: 22 }}>
-                  <Check label="One narrow column of stats (scroll the window to see the rest)" checked={!!g.resizable && !!g.oneColumn} disabled={!g.resizable} onChange={(v) => set({ oneColumn: v })} />
-                  {!g.resizable && <p className="hint" style={{ marginLeft: 22, marginTop: 0 }}>Needs the resizable window (above), which can scroll.</p>}
                 </div>
               )}
               <Check label="Equipment slots (laid out like the inventory when all are on)" checked={g.equipment !== false} onChange={(v) => set({ equipment: v })} />

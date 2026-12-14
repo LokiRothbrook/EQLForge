@@ -35,8 +35,6 @@ const COL_W: i64 = 118;
 const RH: i64 = 13;
 const GAP: i64 = 8;
 const PAD: i64 = 4;
-/// Room for a scroll area's scrollbar.
-const SCROLL_W: i64 = 16;
 
 /// Grow every `GroupSize{n}` of `item` by dw x dh (the per-member-count sizes
 /// of the group window; nothing in other windows).
@@ -243,35 +241,12 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         }
     }
 
-    // resizable: the whole window scrolls, as the game's extended target
-    // window does (pieces in a scroll area of their own don't show in the
-    // group window). Everything is tied to the top, so the buttons go under
-    // the last row instead of staying on the bottom edge over the rows.
-    let resizable = always && g.resizable;
-    if resizable {
-        let from_bottom = |x: &XFile, k: &str, to: &str| stretches(x, k) && !flag(x, k, to);
-        let kids = pieces(x, TOP);
-        let deepest = kids.iter().filter(|k| from_bottom(x, k, "TopAnchorToTop")).map(|k| int(x, k, "TopAnchorOffset")).max().unwrap_or(0);
-        // (under every member row the game has: bigger groups than 7 use them)
-        let members = (1..=MAX_ROWS as i64).filter(|n| x.has(&format!("GW_Gauge{n}"))).max().unwrap_or(RAID).max(RAID);
-        let client_h = p + members * ROW + deepest + 4;
-        for k in &kids {
-            for (to, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
-                if from_bottom(x, k, to) {
-                    let v = int(x, k, off);
-                    x.set(k, off, client_h - v);
-                    x.set(k, to, "true");
-                }
-            }
-        }
-    }
-
     // the panel's sections, in the picked order around the rows: pieces
     // tied to the left edge move right by what's on the left, pieces tied
     // to the right edge move in by what's on the right
     let (mut left_w, mut right_w) = (0, 0);
     if always && g.side_panel {
-        let lay = layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME, resizable);
+        let lay = layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME);
         (left_w, right_w) = (lay.left_w, lay.right_w);
         if left_w + right_w > 0 {
             for k in pieces(x, TOP) {
@@ -314,21 +289,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     let (w, h) = size(x, TOP);
     let fixed = if always { RAID } else { 0 };
     let height = |n: i64| p + n * ROW + BUTTONS;
-    if resizable {
-        // the player drags the height; the game's per-member sizes would
-        // undo that whenever someone joins, so they go
-        // (and room for the scrollbar)
-        let width = w + mw + side + SCROLL_W;
-        x.set_size(TOP, width, height(fixed));
-        x.set(TOP, "Style_VScroll", "true");
-        x.set(TOP, "Style_AutoVScroll", "true");
-        for n in 1..=MAX_ROWS as i64 {
-            x.remove(TOP, &format!("GroupSize{n}"));
-        }
-        x.set(TOP, "Style_Sizable", "true");
-        x.set(TOP, "MinHSize", width);
-        x.set(TOP, "MinVSize", ROW + BUTTONS + 24);
-    } else if fixed > 0 {
+    if fixed > 0 {
         x.set_size(TOP, w + mw + side, height(fixed));
         for n in 1..=MAX_ROWS as i64 {
             let tag = format!("GroupSize{n}");
@@ -342,12 +303,11 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         bump_group_sizes(x, TOP, mw, p);
     }
     b.say(format!(
-        "group window: {}{}{}{}{}{}",
+        "group window: {}{}{}{}{}",
         if fixed > 0 { format!("all {fixed} member rows always shown") } else { "rows as members join".into() },
         if f_keys { ", F keys" } else { "" },
         if g.you { ", your row" } else { "" },
         if side > 0 { ", character panel" } else { "" },
-        if resizable { ", resizable" } else { "" },
         if medal { ", medallions" } else { "" },
     ));
     Ok(())
@@ -566,19 +526,17 @@ struct Layout {
     right_w: i64,
 }
 
-fn layout(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow, avail: i64, scroll: bool) -> Layout {
+fn layout(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow, avail: i64) -> Layout {
     let ord = order(g);
     let gi = ord.iter().position(|k| *k == "group").unwrap_or(0);
     let mut lay = Layout { parts: vec![], left_w: 0, right_w: 0 };
     for (i, k) in ord.iter().enumerate() {
-        let (stats, blocks) = match *k {
-            "stats" => (true, stat_blocks(g, pw)),
-            "items" => (false, item_blocks(g)),
+        let blocks = match *k {
+            "stats" => stat_blocks(g, pw),
+            "items" => item_blocks(g),
             _ => continue,
         };
-        // one column of stats, scrolled through
-        let tall = if scroll && g.one_column && stats { i64::MAX / 4 } else { avail };
-        let (placed, w) = pack(&blocks, tall);
+        let (placed, w) = pack(&blocks, avail);
         if w == 0 {
             continue;
         }
@@ -659,13 +617,13 @@ mod tests {
         let pw = crate::recipe::PlayerWindow::default();
         let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
         let g = crate::recipe::Group { slots: 7, side_panel: true, order: vec!["items".into(), "group".into(), "stats".into()], ..Default::default() };
-        let lay = layout(&g, &pw, avail, false);
+        let lay = layout(&g, &pw, avail);
         assert!(lay.left_w > 0 && lay.right_w > 0);
         let items = lay.parts.iter().find(|p| p.placed.iter().any(|b| b.2.pieces.iter().any(|q| matches!(q, Piece::Slot { .. })))).unwrap();
         assert!(items.left);
         // both on the right: stats first, then items further right
         let g = crate::recipe::Group { order: vec!["group".into(), "stats".into(), "items".into()], ..g };
-        let lay = layout(&g, &pw, avail, false);
+        let lay = layout(&g, &pw, avail);
         assert_eq!(lay.left_w, 0);
         assert!(lay.parts.iter().all(|p| !p.left) && lay.parts[0].x0 == 0 && lay.parts[1].x0 > 0);
         // a bad order keeps every section once
@@ -694,11 +652,10 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     let p = if g.you { ROW } else { 0 };
     let members = if always { RAID } else { 3 };
     let rows_h = p + members * ROW + BUTTONS;
-    let resizable = always && g.resizable;
-    let lay = if always && g.side_panel { layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME, resizable) } else { Layout { parts: vec![], left_w: 0, right_w: 0 } };
+    let lay = if always && g.side_panel { layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME) } else { Layout { parts: vec![], left_w: 0, right_w: 0 } };
     let side = lay.left_w + lay.right_w;
     let (title_h, base_w) = (18i64, 167i64);
-    let (w, h) = (base_w + mw + side + if resizable { SCROLL_W } else { 0 }, rows_h + title_h);
+    let (w, h) = (base_w + mw + side, rows_h + title_h);
     let mut im = RgbaImage::from_pixel(w as u32, h as u32, Rgba([24, 22, 28, 255]));
     let fill = |im: &mut RgbaImage, x: i64, y: i64, ww: i64, hh: i64, c: (u8, u8, u8), a: u8| {
         for yy in y.max(0)..(y + hh).min(im.height() as i64) {
@@ -807,18 +764,6 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
                     }
                 }
             }
-        }
-    }
-    // the resizable window: its scrollbar (a thumb when the stats run past
-    // the bottom) and its grip
-    if resizable {
-        let tall = lay.parts.iter().flat_map(|p| p.placed.iter().map(|(_, y, b)| y + b.h + PAD)).max().unwrap_or(0).max(rows_h);
-        let sx = w - SCROLL_W + 3;
-        fill(&mut im, sx, title_h + 2, SCROLL_W - 6, rows_h - 4, (50, 46, 54), 255);
-        fill(&mut im, sx + 1, title_h + 3, SCROLL_W - 8, (rows_h - 6) * rows_h / tall, (130, 122, 110), 255);
-        for i in 0..4 {
-            fill(&mut im, w - 4 - i * 3, h - 4, 2, 2, (170, 160, 140), 255);
-            fill(&mut im, w - 4, h - 4 - i * 3, 2, 2, (170, 160, 140), 255);
         }
     }
     im

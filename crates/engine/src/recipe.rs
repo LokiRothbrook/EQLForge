@@ -522,12 +522,6 @@ pub struct Group {
     pub bag_slots: Option<Vec<u32>>,
     /// The panel's slot size in px.
     pub slot_size: u32,
-    /// With all rows shown: the window's height can be dragged smaller,
-    /// and the rows and each panel section scroll on their own.
-    pub resizable: bool,
-    /// Resizable: the stats in one column (scrolled through) instead of
-    /// columns as tall as the rows.
-    pub one_column: bool,
 }
 
 impl Default for Group {
@@ -548,8 +542,6 @@ impl Default for Group {
             bags: true,
             bag_slots: None,
             slot_size: 26,
-            resizable: false,
-            one_column: false,
         }
     }
 }
