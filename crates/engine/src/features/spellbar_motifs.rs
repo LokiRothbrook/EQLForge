@@ -804,12 +804,12 @@ fn bolt(geo: &Geom, f: usize) -> RgbaImage {
     bolt_line(&mut c, &mut rng, jag, (gf * 0.05).max(1.6), [235, 245, 255, 255]);
     // forks off the main bolt
     for _ in 0..4 {
-        let (p, u) = pts[rng.gen_range(0..pts.len())];
+        let (p, u) = pts[rng.gen_range(0..pts.len() as u32) as usize]; // u32: the same draws in the app and the browser (usize is 32-bit there)
         let side = if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
         let mut a = (u.1 * -side, u.0 * side);
         let mut at = p;
         let mut fork = vec![geo.m(at)];
-        for _ in 0..rng.gen_range(3..5) {
+        for _ in 0..rng.gen_range(3u32..5) {
             let turn: f32 = rng.gen_range(-0.7..0.7);
             a = (a.0 * turn.cos() - a.1 * turn.sin(), a.0 * turn.sin() + a.1 * turn.cos());
             let len = rng.gen_range(gf * 0.08..gf * 0.16);
