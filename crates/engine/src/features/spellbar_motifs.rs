@@ -21,7 +21,7 @@
 
 use crate::img::canvas::Canvas;
 use crate::img::ops;
-use crate::paint::heraldry as H;
+use crate::paint::heraldry::{self as H, C3};
 use image::RgbaImage;
 use std::f32::consts::PI;
 
@@ -45,13 +45,13 @@ pub fn emblem(shape: &str) -> (i64, i64, i64) {
 }
 
 /// The red gem the spellbook sits on (bones and femurs), across.
-pub const BOOK_GEM: u32 = 48;
+pub const BOOK_GEM: u32 = 54;
 
-/// Femurs: gem centers this far either side of the middle, this far apart
-/// down the column, and how far each bone runs on past a gem's center.
-pub fn femur_dims(g: i64) -> (f32, f32, f32) {
+/// Femurs: gem centers this far either side of the middle and this far
+/// apart down the column (room for a bone between each two gems).
+pub fn femur_dims(g: i64) -> (f32, f32) {
     let gf = g as f32;
-    ((gf * 0.5).round(), gf + 8.0, gf * 0.5 + 7.0)
+    ((gf * 0.7).round(), (gf * 1.3).round())
 }
 
 /// Room above the art for flames (final px): a row's top decorations sit
@@ -230,6 +230,150 @@ fn small_skull(c: &mut Canvas, x: f32, y: f32, s: f32) {
     poly(c, &[(x, y + 0.2 * s), (x - 0.07 * s, y + 0.32 * s), (x + 0.07 * s, y + 0.32 * s)], BLACK);
 }
 
+/// A round brilliant-cut gem seen from above, `size` across, in a bone
+/// bezel: an octagonal table in the middle, star and kite facets around it
+/// and the small upper girdle facets at the edge. Each facet is flat and
+/// lit on its own (by its tilt toward the light and a touch of fire from
+/// inside), with fine dark lines between facets and a couple of glints.
+pub fn brilliant(size: u32, color: C3) -> RgbaImage {
+    // the bezel from the cabochon painter (its stone is painted over)
+    let mut img = H::gem(size, color, 0.0, &H::metal("bone"), true);
+    let k = 4usize;
+    let n = size as usize * k;
+    let c = n as f32 / 2.0;
+    let rad = n as f32 * 0.362;
+    let deg = |d: f32| d.to_radians();
+    let at = |a: f32, r: f32| (r * a.cos(), r * a.sin());
+    // facets in unit coordinates (radius 1), each with its tilt direction
+    // (angle) and amount
+    let rv = 0.5 / deg(22.5).cos();
+    let mut facets: Vec<(Vec<(f32, f32)>, f32, f32)> = vec![];
+    facets.push(((0..8).map(|i| at(deg(i as f32 * 45.0), rv)).collect(), 0.0, 0.0));
+    for i in 0..8 {
+        let a = i as f32 * 45.0;
+        let tip = |b: f32| at(deg(b), 0.80);
+        // star: on the table's edge, its point out between two kites
+        facets.push((vec![at(deg(a), rv), at(deg(a + 45.0), rv), tip(a + 22.5)], deg(a + 22.5), 0.32));
+        // kite: from a corner of the table out to the girdle
+        facets.push((vec![at(deg(a), rv), tip(a + 22.5), at(deg(a), 1.08), tip(a - 22.5)], deg(a), 0.48));
+        // two upper girdle facets past each star's point
+        facets.push((vec![tip(a + 22.5), at(deg(a), 1.08), at(deg(a + 22.5), 1.08)], deg(a + 11.0), 0.68));
+        facets.push((vec![tip(a + 22.5), at(deg(a + 22.5), 1.08), at(deg(a + 45.0), 1.08)], deg(a + 34.0), 0.68));
+    }
+    let inside = |p: (f32, f32), poly: &[(f32, f32)]| {
+        let mut win = false;
+        let m = poly.len();
+        for i in 0..m {
+            let (a, b) = (poly[i], poly[(i + 1) % m]);
+            if (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) / (b.1 - a.1) * (b.0 - a.0) {
+                win = !win;
+            }
+        }
+        win
+    };
+    // which facet each fine pixel is on (-1: off the stone)
+    let mut id = vec![-1i32; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            let p = ((x as f32 + 0.5 - c) / rad, (y as f32 + 0.5 - c) / rad);
+            if p.0 * p.0 + p.1 * p.1 > 1.0 {
+                continue;
+            }
+            id[y * n + x] = facets.iter().position(|f| inside(p, &f.0)).map(|i| i as i32).unwrap_or(0);
+        }
+    }
+    // each facet's brightness: its tilt against a light from the upper
+    // left, and a fixed scatter so neighbors differ the way cut stones do
+    let light = {
+        let l: (f32, f32, f32) = (-0.45, -0.6, 0.66);
+        let m = (l.0 * l.0 + l.1 * l.1 + l.2 * l.2).sqrt();
+        (l.0 / m, l.1 / m, l.2 / m)
+    };
+    let scatter = [1.0, 0.42, 1.3, 0.6, 1.5, 0.48, 0.85, 1.2, 0.38, 1.35, 0.7, 0.52, 1.1, 0.34, 1.42, 0.8];
+    let bright: Vec<f32> = facets
+        .iter()
+        .enumerate()
+        .map(|(i, (_, ang, tilt))| {
+            let nz = (1.0 - tilt * tilt).sqrt();
+            let lam = (ang.cos() * tilt * light.0 + ang.sin() * tilt * light.1 + nz * light.2).max(0.0);
+            // light passing through comes out on the far side: facets
+            // facing away get some back
+            let fire = 0.35 * (-(ang.cos() * tilt * light.0 + ang.sin() * tilt * light.1)).max(0.0);
+            let b = (lam * 0.9 + fire) * scatter[i % scatter.len()];
+            // two facets catch the light full on: an upper girdle facet at
+            // the upper left and a kite at the lower right
+            let a = ang.to_degrees().rem_euclid(360.0);
+            let near = |t: f32| (a - t).abs() < 6.0;
+            if (*tilt > 0.6 && near(214.0)) || (*tilt > 0.4 && *tilt < 0.6 && near(45.0)) { 1.65 } else { b }
+        })
+        .collect();
+    let shade = |b: f32| -> [f32; 3] {
+        // dark wine red, through the color, up to a hot pink-white
+        let dark = [color[0] * 0.16, color[1] * 0.1, color[2] * 0.14];
+        let hot = [255.0, (color[1] + 150.0).min(235.0), (color[2] + 140.0).min(225.0)];
+        if b < 0.75 {
+            let t = (b / 0.75).clamp(0.0, 1.0);
+            [dark[0] + (color[0] - dark[0]) * t, dark[1] + (color[1] - dark[1]) * t, dark[2] + (color[2] - dark[2]) * t]
+        } else {
+            let t = ((b - 0.75) / 0.6).clamp(0.0, 1.0).powf(1.6);
+            [color[0] + (hot[0] - color[0]) * t, color[1] + (hot[1] - color[1]) * t, color[2] + (hot[2] - color[2]) * t]
+        }
+    };
+    let mut fine = vec![[0f32; 4]; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            let i = y * n + x;
+            let f = id[i];
+            if f < 0 {
+                continue;
+            }
+            // a gentle fall-off across each facet toward the lower right
+            let (px, py) = ((x as f32 - c) / rad, (y as f32 - c) / rad);
+            let mut b = bright[f as usize] * (1.0 - 0.12 * (px + py));
+            // a small sharp sparkle on the table's upper left
+            let g = 1.0 - ((px + 0.24).powi(2) + (py + 0.26).powi(2)).sqrt() / 0.09;
+            b += g.max(0.0) * 2.0;
+            let mut col = shade(b);
+            // fine dark lines where facets meet
+            let edge = [(1i32, 0i32), (0, 1), (-1, 0), (0, -1)].iter().any(|&(dx, dy)| {
+                let (xx, yy) = (x as i32 + dx, y as i32 + dy);
+                xx >= 0 && yy >= 0 && (xx as usize) < n && (yy as usize) < n && id[yy as usize * n + xx as usize] != f
+            });
+            if edge {
+                col = col.map(|v| v * 0.55);
+            }
+            fine[i] = [col[0], col[1], col[2], 255.0];
+        }
+    }
+    // down to size and over the bezel's stone
+    for y in 0..size as usize {
+        for x in 0..size as usize {
+            let mut acc = [0f32; 4];
+            for sy in 0..k {
+                for sx in 0..k {
+                    let p = fine[(y * k + sy) * n + x * k + sx];
+                    let a = p[3] / 255.0;
+                    acc[0] += p[0] * a;
+                    acc[1] += p[1] * a;
+                    acc[2] += p[2] * a;
+                    acc[3] += a;
+                }
+            }
+            if acc[3] == 0.0 {
+                continue;
+            }
+            let a = acc[3] / (k * k) as f32;
+            let px = img.get_pixel_mut(x as u32, y as u32);
+            for ch in 0..3 {
+                let v = acc[ch] / acc[3];
+                px[ch] = (px[ch] as f32 * (1.0 - a) + v * a).round().clamp(0.0, 255.0) as u8;
+            }
+            px[3] = ((px[3] as f32 / 255.0 * (1.0 - a) + a) * 255.0).round() as u8;
+        }
+    }
+    img
+}
+
 /// The whole panel's art for "bones" or "holy" (w x h, transparent around it).
 pub fn art(shape: &str, decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
     let _ = accent;
@@ -267,8 +411,8 @@ fn bones(decor: &str, geo: &Geom) -> RgbaImage {
         }
     });
     ops::over(&mut img, &geo.metal(&deco, &bone));
-    // the spellbook sits on a red gem in a bone bezel
-    let gem = H::gem(BOOK_GEM, [196.0, 22.0, 34.0], 0.6, &bone, true);
+    // the spellbook sits on a cut red gem in a bone bezel
+    let gem = brilliant(BOOK_GEM, [200.0, 18.0, 30.0]);
     let (bx, by) = geo.book_c;
     ops::over_at(&mut img, &gem, (bx - BOOK_GEM as f32 / 2.0).round() as i64, (by - BOOK_GEM as f32 / 2.0).round() as i64);
     img
@@ -300,20 +444,22 @@ fn spine(geo: &Geom) -> RgbaImage {
     img
 }
 
-/// Femurs from joint to joint, each running on past both ends so its knobs
-/// poke out from under the gems. Every other bone is drawn over the one
-/// before, so they read as separate bones crossing at the joints.
+/// Femurs from joint to joint, their knobbed ends just touching the gems'
+/// rims. Every other bone is drawn as its own layer, so neighbors read as
+/// separate bones.
 fn femurs(geo: &Geom) -> RgbaImage {
     let gf = geo.gf();
-    let (_, _, ext) = femur_dims(geo.g);
     let joints = geo.joints();
     let bone = H::metal("bone");
+    let kr = gf * 0.115;
     let draw = |c: &mut Canvas, a: (f32, f32), b: (f32, f32), last: bool| {
         let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
         let u = ((b.0 - a.0) / d, (b.1 - a.1) / d);
-        // the last bone ends under the book's gem
-        let p = (a.0 - u.0 * ext, a.1 - u.1 * ext);
-        let q = if last { b } else { (b.0 + u.0 * ext, b.1 + u.1 * ext) };
+        // from rim to rim: the knobs' inner edges meet the gems' edges
+        let ra = gf / 2.0 - 0.5 + kr * 0.95;
+        let rb = if last { BOOK_GEM as f32 * 0.49 } else { gf / 2.0 - 0.5 } + kr * 0.95;
+        let p = (a.0 + u.0 * ra, a.1 + u.1 * ra);
+        let q = (b.0 - u.0 * rb, b.1 - u.1 * rb);
         let (p, q, u) = (geo.m(p), geo.m(q), geo.dir(u));
         let n = (-u.1, u.0);
         // the shaft, thinner in the middle
@@ -329,11 +475,9 @@ fn femurs(geo: &Geom) -> RgbaImage {
         }
         poly(c, &pts, WHITE);
         // the knobs: two rounded condyles side by side at each end
-        let kr = gf * 0.115;
-        for (e, back) in [(p, 1.0f32), (q, -1.0)] {
+        for e in [p, q] {
             for sd in [-1.0f32, 1.0] {
-                let o = (e.0 + n.0 * sd * kr * 0.8 + u.0 * back * kr * 0.3, e.1 + n.1 * sd * kr * 0.8 + u.1 * back * kr * 0.3);
-                ell(c, o.0, o.1, kr, kr, WHITE);
+                ell(c, e.0 + n.0 * sd * kr * 0.8, e.1 + n.1 * sd * kr * 0.8, kr, kr, WHITE);
             }
         }
     };

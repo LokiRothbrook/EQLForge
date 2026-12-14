@@ -103,18 +103,13 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             Layout { w, h: last + 8 + BOOK.1 + PAD + 2, gems, book, arc: None }
         }
         "femurs" => {
-            // the gems zigzag down, each the joint of two crossing femurs;
-            // the book's gem is the last joint. Room either side and above
-            // for the bones' knobbed ends.
-            let (sway, step, ext) = M::femur_dims(g);
-            let len = ((2.0 * sway).powi(2) + step * step).sqrt();
-            let (ux, uy) = (2.0 * sway / len, step / len);
-            let knob = gf * 0.26;
-            let reach = (sway + ux * ext + knob).ceil() as i64;
+            // the gems zigzag down, joined by femurs from rim to rim; the
+            // book's gem is the last joint
+            let (sway, step) = M::femur_dims(g);
             let gem_r = M::BOOK_GEM as i64 / 2 + 1;
-            let w = 2 * reach.max(sway as i64 + gem_r) + 2 * PAD;
+            let w = 2 * (sway as i64 + gem_r.max(g / 2 + 1)) + 2 * PAD;
             let cx = w as f32 / 2.0;
-            let top = PAD + ((uy * ext + knob) - gf / 2.0).ceil().max(0.0) as i64;
+            let top = PAD;
             let at = |i: usize| (cx + if i % 2 == 0 { -sway } else { sway }, top as f32 + gf / 2.0 + i as f32 * step);
             let gems = (0..SLOTS).map(|i| ((at(i).0 - gf / 2.0).round() as i64, (at(i).1 - gf / 2.0).round() as i64)).collect();
             let (bx, by) = at(SLOTS);
