@@ -45,14 +45,23 @@ fn column(img: &RgbaImage, x: u32) -> Vec<Rgba<u8>> {
     (0..img.height()).map(|y| *img.get_pixel(x, y)).collect()
 }
 
-/// The outermost fully solid column of a side piece (middle row).
+/// Where the border beside the title ends: its outermost bright, solid
+/// column (middle row). A line or neon side has one solid column; a metal
+/// side is solid all across, with a dark shadow on the outside on one side
+/// only, so the bright line is what lines up with the border below.
 fn edge(side: &RgbaImage, right: bool) -> Option<u32> {
     let y = side.height() / 2;
-    let solid = |x: u32| side.get_pixel(x, y)[3] == 255;
+    let lum = |x: u32| {
+        let p = side.get_pixel(x, y);
+        p[0] as f32 * 0.3 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11
+    };
+    let solid: Vec<u32> = (0..side.width()).filter(|&x| side.get_pixel(x, y)[3] == 255).collect();
+    let max = solid.iter().map(|&x| lum(x)).fold(0.0, f32::max);
+    let bright = |x: &&u32| lum(**x) >= max * 0.5;
     if right {
-        (0..side.width()).rev().find(|&x| solid(x))
+        solid.iter().rev().find(bright).copied()
     } else {
-        (0..side.width()).find(|&x| solid(x))
+        solid.iter().find(bright).copied()
     }
 }
 
