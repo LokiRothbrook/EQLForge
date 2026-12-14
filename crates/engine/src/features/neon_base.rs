@@ -9,11 +9,14 @@ use anyhow::Result;
 use image::{Rgba, RgbaImage};
 use regex::Regex;
 
-/// Atlases that are pure UI chrome (safe to recolor).
+/// Atlases that are pure UI chrome (safe to recolor). Not the achievement
+/// window's art: its category banners and labels (General, Tradeskill,
+/// Untapped Potential...) are pictures with lettering, and recoloring them
+/// turned the light lettering dark.
 const RECOLOR: &[&str] = &[
     "window_pieces*.tga", "window_pieces*.dds", "window_br_pieces*.tga", "window_fg_pieces*.tga",
     "wnd_bg_*.tga", "rounded_br_tooltip.tga", "border-rounded-tooltip.tga", "scrollbar_*.tga",
-    "Achievement_Title*.tga", "Achievement_subcat_*.tga", "stoneui_*.tga", "TargetRole.dds", "grouprole.dds",
+    "stoneui_*.tga", "TargetRole.dds", "grouprole.dds",
 ];
 const HUESHIFT: &[&str] = &["default_spellbook*.tga"];
 
@@ -658,4 +661,17 @@ fn title_seams(b: &mut Builder) -> usize {
         }
     }
     n
+}
+
+#[cfg(test)]
+mod recolor_tests {
+    use super::*;
+
+    #[test]
+    fn achievement_art_is_never_recolored() {
+        for f in ["Achievement_subcat_base.tga", "Achievement_subcat_selected02.tga", "Achievement_Titlebar.tga", "Achievement_TitleBorders.tga", "Achievement_hunter_collect_base.tga"] {
+            assert!(!RECOLOR.iter().any(|p| glob_match(p, f)), "{f}");
+        }
+        assert!(RECOLOR.iter().any(|p| glob_match(p, "window_pieces01.tga")));
+    }
 }
