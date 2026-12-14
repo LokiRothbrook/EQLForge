@@ -9,10 +9,10 @@
 //! This runs after the colors are applied, so it copies finished pixels:
 //! - simple line and neon borders run over the top of the title (the 1 px
 //!   strip above it, which every titled window already has);
-//! - metal trim stops under the title, which stretches out to the trim's
-//!   outer edge with a thin metal line on top and at the ends (the pieces
-//!   beside the title shrink to that line, so the title itself covers the
-//!   rest: the game draws borders with the window's fade, titles solid);
+//! - metal trim runs up beside the title to a thin metal line on top (the
+//!   game draws borders with the window's fade and the title solid, so the
+//!   border can't take the title's color; and the title's place and width
+//!   come from the side pieces' widths, so they keep their size);
 //! - the title's own ends lose the 2 columns of the game's frame edge;
 //! - ornate rails lose the dark inner edge that showed as a gap.
 //!
@@ -47,10 +47,10 @@ fn column(img: &RgbaImage, x: u32) -> Vec<Rgba<u8>> {
     (0..img.height()).map(|y| *img.get_pixel(x, y)).collect()
 }
 
-/// Where the border beside the title ends: its outermost bright, solid
-/// column (middle row). A line or neon side has one solid column; a metal
-/// side is solid all across, with a dark shadow on the outside on one side
-/// only, so the bright line is what lines up with the border below.
+/// The border's outer line: its outermost bright, solid column (middle
+/// row), whose color runs along the top of the title. A line or neon side
+/// has one solid column; a metal side is solid all across, with a dark
+/// shadow on the outside on one side only.
 fn edge(side: &RgbaImage, right: bool) -> Option<u32> {
     let y = side.height() / 2;
     let lum = |x: u32| {
@@ -64,6 +64,20 @@ fn edge(side: &RgbaImage, right: bool) -> Option<u32> {
         solid.iter().rev().find(bright).copied()
     } else {
         solid.iter().find(bright).copied()
+    }
+}
+
+/// The innermost solid column of a side piece (middle row): the border
+/// runs up beside the title this far. The game draws borders with the
+/// window's fade and the title solid, so only the see-through gap between
+/// a thin line and the title takes the title's color.
+fn inner(side: &RgbaImage, right: bool) -> Option<u32> {
+    let y = side.height() / 2;
+    let solid = |x: &u32| side.get_pixel(*x, y)[3] == 255;
+    if right {
+        (0..side.width()).find(solid)
+    } else {
+        (0..side.width()).rev().find(solid)
     }
 }
 
@@ -113,7 +127,7 @@ pub fn join(b: &mut Builder) {
     }
 
     if sides {
-        n_pieces += join_sides(b, &mut tex);
+        n_pieces += join_sides(b, &mut tex, &fl, &fr);
     }
     if frames_style == "ornate" {
         n_pieces += ornate_rails(b, &fl, &fr);
@@ -125,7 +139,7 @@ pub fn join(b: &mut Builder) {
 
 /// New pieces beside and above the title, one set per frame of the border
 /// (the breathing border has several).
-fn join_sides(b: &mut Builder, tex: &mut RgbaImage) -> usize {
+fn join_sides(b: &mut Builder, tex: &mut RgbaImage, fl: &[Rgba<u8>], fr: &[Rgba<u8>]) -> usize {
     let name = |p: &str| format!("A_RoundedFrameWithTitle{p}");
     let (Some(lt0), Some(rt0)) = (pick(b, &name("LeftTop"), 0), pick(b, &name("RightTop"), 0)) else { return 0 };
     let n = frames(b, "A_RoundedFrameLeft").min(frames(b, "A_RoundedFrameRight")).clamp(1, 14);
@@ -135,22 +149,31 @@ fn join_sides(b: &mut Builder, tex: &mut RgbaImage) -> usize {
     }
     let mut out: Vec<Frames> = vec![vec![]; SIDES.len()];
     let ms = if n > 1 { 260 } else { 1000 };
-    let mut keep: Option<(u32, u32)> = None;
     for i in 0..n {
         let (Some(left), Some(right)) = (pick(b, "A_RoundedFrameLeft", i), pick(b, "A_RoundedFrameRight", i)) else { return 0 };
         let (Some(el), Some(er)) = (edge(&left, false), edge(&right, true)) else { return 0 };
-        // the pieces beside the title end at the border's bright outer line,
-        // as wide as in the first frame: the game starts the title right
-        // after them, and draws the title solid but the border with the
-        // window's fade (title-colored border pixels looked washed out)
-        let (sl, sr) = *keep.get_or_insert(((el + 1).min(left.width()), right.width().saturating_sub(er).max(1)));
+        let (Some(il), Some(ir)) = (inner(&left, false), inner(&right, true)) else { return 0 };
         let mid = left.height() / 2;
         let line = *left.get_pixel(el, mid);
         let y0 = i as u32 * h;
-        let lt = RgbaImage::from_fn(sl, h, |x, y| *left.get_pixel(x, y % left.height()));
-        let r0 = right.width() - sr;
-        let rt = RgbaImage::from_fn(sr, h, |x, y| *right.get_pixel(r0 + x, y % right.height()));
+        let fill = |f: &[Rgba<u8>], y: u32| f.get(y as usize).copied().unwrap_or(line);
+        // beside the title: the border's outer part, then the title's color
+        let mut lt = RgbaImage::new(lw, h);
+        for y in 0..h {
+            for x in 0..lw {
+                let p = if x <= il && x < left.width() { *left.get_pixel(x, y % left.height()) } else { fill(fl, y) };
+                lt.put_pixel(x, y, p);
+            }
+        }
+        let mut rt = RgbaImage::new(rw, h);
         let off = right.width() as i64 - rw as i64;
+        for y in 0..h {
+            for x in 0..rw {
+                let sx = x as i64 + off;
+                let p = if sx >= ir as i64 && sx >= 0 { *right.get_pixel(sx as u32, y % right.height()) } else { fill(fr, y) };
+                rt.put_pixel(x, y, p);
+            }
+        }
         // the 1 px strip above the title: the border line (metal: its bright
         // outer edge), with the border's own outer glow at the corners
         let top_line = line;
