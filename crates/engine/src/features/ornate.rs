@@ -548,6 +548,9 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
             if !border && !titled {
                 continue; // frameless by design
             }
+            if !border && super::buff_layouts::frameless(&b.recipe, &f) {
+                continue; // the buff and song windows only get a frame when asked
+            }
             wins.push(Win {
                 file: f.clone(),
                 item,

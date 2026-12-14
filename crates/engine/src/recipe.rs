@@ -676,6 +676,11 @@ pub struct PlayerWindow {
     pub buff_layout: String,
     /// The song window's, the same way.
     pub song_layout: String,
+    /// The buff window's own design (replaces `buff_layout`, which older
+    /// recipes still read through `buff_win`).
+    pub buff_window: BuffWin,
+    /// The song window's.
+    pub song_window: BuffWin,
     /// The first player window layout is health and mana orbs (the rest stay
     /// variations of the bars design).
     pub orb: bool,
@@ -685,7 +690,90 @@ pub struct PlayerWindow {
     pub pet_bar_color: Option<String>,
 }
 
+/// How the buff or song window looks.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BuffWin {
+    /// "stock" (the game's layout), "names" (icons with spell names) or
+    /// "icons" (icons only).
+    pub style: String,
+    /// With names: the icons on the "right" or "left" of the names.
+    pub icon_side: String,
+    /// "down" (fills a column, then the next) or "across" (fills a row,
+    /// then the next).
+    pub direction: String,
+    /// Columns (down) or rows (across).
+    pub lines: u32,
+    /// Slots the window has room for; 0 = all of them (30 buffs, 15 songs).
+    pub shown: u32,
+    /// Icon size in px; 0 = 20 with names, 30 without.
+    pub icon: u32,
+    /// Gap between icons in px.
+    pub gap: u32,
+    /// Width of the names in px.
+    pub name_width: u32,
+    /// The corner the first slot is in: "top-left", "top-right",
+    /// "bottom-left" or "bottom-right" (with names, only top or bottom
+    /// counts: the names' side picks left or right).
+    pub start: String,
+    /// The countdown on each icon: "" (the game's), "accent" (the palette's
+    /// accent) or a hex color.
+    pub timer: String,
+    /// Countdown font, 1-4; 0 = the game's (2).
+    pub timer_font: u32,
+    /// "show", or "locked" (hidden while the window is locked, as in the
+    /// game's legacy buff layouts).
+    pub titlebar: String,
+    /// Draw a window frame. Off: an invisible frame that still resizes.
+    pub frame: bool,
+}
+
+impl Default for BuffWin {
+    fn default() -> Self {
+        BuffWin {
+            style: "stock".into(),
+            icon_side: "right".into(),
+            direction: "down".into(),
+            lines: 1,
+            shown: 0,
+            icon: 0,
+            gap: 1,
+            name_width: 124,
+            start: "top-left".into(),
+            timer: String::new(),
+            timer_font: 0,
+            titlebar: "show".into(),
+            frame: false,
+        }
+    }
+}
+
+impl BuffWin {
+    /// Icon size in px.
+    pub fn icon_px(&self) -> u32 {
+        match self.icon {
+            0 if self.style == "names" => 20,
+            0 => 30,
+            n => n.clamp(12, 64),
+        }
+    }
+}
+
 impl PlayerWindow {
+    /// The buff (0) or song (1) window's design; recipes from before
+    /// `buff_window` had one of three fixed layouts.
+    pub fn buff_win(&self, song: bool) -> BuffWin {
+        let (w, old) = if song { (&self.song_window, &self.song_layout) } else { (&self.buff_window, &self.buff_layout) };
+        if w.style != "stock" || w != &BuffWin::default() {
+            return w.clone();
+        }
+        match old.as_str() {
+            "right" | "left" => BuffWin { style: "names".into(), icon_side: old.clone(), lines: 1, icon: 18, ..BuffWin::default() },
+            "strip" => BuffWin { style: "icons".into(), direction: "across".into(), lines: 2, ..BuffWin::default() },
+            _ => w.clone(),
+        }
+    }
+
     pub fn forge_target(&self) -> bool {
         self.target_layout.unwrap_or(self.stats_layout)
     }
@@ -803,6 +891,8 @@ impl Default for PlayerWindow {
             pet_buff_size: 0,
             buff_layout: "stock".into(),
             song_layout: "stock".into(),
+            buff_window: BuffWin::default(),
+            song_window: BuffWin::default(),
             orb: false,
         }
     }

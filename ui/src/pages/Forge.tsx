@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isWeb, listen, pickFile, webPlatform } from "../platform";
-import { api, AppInfo, BuildReport, Group, InstallInfo, PalettePreset, Recipe, WindowLook, errText, TargetBars } from "../api";
+import { api, AppInfo, BuildReport, Group, InstallInfo, PalettePreset, Recipe, WindowLook, errText, TargetBars, BuffWin } from "../api";
 import { skippedText } from "../buildNotes";
 import { askUser, Check, ColorInput } from "../widgets";
 
@@ -1377,6 +1377,133 @@ function BackgroundSection(p: Props) {
   );
 }
 
+const BW_DEFAULT: BuffWin = { style: "stock", iconSide: "right", direction: "down", lines: 1, shown: 0, icon: 0, gap: 1, nameWidth: 124, start: "top-left", timer: "", timerFont: 0, titlebar: "show", frame: false };
+const sameBuffWin = (a: BuffWin, b: BuffWin) => (Object.keys(BW_DEFAULT) as (keyof BuffWin)[]).every((k) => a[k] === b[k]);
+/** The buff or song window's design; older recipes picked one of three fixed layouts (as the engine reads them). */
+function buffWin(pw: Recipe["playerWindow"], song: boolean): BuffWin {
+  const w = { ...BW_DEFAULT, ...(song ? pw.songWindow : pw.buffWindow) };
+  if (!sameBuffWin(w, BW_DEFAULT)) return w;
+  const old = (song ? pw.songLayout : pw.buffLayout) ?? "stock";
+  if (old === "right" || old === "left") return { ...BW_DEFAULT, style: "names", iconSide: old, icon: 18 };
+  if (old === "strip") return { ...BW_DEFAULT, style: "icons", direction: "across", lines: 2 };
+  return w;
+}
+const buffWinsChanged = (pw: Recipe["playerWindow"]) => [false, true].some((s) => !sameBuffWin(buffWin(pw, s), BW_DEFAULT));
+
+function BuffWinCard(p: { title: string; slots: number; w: BuffWin; set: (w: BuffWin) => void }) {
+  const w = p.w;
+  const set = (o: Partial<BuffWin>) => p.set({ ...w, ...o });
+  const ours = w.style !== "stock";
+  const names = w.style === "names";
+  const num = (label: string, value: number, min: number, max: number, onChange: (v: number) => void, hint?: string) => (
+    <div className="field" style={{ margin: 0 }}>
+      <label>{label}</label>
+      <input type="number" min={min} max={max} value={value} style={{ width: 80 }} onChange={(e) => onChange(Math.max(min, Math.min(max, parseInt(e.target.value || "0"))))} />
+      {hint && <span className="small faint">{hint}</span>}
+    </div>
+  );
+  const across = w.direction === "across";
+  const n = w.shown ? Math.min(w.shown, p.slots) : p.slots;
+  const lines = Math.max(1, Math.min(w.lines, n));
+  const per = Math.ceil(n / lines);
+  const timerKind = w.timer === "" ? "" : w.timer === "accent" ? "accent" : "custom";
+  return (
+    <div className="card">
+      <h3>{p.title}</h3>
+      <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 14 }}>
+        <div className="field" style={{ margin: 0 }}>
+          <label>Layout</label>
+          <select value={w.style} onChange={(e) => set({ style: e.target.value })} style={{ minWidth: 200 }}>
+            <option value="stock">The game's (names, icons right)</option>
+            <option value="names">Icons with spell names</option>
+            <option value="icons">Icons only</option>
+          </select>
+        </div>
+        {ours && (
+          <div className="field" style={{ margin: 0 }}>
+            <label>Fill</label>
+            <select value={w.direction} onChange={(e) => set({ direction: e.target.value })}>
+              <option value="down">Down, then the next column (vertical)</option>
+              <option value="across">Across, then the next row (horizontal)</option>
+            </select>
+          </div>
+        )}
+        {ours && num(across ? "Rows" : "Columns", w.lines, 1, p.slots, (v) => set({ lines: v }), `${across ? `${per} per row` : `${per} per column`}`)}
+        {ours && num("Room for", w.shown || p.slots, 1, p.slots, (v) => set({ shown: v >= p.slots ? 0 : v }), `of ${p.slots} slots`)}
+      </div>
+      {ours && (
+        <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginTop: 10 }}>
+          {num("Icon size", w.icon || (names ? 20 : 30), 12, 64, (v) => set({ icon: v }), "px")}
+          {num("Gap", w.gap, 0, 20, (v) => set({ gap: v }), "px between icons")}
+          {names && num("Name width", w.nameWidth, 40, 320, (v) => set({ nameWidth: v }), "px")}
+          {names && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Icons on the</label>
+              <select value={w.iconSide} onChange={(e) => set({ iconSide: e.target.value })}>
+                <option value="right">Right of the names</option>
+                <option value="left">Left of the names</option>
+              </select>
+            </div>
+          )}
+          <div className="field" style={{ margin: 0 }}>
+            <label>First slot</label>
+            <select value={names ? (w.start.startsWith("bottom") ? "bottom-left" : "top-left") : w.start} onChange={(e) => set({ start: e.target.value })}>
+              {names ? (
+                <>
+                  <option value="top-left">At the top (grows down)</option>
+                  <option value="bottom-left">At the bottom (grows up)</option>
+                </>
+              ) : (
+                <>
+                  <option value="top-left">Top left</option>
+                  <option value="top-right">Top right</option>
+                  <option value="bottom-left">Bottom left</option>
+                  <option value="bottom-right">Bottom right</option>
+                </>
+              )}
+            </select>
+          </div>
+        </div>
+      )}
+      <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginTop: 10 }}>
+        <div className="field" style={{ margin: 0 }}>
+          <label>Countdown color</label>
+          <div className="row" style={{ gap: 6 }}>
+            <select value={timerKind} onChange={(e) => set({ timer: e.target.value === "custom" ? "#ffd040" : e.target.value })}>
+              <option value="">The game's</option>
+              <option value="accent">Your accent color</option>
+              <option value="custom">Pick a color</option>
+            </select>
+            {timerKind === "custom" && <input type="color" value={w.timer} onChange={(e) => set({ timer: e.target.value })} />}
+          </div>
+        </div>
+        <div className="field" style={{ margin: 0 }}>
+          <label>Countdown size</label>
+          <select value={w.timerFont} onChange={(e) => set({ timerFont: parseInt(e.target.value) })}>
+            <option value={0}>The game's</option>
+            <option value={1}>Small</option>
+            <option value={2}>Medium</option>
+            <option value={3}>Large</option>
+            <option value={4}>Larger</option>
+          </select>
+        </div>
+        {!w.frame && (
+          <div className="field" style={{ margin: 0 }}>
+            <label>Title bar</label>
+            <select value={w.titlebar} onChange={(e) => set({ titlebar: e.target.value })}>
+              <option value="show">Always shown</option>
+              <option value="locked">Hidden while the window is locked</option>
+            </select>
+          </div>
+        )}
+      </div>
+      <div style={{ marginTop: 8 }}>
+        <Check label="Draw a frame around the window" checked={w.frame} onChange={(v) => set({ frame: v })} />
+      </div>
+    </div>
+  );
+}
+
 const BAG_DEFAULT_COLORS = ["#a855ff", "#ff46d6", "#28c8ff", "#34e8b2", "#ffb830", "#ff2e6e", "#466eff", "#a0ff3c", "#ff8030", "#ce96ff", "#28e6e6", "#ff78aa"];
 /// Heraldic tinctures, as in the fantasy themes: gules, azure, vert, or, purpure, argent,
 /// tenne, celeste, murrey, brunatre, eau, rose.
@@ -1957,28 +2084,18 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
         </div>
       )}
       {show("pet") && pw.forgePet && <div className="notice small">{layoutNote()}</div>}
-      {show("player") && <div className="card">
-        <h3>Buff and song windows</h3>
-        <div className="row">
-          {([["buffLayout", "Buff window"], ["songLayout", "Song window"]] as const).map(([k, l]) => (
-            <div key={k} className="field" style={{ margin: 0 }}>
-              <label>{l}</label>
-              <select value={pw[k]} onChange={(e) => setPw({ [k]: e.target.value })} style={{ minWidth: 220 }}>
-                <option value="stock">The game's (names, icons right, numbered)</option>
-                <option value="right">Compact list, icons on the right</option>
-                <option value="left">Compact list, icons on the left</option>
-                <option value="strip">Icon strip (bigger icons in rows)</option>
-              </select>
-            </div>
-          ))}
-        </div>
-        <p className="hint">
-          The window opens with the one you pick, and our other two are in its right-click menu along with the game's layouts. A compact list wraps into more columns when you make the window shorter.
-          A window you've used before opens with the layout you last picked in game: pick it from the right-click menu{isWeb() ? "." : <>, or use <b>Reset window sizes</b> after building.</>}
-          Spell names can only go in these two windows: the game doesn't give the target or pet windows the names of their buffs, so those keep icons (which you can make bigger).
-        </p>
-      </div>}
-      {show("player") && (pw.buffLayout !== "stock" || pw.songLayout !== "stock") && <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />}
+      {show("player") && (
+        <>
+          <BuffWinCard title="Buff window" slots={30} w={buffWin(r.playerWindow, false)} set={(w) => setPw({ buffWindow: w, buffLayout: "stock" })} />
+          <BuffWinCard title="Song window" slots={15} w={buffWin(r.playerWindow, true)} set={(w) => setPw({ songWindow: w, songLayout: "stock" })} />
+          <div className="notice small">
+            The game sets the columns and rows by the window's size, so the window opens in the shape you pick here; with no frame you can still resize it in game by its invisible edge.
+            Buffs keep their slot: when one fades the others don't move up, and the window can't grow or shrink while you play. Empty slots are see-through and clicks pass through them.
+            A window you've used before opens with the layout and size you last had in game: pick <b>EQL Forge</b> from its right-click menu{isWeb() ? "." : <>, or use <b>Reset window sizes</b> after building.</>}
+          </div>
+          <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />
+        </>
+      )}
     </>
   );
 }
@@ -2271,7 +2388,7 @@ function BuildStep(p: Props & { autoBuild: number }) {
         {error && <div className="notice bad">{error}</div>}
       </div>
 
-      {(r.playerWindow.statsLayout || (r.playerWindow.buffLayout ?? "stock") !== "stock" || (r.playerWindow.songLayout ?? "stock") !== "stock") && p.game && <WindowSizes game={p.game} skin={r.name} />}
+      {(r.playerWindow.statsLayout || buffWinsChanged(r.playerWindow)) && p.game && <WindowSizes game={p.game} skin={r.name} />}
 
       <div className="card">
         <h3>Share</h3>

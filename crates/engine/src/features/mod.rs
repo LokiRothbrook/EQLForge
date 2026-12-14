@@ -257,8 +257,8 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
     if r.group.changed() {
         s.push(step("Group window", group::group_window));
     }
-    if r.player_window.buff_layout != "stock" || r.player_window.song_layout != "stock" {
-        s.push(step("Buff window layouts", buff_layouts::buff_layouts));
+    if buff_layouts::wanted(r) {
+        s.push(step("Buff and song windows", buff_layouts::buff_layouts));
     }
     if r.player_window.wide_pet_window {
         s.push(step("Pet window width", windows::pet_window_width));
