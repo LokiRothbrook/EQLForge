@@ -28,7 +28,7 @@ export interface Compass { mode: string; showLocation: boolean; showZone: boolea
 export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackLabel?: boolean; petBuffSize?: number; buffLayout?: string; songLayout?: string; orb?: boolean; hidePetBar?: boolean; petBarColor?: string | null; targetLayout?: boolean | null; petLayout?: boolean | null; targetPercent?: boolean | null; petPercent?: boolean | null; groupPercent?: boolean | null }
 export interface Spellbook { style: string; sigil: string }
 export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; youStats: boolean; youSlots: boolean; style: string; stats?: string[] | null; slotIds?: number[] | null }
-export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number }
+export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number; decor?: string }
 export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
 export interface PartOverride { main?: string | null; accent?: string | null }
 

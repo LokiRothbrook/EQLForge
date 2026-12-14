@@ -18,6 +18,7 @@ pub mod ornate;
 pub mod player_layouts;
 pub mod ring;
 pub mod spellbar;
+pub mod spellbar_motifs;
 pub mod buff_layouts;
 pub mod group;
 pub mod orb;

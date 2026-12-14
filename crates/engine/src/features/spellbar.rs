@@ -15,6 +15,7 @@ use crate::features::heraldry::trim;
 use crate::img::canvas::Canvas;
 use crate::paint::heraldry::{self as H, Frame, C3};
 use crate::paint::ornate as O;
+use super::spellbar_motifs as M;
 use crate::xml::{rx, XFile};
 use anyhow::Result;
 use image::RgbaImage;
@@ -101,6 +102,27 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             let book = ((cx - BOOK.0 as f32 / 2.0).round() as i64, last + 8);
             Layout { w, h: last + 8 + BOOK.1 + PAD + 2, gems, book, arc: None }
         }
+        "bones" | "holy" => {
+            // the vine's column, with room below it for the emblem that
+            // holds the book (a skull, or a winged sunburst), and wide
+            // enough for it
+            let mut l = layout("vine", g, false);
+            let (hw, up, down) = M::emblem(shape);
+            let need = 2 * hw + 4 - l.w;
+            if need > 0 {
+                let d = (need + 1) / 2;
+                for p in l.gems.iter_mut() {
+                    p.0 += d;
+                }
+                l.book.0 += d;
+                l.w += 2 * d;
+            }
+            let last = l.gems[SLOTS - 1].1 + g;
+            let bcy = last + 4 + up;
+            l.book.1 = bcy - BOOK.1 / 2;
+            l.h = bcy + down + PAD;
+            l
+        }
         _ => {
             // "cluster": a honeycomb, rows of 4 and 3, the book hanging
             // below the middle
@@ -145,10 +167,45 @@ fn transpose(img: &RgbaImage) -> RgbaImage {
 /// column's turned on its side.
 fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
     let base = layout(shape, g, sb.book == "right");
-    let side = shape == "vine" && sb.orientation == "horizontal";
-    let lay = if side { flip(&base) } else { base.clone() };
+    let side = ["vine", "bones", "holy"].contains(&shape) && sb.orientation == "horizontal";
+    let mut lay = if side { flip(&base) } else { base.clone() };
+    if ["bones", "holy"].contains(&shape) {
+        // headroom for flames: everything moves down
+        let dy = M::headroom(M::decor(shape, &sb.decor), g, side);
+        for p in lay.gems.iter_mut() {
+            p.1 += dy;
+        }
+        lay.book.1 += dy;
+        lay.h += dy + if side { 4 } else { 0 };
+    }
+    if side && shape != "vine" {
+        // the emblem stays upright in a row: past the last gem by its
+        // half width, not by its height
+        let (hw, up, down) = M::emblem(shape);
+        lay.book.0 += (hw - up).max(0);
+        let (bx, by) = (lay.book.0 + BOOK.0 / 2, lay.book.1 + BOOK.1 / 2);
+        lay.w = bx + hw + PAD;
+        lay.h = lay.h.max(by + down + PAD);
+    }
     (lay, base, side)
 }
+
+/// The bone and holy shapes' geometry, for their art and animations.
+fn geom<'a>(lay: &Layout, base: &'a Layout, side: bool, g: i64, dy: i64) -> M::Geom<'a> {
+    M::Geom {
+        w: lay.w,
+        h: lay.h,
+        base_w: base.w,
+        gems: &base.gems,
+        book_c: (lay.book.0 as f32 + BOOK.0 as f32 / 2.0, lay.book.1 as f32 + BOOK.1 as f32 / 2.0),
+        side,
+        g,
+        dy,
+    }
+}
+
+/// Shapes built here (the rest get the game's own bar).
+const SHAPES: [&str; 5] = ["arch", "vine", "cluster", "bones", "holy"];
 
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
@@ -385,7 +442,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
         let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
         return native_bar(b, &sb, &colors, &tr);
     }
-    let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
+    let shape = if SHAPES.contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
     let style = if ["jewel", "socket"].contains(&sb.gems.as_str()) { sb.gems.as_str() } else { "" };
     if shape.is_empty() && style.is_empty() {
         return Ok(());
@@ -424,9 +481,32 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let built = (!shape.is_empty()).then(|| final_layout(&sb, shape, g));
     let lay = built.as_ref().map(|b| &b.0);
     let mut art = false;
-    if let Some((_, base, side)) = &built {
+    let mut fx = None;
+    let decor = M::decor(shape, &sb.decor);
+    if let Some((lay, base, side)) = &built {
         let leaf = parse_hex(&b.recipe.palette.main).map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8)).unwrap_or((64, 120, 44));
-        if let Some(img) = shape_art(shape, base, g, &tr.metal, leaf).map(|i| if *side { transpose(&i) } else { i }) {
+        let img = if decor.is_empty() {
+            shape_art(shape, base, g, &tr.metal, leaf).map(|i| if *side { transpose(&i) } else { i })
+        } else {
+            let geo = geom(lay, base, *side, g, M::headroom(decor, g, *side));
+            // flames and stars: a small looping animation, three copies
+            // started at different frames
+            if let Some((fw, fh, frames, ms)) = M::fx(decor, g) {
+                let mut tex = RgbaImage::new((fw * M::FX_FRAMES as u32).next_power_of_two(), fh.next_power_of_two());
+                for (i, f) in frames.iter().enumerate() {
+                    crate::img::ops::blit(&mut tex, f, (i as u32 * fw) as i64, 0);
+                }
+                b.in_part("exact", |b| b.register_texture("eqlf_spellfx.tga", tex, false))?;
+                for v in 0..M::FX_VARIANTS {
+                    let at = v * M::FX_FRAMES / M::FX_VARIANTS;
+                    let seq: Vec<(String, u32, u32, u32, u32, u32)> = (0..M::FX_FRAMES).map(|i| ("eqlf_spellfx.tga".into(), ((i + at) % M::FX_FRAMES) as u32 * fw, 0, fw, fh, ms)).collect();
+                    b.add_anim(&format!("A_EFSpellFx{v}"), &seq)?;
+                }
+                fx = Some((fw, fh, M::fx_spots(decor, &geo, fw, fh)));
+            }
+            Some(M::art(shape, decor, &geo, parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40))))
+        };
+        if let Some(img) = img {
             let (w, h) = img.dimensions();
             let mut tex = RgbaImage::new(w.next_power_of_two().max(64), h.next_power_of_two().max(64));
             crate::img::ops::blit(&mut tex, &img, 0, 0);
@@ -481,13 +561,13 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
             }
         }
         if let Some(l) = lay {
-            place_shape(x, l, art, shape, large);
+            place_shape(x, l, art, shape, large, fx.as_ref());
         }
         n_files += 1;
     }
     b.say(format!(
         "spell bar: {}{}{} in {n_files} layouts",
-        if shape.is_empty() { "the game's layouts".to_string() } else { format!("{shape} ({})", if large { "large" } else { "small" }) },
+        if shape.is_empty() { "the game's layouts".to_string() } else { format!("{shape}{} ({})", if decor.is_empty() { String::new() } else { format!(" with {decor}") }, if large { "large" } else { "small" }) },
         if style.is_empty() { String::new() } else { format!(", {style} gems") },
         if style.is_empty() { String::new() } else { format!(" ({})", if sb.colors == "accent" { "accent color" } else { "a color per slot" }) },
     ));
@@ -508,8 +588,17 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
 /// shape's size. Not inside the gem layout box: the game shrinks the window
 /// to that box, which comes out empty when some slots are still locked (the
 /// whole bar vanished). Locked gems just hide.
-fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
+fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool, fx: Option<&(u32, u32, Vec<(i64, i64)>)>) {
     let nl = x.nl;
+    // the flames or stars, each a small looping animation over the art
+    let fx_items: Vec<String> = fx.map(|(_, _, spots)| (0..spots.len()).map(|n| format!("EF_SpellFx{n}")).collect()).unwrap_or_default();
+    if let Some((fw, fh, spots)) = fx {
+        let mut defs = String::new();
+        for (n, &(px, py)) in spots.iter().enumerate() {
+            defs += &format!("\t<StaticAnimation item=\"EF_SpellFx{n}\">{nl}\t\t<ScreenID>EF_SpellFx{n}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{px}</X>{nl}\t\t\t<Y>{py}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{fw}</CX>{nl}\t\t\t<CY>{fh}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellFx{}</Animation>{nl}\t</StaticAnimation>{nl}", n % M::FX_VARIANTS);
+        }
+        x.insert_before_item("CastSpellWnd", &defs);
+    }
     if art {
         let defs = format!("\t<StaticAnimation item=\"EF_SpellShapeArt\">{nl}\t\t<ScreenID>EF_SpellShapeArt</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellShape</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
         x.insert_before_item("CastSpellWnd", &defs);
@@ -530,6 +619,9 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
         let mut add = String::new();
         if art {
             add += &format!("{nl}\t\t<Pieces>EF_SpellShapeArt</Pieces>");
+        }
+        for it in &fx_items {
+            add += &format!("{nl}\t\t<Pieces>{it}</Pieces>");
         }
         for i in 0..SLOTS {
             add += &format!("{nl}\t\t<Pieces>SpellGem:CSPW_Spell{i}</Pieces>");
@@ -563,6 +655,8 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool) {
     let name = match shape {
         "arch" => "Arch",
         "vine" => "Vine",
+        "bones" => "Bones",
+        "holy" => "Holy",
         _ => "Cluster",
     };
     x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
@@ -588,20 +682,29 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
         crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
         return im;
     }
-    let shape = if ["arch", "vine", "cluster"].contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
+    let shape = if SHAPES.contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
     let style = ["jewel", "socket"].contains(&sb.gems.as_str());
     let g: i64 = if shape.is_empty() || sb.size != "small" { 40 } else { 30 };
+    let built = (!shape.is_empty()).then(|| final_layout(&sb, shape, g));
     let lay = if shape.is_empty() {
         // the game's row of gems, the book on the end
         let gems = (0..SLOTS).map(|i| (PAD + i as i64 * (g + 2), PAD)).collect();
         Layout { w: PAD * 2 + SLOTS as i64 * (g + 2) + BOOK.0, h: g + 2 * PAD, gems, book: (PAD + SLOTS as i64 * (g + 2), PAD + (g - BOOK.1) / 2), arc: None }
     } else {
-        final_layout(&sb, shape, g).0
+        built.as_ref().unwrap().0.clone()
     };
     let mut panel = RgbaImage::new(lay.w as u32, lay.h as u32);
     if !shape.is_empty() {
         if let Some(p) = piece(b, "A_EFSpellShape", 0) {
             crate::img::ops::over(&mut panel, &p);
+        }
+        let decor = M::decor(shape, &sb.decor);
+        if let (Some((lay, base, side)), Some((fw, fh, _, _))) = (&built, M::fx(decor, g)) {
+            for (n, (x, y)) in M::fx_spots(decor, &geom(lay, base, *side, g, M::headroom(decor, g, *side)), fw, fh).into_iter().enumerate() {
+                if let Some(p) = piece(b, &format!("A_EFSpellFx{}", n % M::FX_VARIANTS), 0) {
+                    crate::img::ops::over_at(&mut panel, &p, x, y);
+                }
+            }
         }
     }
     let icon = if style { icon_for(&sb.gems, g) } else { g - 4 };
@@ -710,4 +813,47 @@ fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
         crate::img::ops::over_at(&mut panel, &p, bx, by);
     }
     panel
+}
+
+#[cfg(test)]
+mod motif_tests {
+    use super::*;
+
+    /// Every bone and holy bar, both directions and sizes: the gems, the
+    /// book's emblem and the flames or stars all sit inside the panel, and
+    /// no gem overlaps another.
+    #[test]
+    fn bones_and_holy_fit_their_panels() {
+        for (shape, decors) in [("bones", &["skulls", "flames", "flaming"][..]), ("holy", &["crosses", "stars"][..])] {
+            for decor in decors {
+                for orientation in ["vertical", "horizontal"] {
+                    for (size, g) in [("large", 40), ("small", 30)] {
+                        let sb = crate::recipe::SpellBar { shape: shape.into(), decor: decor.to_string(), orientation: orientation.into(), size: size.into(), ..Default::default() };
+                        let (lay, base, side) = final_layout(&sb, shape, g);
+                        let what = format!("{shape} {decor} {orientation} {size}");
+                        for &(x, y) in &lay.gems {
+                            assert!(x >= 0 && y >= 0 && x + g <= lay.w && y + g <= lay.h, "{what}: gem at {x},{y} outside {}x{}", lay.w, lay.h);
+                        }
+                        for (i, a) in lay.gems.iter().enumerate() {
+                            for b in &lay.gems[i + 1..] {
+                                assert!((a.0 - b.0).abs() >= g || (a.1 - b.1).abs() >= g, "{what}: gems overlap");
+                            }
+                        }
+                        let (hw, up, down) = M::emblem(shape);
+                        let (bx, by) = (lay.book.0 + BOOK.0 / 2, lay.book.1 + BOOK.1 / 2);
+                        assert!(bx - hw >= 0 && bx + hw <= lay.w && by - up >= 0 && by + down <= lay.h, "{what}: emblem outside the panel");
+                        let geo = geom(&lay, &base, side, g, M::headroom(decor, g, side));
+                        if let Some((fw, fh, frames, _)) = M::fx(decor, g) {
+                            assert_eq!(frames.len(), M::FX_FRAMES);
+                            for (x, y) in M::fx_spots(decor, &geo, fw, fh) {
+                                assert!(x >= 0 && y >= 0 && x + fw as i64 <= lay.w && y + fh as i64 <= lay.h, "{what}: animation at {x},{y} outside {}x{}", lay.w, lay.h);
+                            }
+                        }
+                        let img = M::art(shape, decor, &geo, (165, 29, 45));
+                        assert_eq!(img.dimensions(), (lay.w as u32, lay.h as u32), "{what}");
+                    }
+                }
+            }
+        }
+    }
 }

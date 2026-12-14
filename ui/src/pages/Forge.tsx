@@ -912,7 +912,13 @@ const CLASS_ORNATE: Record<string, [string, string]> = {
   magician: ["runes", "boss"], enchanter: ["gems", "star"], beastlord: ["beads", "knot"], berserker: ["chain", "boss"],
 };
 
-const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1 };
+const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rainbow", book: "left", orientation: "vertical", columns: 1, decor: "" };
+
+/** What can sit along the bone and holy bars (the first is the default). */
+const SB_DECOR: Record<string, [string, string][]> = {
+  bones: [["skulls", "Small skulls"], ["flames", "Flames on bone stubs (animated)"], ["flaming", "Flaming skulls (animated)"]],
+  holy: [["crosses", "Gold crosses"], ["stars", "Twinkling stars (animated)"]],
+};
 
 const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, youStats: true, youSlots: true, style: "stock", stats: null, slotIds: null };
 
@@ -987,6 +993,8 @@ function SpellBarChoices(p: Props) {
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
         ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
+        ["bones", "Bones", "Gems along a winding spine, with small skulls or flames off it and the spellbook set in a big skull."],
+        ["holy", "Holy", "Gems along a gilded rod wound with ribbon, gold crosses or twinkling stars, and the spellbook in a winged sunburst."],
       ]} />
       {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
         <div className="notice small">This UI uses the <b>{EXPERIMENTAL_SHAPES.find(([v]) => v === sb.shape)?.[1]}</b> spell bar from the Experimental section. Pick a shape above to use that instead.</div>
@@ -1029,7 +1037,15 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {(sb.shape === "vine" || sb.shape === "gems") && (
+          {SB_DECOR[sb.shape] && (
+            <div className="field" style={{ margin: 0 }}>
+              <label>Along the bar</label>
+              <select value={SB_DECOR[sb.shape].some(([v]) => v === sb.decor) ? sb.decor : SB_DECOR[sb.shape][0][0]} onChange={(e) => set("decor", e.target.value)} style={{ minWidth: 200 }}>
+                {SB_DECOR[sb.shape].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+          )}
+          {(sb.shape === "vine" || sb.shape === "bones" || sb.shape === "holy" || sb.shape === "gems") && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>
