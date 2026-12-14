@@ -764,13 +764,18 @@ impl PlayerWindow {
     /// `buff_window` had one of three fixed layouts.
     pub fn buff_win(&self, song: bool) -> BuffWin {
         let (w, old) = if song { (&self.song_window, &self.song_layout) } else { (&self.buff_window, &self.buff_layout) };
-        if w.style != "stock" || w != &BuffWin::default() {
+        if w.style != "stock" {
             return w.clone();
+        }
+        // the game's own layouts stay as they are; only a frame can be added
+        let own = BuffWin { frame: w.frame, ..BuffWin::default() };
+        if own != BuffWin::default() {
+            return own;
         }
         match old.as_str() {
             "right" | "left" => BuffWin { style: "names".into(), icon_side: old.clone(), lines: 1, icon: 18, ..BuffWin::default() },
             "strip" => BuffWin { style: "icons".into(), direction: "across".into(), lines: 2, ..BuffWin::default() },
-            _ => w.clone(),
+            _ => own,
         }
     }
 

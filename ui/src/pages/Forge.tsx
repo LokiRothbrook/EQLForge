@@ -9,7 +9,7 @@ import { askUser, Check, ColorInput } from "../widgets";
 type Step = "look" | "customize" | "build";
 type Section =
   | "colors" | "background" | "frames" | "titles" | "buttons" | "slots" | "spellbar" | "gauges"
-  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "spellbook" | "layout" | "experimental";
+  | "cursors" | "ring" | "bags" | "compass" | "player" | "target" | "pet" | "buffs" | "spellbook" | "layout" | "experimental";
 
 const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "colors", label: "Colors", key: "palette" },
@@ -27,6 +27,7 @@ const SECTIONS: { id: Section; label: string; key: string }[] = [
   { id: "player", label: "Player window", key: "playerWindow" },
   { id: "target", label: "Target window", key: "playerWindow" },
   { id: "pet", label: "Pet window", key: "playerWindow" },
+  { id: "buffs", label: "Buff & song windows", key: "playerWindow" },
   { id: "spellbook", label: "Spellbook", key: "spellbook" },
   { id: "layout", label: "Window layout", key: "hudLayouts" },
   { id: "experimental", label: "Experimental", key: "windows" },
@@ -828,6 +829,7 @@ function Customize(p: Props & { section: Section; impl: (k: string) => boolean }
       case "player":
       case "target":
       case "pet":
+      case "buffs":
         return <PlayerSection {...p} part={p.section} />;
       case "spellbook":
         return <SpellbookSection {...p} />;
@@ -1382,11 +1384,13 @@ const sameBuffWin = (a: BuffWin, b: BuffWin) => (Object.keys(BW_DEFAULT) as (key
 /** The buff or song window's design; older recipes picked one of three fixed layouts (as the engine reads them). */
 function buffWin(pw: Recipe["playerWindow"], song: boolean): BuffWin {
   const w = { ...BW_DEFAULT, ...(song ? pw.songWindow : pw.buffWindow) };
-  if (!sameBuffWin(w, BW_DEFAULT)) return w;
+  if (w.style !== "stock") return w;
+  // the game's own layouts stay as they are; only a frame can be added
+  if (w.frame) return { ...BW_DEFAULT, frame: true };
   const old = (song ? pw.songLayout : pw.buffLayout) ?? "stock";
   if (old === "right" || old === "left") return { ...BW_DEFAULT, style: "names", iconSide: old, icon: 18 };
   if (old === "strip") return { ...BW_DEFAULT, style: "icons", direction: "across", lines: 2 };
-  return w;
+  return BW_DEFAULT;
 }
 const buffWinsChanged = (pw: Recipe["playerWindow"]) => [false, true].some((s) => !sameBuffWin(buffWin(pw, s), BW_DEFAULT));
 
@@ -1414,7 +1418,7 @@ function BuffWinCard(p: { title: string; slots: number; w: BuffWin; set: (w: Buf
         <div className="field" style={{ margin: 0 }}>
           <label>Layout</label>
           <select value={w.style} onChange={(e) => set({ style: e.target.value })} style={{ minWidth: 200 }}>
-            <option value="stock">The game's (names, icons right)</option>
+            <option value="stock">Game's own</option>
             <option value="names">Icons with spell names</option>
             <option value="icons">Icons only</option>
           </select>
@@ -1465,7 +1469,7 @@ function BuffWinCard(p: { title: string; slots: number; w: BuffWin; set: (w: Buf
           </div>
         </div>
       )}
-      <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginTop: 10 }}>
+      {ours && <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginTop: 10 }}>
         <div className="field" style={{ margin: 0 }}>
           <label>Countdown color</label>
           <div className="row" style={{ gap: 6 }}>
@@ -1496,7 +1500,8 @@ function BuffWinCard(p: { title: string; slots: number; w: BuffWin; set: (w: Buf
             </select>
           </div>
         )}
-      </div>
+      </div>}
+      {!ours && <p className="small muted" style={{ marginTop: 8 }}>The game's own layouts, as they are. Pick one of the others to design the window.</p>}
       <div style={{ marginTop: 8 }}>
         <Check label="Draw a frame around the window" checked={w.frame} onChange={(v) => set({ frame: v })} />
       </div>
@@ -1867,7 +1872,7 @@ function buffAllowed(panel: string, buffs: string) {
 const FORGE_LAYOUT_NOTE = "Every entry in this window's right-click menu becomes an EQL Forge layout: the first one is what you set up here and the others are handy variations of it. They can all be resized.";
 const layoutNote = () => `${FORGE_LAYOUT_NOTE} ${isWeb() ? "If the window opens at an odd size, drag its edges." : "If the window opens at an odd size, use Reset window sizes after building."}`;
 
-function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
+function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" }) {
   const show = (k: string) => p.part === k;
   const r = p.recipe;
   const pw = {
@@ -2084,7 +2089,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" }) {
         </div>
       )}
       {show("pet") && pw.forgePet && <div className="notice small">{layoutNote()}</div>}
-      {show("player") && (
+      {show("buffs") && (
         <>
           <BuffWinCard title="Buff window" slots={30} w={buffWin(r.playerWindow, false)} set={(w) => setPw({ buffWindow: w, buffLayout: "stock" })} />
           <BuffWinCard title="Song window" slots={15} w={buffWin(r.playerWindow, true)} set={(w) => setPw({ songWindow: w, songLayout: "stock" })} />
