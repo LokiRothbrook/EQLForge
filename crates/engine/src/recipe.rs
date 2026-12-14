@@ -425,7 +425,7 @@ impl TargetBars {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SpellBar {
-    /// "stock" (the game's layouts), "arch", "vine", "bones", "holy",
+    /// "stock" (the game's layouts), "arch", "vine", "bones", "femurs", "holy",
     /// "cluster", "gems"
     /// (spaced gems) or "names" (gems with name plates).
     pub shape: String,
@@ -437,11 +437,12 @@ pub struct SpellBar {
     pub colors: String,
     /// Arch: the spellbook beside the lower "left" or "right" gem.
     pub book: String,
-    /// Vine, bones, holy and spaced gems: "vertical" (a column) or "horizontal" (a row).
+    /// Vine, bones, femurs, holy and spaced gems: "vertical" (a column) or "horizontal" (a row).
     pub orientation: String,
     /// Gems with names: 1 or 2 columns.
     pub columns: u32,
-    /// Bones: "skulls", "flames" or "flaming" (flaming skulls). Holy:
+    /// Bones and femurs: "skulls", "flames", "flaming" (flaming skulls) or
+    /// "wisps" (soul wisps). Holy:
     /// "crosses" or "stars". Empty: the shape's first.
     pub decor: String,
 }

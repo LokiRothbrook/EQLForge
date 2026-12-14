@@ -102,6 +102,25 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             let book = ((cx - BOOK.0 as f32 / 2.0).round() as i64, last + 8);
             Layout { w, h: last + 8 + BOOK.1 + PAD + 2, gems, book, arc: None }
         }
+        "femurs" => {
+            // the gems zigzag down, each the joint of two crossing femurs;
+            // the book's gem is the last joint. Room either side and above
+            // for the bones' knobbed ends.
+            let (sway, step, ext) = M::femur_dims(g);
+            let len = ((2.0 * sway).powi(2) + step * step).sqrt();
+            let (ux, uy) = (2.0 * sway / len, step / len);
+            let knob = gf * 0.26;
+            let reach = (sway + ux * ext + knob).ceil() as i64;
+            let gem_r = M::BOOK_GEM as i64 / 2 + 1;
+            let w = 2 * reach.max(sway as i64 + gem_r) + 2 * PAD;
+            let cx = w as f32 / 2.0;
+            let top = PAD + ((uy * ext + knob) - gf / 2.0).ceil().max(0.0) as i64;
+            let at = |i: usize| (cx + if i % 2 == 0 { -sway } else { sway }, top as f32 + gf / 2.0 + i as f32 * step);
+            let gems = (0..SLOTS).map(|i| ((at(i).0 - gf / 2.0).round() as i64, (at(i).1 - gf / 2.0).round() as i64)).collect();
+            let (bx, by) = at(SLOTS);
+            let book = ((bx - BOOK.0 as f32 / 2.0).round() as i64, (by - BOOK.1 as f32 / 2.0).round() as i64);
+            Layout { w, h: by as i64 + gem_r + PAD, gems, book, arc: None }
+        }
         "bones" | "holy" => {
             // the vine's column, with room below it for the emblem that
             // holds the book (a skull, or a winged sunburst), and wide
@@ -167,9 +186,9 @@ fn transpose(img: &RgbaImage) -> RgbaImage {
 /// column's turned on its side.
 fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
     let base = layout(shape, g, sb.book == "right");
-    let side = ["vine", "bones", "holy"].contains(&shape) && sb.orientation == "horizontal";
+    let side = ["vine", "bones", "femurs", "holy"].contains(&shape) && sb.orientation == "horizontal";
     let mut lay = if side { flip(&base) } else { base.clone() };
-    if ["bones", "holy"].contains(&shape) {
+    if ["bones", "femurs", "holy"].contains(&shape) {
         // headroom for flames: everything moves down
         let dy = M::headroom(M::decor(shape, &sb.decor), g, side);
         for p in lay.gems.iter_mut() {
@@ -201,11 +220,19 @@ fn geom<'a>(lay: &Layout, base: &'a Layout, side: bool, g: i64, dy: i64) -> M::G
         side,
         g,
         dy,
+        femurs: femur_book(base),
     }
 }
 
+/// Femurs: the book's center in column coordinates. Only the femur layout
+/// sets its book off the middle.
+fn femur_book(base: &Layout) -> Option<(f32, f32)> {
+    let (bx, by) = (base.book.0 as f32 + BOOK.0 as f32 / 2.0, base.book.1 as f32 + BOOK.1 as f32 / 2.0);
+    ((bx - base.w as f32 / 2.0).abs() > 2.0).then_some((bx, by))
+}
+
 /// Shapes built here (the rest get the game's own bar).
-const SHAPES: [&str; 5] = ["arch", "vine", "cluster", "bones", "holy"];
+const SHAPES: [&str; 6] = ["arch", "vine", "cluster", "bones", "femurs", "holy"];
 
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
@@ -656,6 +683,7 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool, f
         "arch" => "Arch",
         "vine" => "Vine",
         "bones" => "Bones",
+        "femurs" => "Femurs",
         "holy" => "Holy",
         _ => "Cluster",
     };
@@ -824,7 +852,8 @@ mod motif_tests {
     /// no gem overlaps another.
     #[test]
     fn bones_and_holy_fit_their_panels() {
-        for (shape, decors) in [("bones", &["skulls", "flames", "flaming"][..]), ("holy", &["crosses", "stars"][..])] {
+        let bone_decor = &["skulls", "flames", "flaming", "wisps"][..];
+        for (shape, decors) in [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..])] {
             for decor in decors {
                 for orientation in ["vertical", "horizontal"] {
                     for (size, g) in [("large", 40), ("small", 30)] {

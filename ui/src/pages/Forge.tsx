@@ -916,7 +916,8 @@ const SB_DEFAULT = { shape: "stock", size: "large", gems: "stock", colors: "rain
 
 /** What can sit along the bone and holy bars (the first is the default). */
 const SB_DECOR: Record<string, [string, string][]> = {
-  bones: [["skulls", "Small skulls"], ["flames", "Flames on bone stubs (animated)"], ["flaming", "Flaming skulls (animated)"]],
+  bones: [["skulls", "Small skulls"], ["flames", "Flames on bone stubs (animated)"], ["flaming", "Flaming skulls (animated)"], ["wisps", "Soul wisps (animated)"]],
+  femurs: [["wisps", "Soul wisps (animated)"], ["skulls", "Small skulls"], ["flames", "Flames on knucklebones (animated)"], ["flaming", "Flaming skulls (animated)"]],
   holy: [["crosses", "Gold crosses"], ["stars", "Twinkling stars (animated)"]],
 };
 
@@ -993,7 +994,8 @@ function SpellBarChoices(p: Props) {
       <PartChoice title="Spell bar shape" value={sb.shape} onChange={(v) => set("shape", v)} options={[
         ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
-        ["bones", "Bones", "Gems along a winding spine, with small skulls or flames off it and the spellbook set in a big skull."],
+        ["bones", "Bones", "Gems along a winding spine, with skulls, flames or soul wisps off it and the spellbook on a red gem in a bone setting."],
+        ["femurs", "Femurs", "Each gem set in the joint of two crossing femur bones, zigzagging down to the spellbook on a red gem."],
         ["holy", "Holy", "Gems along a gilded rod wound with ribbon, gold crosses or twinkling stars, and the spellbook in a winged sunburst."],
       ]} />
       {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
@@ -1045,7 +1047,7 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {(sb.shape === "vine" || sb.shape === "bones" || sb.shape === "holy" || sb.shape === "gems") && (
+          {(sb.shape === "vine" || sb.shape === "bones" || sb.shape === "femurs" || sb.shape === "holy" || sb.shape === "gems") && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>

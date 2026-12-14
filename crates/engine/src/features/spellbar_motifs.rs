@@ -2,9 +2,13 @@
 //! column of gems; what changes is what the gems hang off and what holds the
 //! spellbook:
 //!
-//! - bones: a spine of vertebrae, the spellbook set in a big skull, and small
-//!   skulls, flames on bone stubs, or flaming skulls where the vine's leaves
-//!   were.
+//! - bones: a spine of vertebrae, the spellbook set in a red gem in a bone
+//!   bezel, and small skulls, flames on bone stubs, flaming skulls or soul
+//!   wisps where the vine's leaves were.
+//! - femurs: the gems sit in the joints of staggered femur bones that
+//!   zigzag from gem to gem (their knobbed ends poking out past each gem),
+//!   the red gem with the spellbook the last joint; the decorations sit in
+//!   the gaps beside the gems.
 //! - holy: a gilded rod wound with a gold ribbon, the spellbook in a gold
 //!   medallion on a sunburst with a pair of wings, and small gold crosses or
 //!   twinkling stars along the rod.
@@ -36,8 +40,18 @@ pub const FX_VARIANTS: usize = 3;
 pub fn emblem(shape: &str) -> (i64, i64, i64) {
     match shape {
         "holy" => (44, 30, 28),
-        _ => (24, 21, 36),
+        _ => (BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1),
     }
+}
+
+/// The red gem the spellbook sits on (bones and femurs), across.
+pub const BOOK_GEM: u32 = 48;
+
+/// Femurs: gem centers this far either side of the middle, this far apart
+/// down the column, and how far each bone runs on past a gem's center.
+pub fn femur_dims(g: i64) -> (f32, f32, f32) {
+    let gf = g as f32;
+    ((gf * 0.5).round(), gf + 8.0, gf * 0.5 + 7.0)
 }
 
 /// Room above the art for flames (final px): a row's top decorations sit
@@ -54,8 +68,9 @@ pub fn headroom(decor: &str, g: i64, side: bool) -> i64 {
 /// The decoration picked for a shape, or the shape's first one.
 pub fn decor<'a>(shape: &str, picked: &'a str) -> &'a str {
     match shape {
-        "bones" if ["skulls", "flames", "flaming"].contains(&picked) => picked,
+        "bones" | "femurs" if ["skulls", "flames", "flaming", "wisps"].contains(&picked) => picked,
         "bones" => "skulls",
+        "femurs" => "wisps",
         "holy" if ["crosses", "stars"].contains(&picked) => picked,
         "holy" => "crosses",
         _ => "",
@@ -74,6 +89,8 @@ pub struct Geom<'a> {
     pub g: i64,
     /// Room added above everything (final px), for flames to rise into.
     pub dy: i64,
+    /// Femurs: the book's center in column coordinates (the last joint).
+    pub femurs: Option<(f32, f32)>,
 }
 
 impl Geom<'_> {
@@ -115,7 +132,23 @@ impl Geom<'_> {
     /// Per slot, where the vine's leaf was: the spot on the stem (final) and
     /// the decoration's spot off it (final).
     fn anchors(&self) -> Vec<((f32, f32), (f32, f32))> {
+        if self.femurs.is_some() {
+            // the gap beside each gem, across from it
+            let (gf, cx) = (self.gf(), self.base_w as f32 / 2.0);
+            return self.gems.iter().map(|&(x, y)| {
+                let p = self.m((2.0 * cx - (x as f32 + gf / 2.0), y as f32 + gf / 2.0));
+                (p, p)
+            }).collect();
+        }
         self.anchors_at(0.42)
+    }
+    /// Femurs: the joints, top to bottom (the gems' centers, then the book's),
+    /// in column coordinates.
+    fn joints(&self) -> Vec<(f32, f32)> {
+        let gf = self.gf();
+        let mut j: Vec<(f32, f32)> = self.gems.iter().map(|&(x, y)| (x as f32 + gf / 2.0, y as f32 + gf / 2.0)).collect();
+        j.extend(self.femurs);
+        j
     }
     fn anchors_at(&self, out: f32) -> Vec<((f32, f32), (f32, f32))> {
         let gf = self.gf();
@@ -197,51 +230,55 @@ fn small_skull(c: &mut Canvas, x: f32, y: f32, s: f32) {
     poly(c, &[(x, y + 0.2 * s), (x - 0.07 * s, y + 0.32 * s), (x + 0.07 * s, y + 0.32 * s)], BLACK);
 }
 
-/// Pixels inside an ellipse, with how far in (1 at the middle, 0 at the edge).
-fn each_in(img: &mut RgbaImage, cx: f32, cy: f32, rx: f32, ry: f32, mut f: impl FnMut(&mut image::Rgba<u8>, f32)) {
-    let (w, h) = img.dimensions();
-    let (x0, x1) = (((cx - rx).floor().max(0.0)) as u32, ((cx + rx).ceil() as u32).min(w));
-    let (y0, y1) = (((cy - ry).floor().max(0.0)) as u32, ((cy + ry).ceil() as u32).min(h));
-    for py in y0..y1 {
-        for px in x0..x1 {
-            // 4 x 4 samples for a smooth edge
-            let mut cover = 0.0;
-            let mut depth = 0.0;
-            for sy in 0..4 {
-                for sx in 0..4 {
-                    let dx = (px as f32 + (sx as f32 + 0.5) / 4.0 - cx) / rx;
-                    let dy = (py as f32 + (sy as f32 + 0.5) / 4.0 - cy) / ry;
-                    let d = (dx * dx + dy * dy).sqrt();
-                    if d < 1.0 {
-                        cover += 1.0 / 16.0;
-                        depth += (1.0 - d) / 16.0;
+/// The whole panel's art for "bones" or "holy" (w x h, transparent around it).
+pub fn art(shape: &str, decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
+    let _ = accent;
+    if shape == "holy" { holy(decor, geo) } else { bones(decor, geo) }
+}
+
+fn bones(decor: &str, geo: &Geom) -> RgbaImage {
+    let gf = geo.gf();
+    let bone = H::metal("bone");
+    let mut img = if geo.femurs.is_some() { femurs(geo) } else { spine(geo) };
+    // what sits where the leaves were (wisps are all animation)
+    let s = gf * 0.42;
+    let deco = geo.mask(|c| {
+        for (stem, a) in geo.anchors() {
+            let stub = stem != a;
+            match decor {
+                "wisps" => {}
+                "flames" => {
+                    // a bone stub with a knob for the flame to sit on (or
+                    // just a knucklebone, in the femurs' gaps)
+                    if stub {
+                        line(c, &[stem, a], (gf * 0.08).max(2.2), WHITE);
+                        ell(c, a.0, a.1, gf * 0.075, gf * 0.06, WHITE);
+                    } else {
+                        ell(c, a.0, a.1 + 1.0, gf * 0.13, gf * 0.07, WHITE);
                     }
                 }
-            }
-            if cover > 0.0 {
-                let p = img.get_pixel_mut(px, py);
-                let mut q = *p;
-                f(&mut q, depth / cover);
-                // blend by coverage
-                for i in 0..4 {
-                    p[i] = (p[i] as f32 * (1.0 - cover) + q[i] as f32 * cover).round() as u8;
+                _ => {
+                    if stub {
+                        line(c, &[stem, a], (gf * 0.06).max(1.8), WHITE);
+                    }
+                    small_skull(c, a.0, a.1, s);
                 }
             }
         }
-    }
+    });
+    ops::over(&mut img, &geo.metal(&deco, &bone));
+    // the spellbook sits on a red gem in a bone bezel
+    let gem = H::gem(BOOK_GEM, [196.0, 22.0, 34.0], 0.6, &bone, true);
+    let (bx, by) = geo.book_c;
+    ops::over_at(&mut img, &gem, (bx - BOOK_GEM as f32 / 2.0).round() as i64, (by - BOOK_GEM as f32 / 2.0).round() as i64);
+    img
 }
 
-/// The whole panel's art for "bones" or "holy" (w x h, transparent around it).
-pub fn art(shape: &str, decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
-    if shape == "holy" { holy(decor, geo) } else { bones(decor, geo, accent) }
-}
-
-fn bones(decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
+/// A winding spine: a cord with vertebrae on it.
+fn spine(geo: &Geom) -> RgbaImage {
     let gf = geo.gf();
-    let bone = H::metal("bone");
     let path = geo.path();
     let mapped: Vec<(f32, f32)> = path.iter().map(|&p| geo.m(p)).collect();
-    // a cord under the vertebrae, then the vertebrae with small side spurs
     let cord = geo.mask(|c| line(c, &mapped, (gf * 0.07).max(2.0), WHITE));
     // vertebrae: a rounded body with a short stubby spur each side, swept
     // back a little, a gap between each
@@ -258,56 +295,58 @@ fn bones(decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
             }
         }
     });
-    // what sits where the leaves were
-    let s = gf * 0.42;
-    let deco = geo.mask(|c| {
-        for (stem, a) in geo.anchors() {
-            match decor {
-                "flames" => {
-                    // a bone stub with a knob for the flame to sit on
-                    line(c, &[stem, a], (gf * 0.08).max(2.2), WHITE);
-                    ell(c, a.0, a.1, gf * 0.075, gf * 0.06, WHITE);
-                }
-                _ => {
-                    line(c, &[stem, a], (gf * 0.06).max(1.8), WHITE);
-                    small_skull(c, a.0, a.1, s);
-                }
+    let mut img = geo.metal(&cord, &H::metal_from((112, 96, 74)));
+    ops::over(&mut img, &geo.metal(&verts, &H::metal("bone")));
+    img
+}
+
+/// Femurs from joint to joint, each running on past both ends so its knobs
+/// poke out from under the gems. Every other bone is drawn over the one
+/// before, so they read as separate bones crossing at the joints.
+fn femurs(geo: &Geom) -> RgbaImage {
+    let gf = geo.gf();
+    let (_, _, ext) = femur_dims(geo.g);
+    let joints = geo.joints();
+    let bone = H::metal("bone");
+    let draw = |c: &mut Canvas, a: (f32, f32), b: (f32, f32), last: bool| {
+        let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        let u = ((b.0 - a.0) / d, (b.1 - a.1) / d);
+        // the last bone ends under the book's gem
+        let p = (a.0 - u.0 * ext, a.1 - u.1 * ext);
+        let q = if last { b } else { (b.0 + u.0 * ext, b.1 + u.1 * ext) };
+        let (p, q, u) = (geo.m(p), geo.m(q), geo.dir(u));
+        let n = (-u.1, u.0);
+        // the shaft, thinner in the middle
+        let (wide, thin) = (gf * 0.13, gf * 0.085);
+        let mut pts = vec![];
+        for side in [1.0f32, -1.0] {
+            for k in 0..=16 {
+                let i = if side > 0.0 { k } else { 16 - k };
+                let t = i as f32 / 16.0;
+                let half = thin + (wide - thin) * (2.0 * t - 1.0).powi(2);
+                pts.push((p.0 + (q.0 - p.0) * t + n.0 * half * side, p.1 + (q.1 - p.1) * t + n.1 * half * side));
             }
         }
-    });
-    // the big skull holding the book
-    let (bx, by) = geo.book_c;
-    let skull = geo.mask(|c| {
-        ell(c, bx, by + 1.0, 24.0, 22.0, WHITE);
-        poly(c, &[(bx - 20.0, by + 8.0), (bx + 20.0, by + 8.0), (bx + 17.0, by + 27.0), (bx + 12.0, by + 35.0), (bx - 12.0, by + 35.0), (bx - 17.0, by + 27.0)], WHITE);
-        // cheekbones flare a little past the cranium
-        for sx in [-1.0, 1.0] {
-            ell(c, bx + sx * 17.0, by + 21.0, 6.0, 4.0, WHITE);
+        poly(c, &pts, WHITE);
+        // the knobs: two rounded condyles side by side at each end
+        let kr = gf * 0.115;
+        for (e, back) in [(p, 1.0f32), (q, -1.0)] {
+            for sd in [-1.0f32, 1.0] {
+                let o = (e.0 + n.0 * sd * kr * 0.8 + u.0 * back * kr * 0.3, e.1 + n.1 * sd * kr * 0.8 + u.1 * back * kr * 0.3);
+                ell(c, o.0, o.1, kr, kr, WHITE);
+            }
         }
-        poly(c, &[(bx, by + 23.0), (bx - 3.5, by + 29.0), (bx + 3.5, by + 29.0)], BLACK);
-        line(c, &[(bx - 10.0, by + 31.5), (bx + 10.0, by + 31.5)], 1.4, BLACK);
-        for t in -2..=2 {
-            let x = bx + t as f32 * 4.0;
-            line(c, &[(x, by + 29.5), (x, by + 34.0)], 1.0, BLACK);
-        }
-    });
-    let mut img = geo.metal(&cord, &H::metal_from((112, 96, 74)));
-    ops::over(&mut img, &geo.metal(&verts, &bone));
-    ops::over(&mut img, &geo.metal(&deco, &bone));
-    ops::over(&mut img, &geo.metal(&skull, &bone));
-    // the eyes: dark sockets with an ember in the accent color
-    let glow = [accent.0 as f32, accent.1 as f32, accent.2 as f32];
-    for sx in [-1.0, 1.0] {
-        each_in(&mut img, bx + sx * 9.5, by + 19.5, 6.0, 5.0, |p, d| {
-            let t = ((d - 0.25) / 0.6).clamp(0.0, 1.0).powf(1.3);
-            *p = image::Rgba([(10.0 + glow[0] * t) as u8, (8.0 + glow[1] * t) as u8, (8.0 + glow[2] * t) as u8, 255]);
+    };
+    let n = joints.len();
+    let mut img = RgbaImage::new(geo.w as u32, geo.h as u32);
+    for parity in [0, 1] {
+        let mask = geo.mask(|c| {
+            for j in (parity..n - 1).step_by(2) {
+                draw(c, joints[j], joints[j + 1], j + 2 == n);
+            }
         });
+        ops::over(&mut img, &geo.metal(&mask, &bone));
     }
-    // a dark hollow in the brow for the book to sit in
-    each_in(&mut img, bx, by, 14.0, 15.0, |p, d| {
-        let rim = (1.0 - (d / 0.12).min(1.0)) * 50.0;
-        *p = image::Rgba([(22.0 + rim) as u8, (17.0 + rim * 0.9) as u8, (14.0 + rim * 0.8) as u8, 255]);
-    });
     img
 }
 
@@ -409,6 +448,10 @@ pub fn fx(decor: &str, g: i64) -> Option<(u32, u32, Vec<RgbaImage>, u32)> {
             let (w, h) = if large { (14, 22) } else { (11, 17) };
             Some((w, h, (0..FX_FRAMES).map(|f| flame(w, h, f)).collect(), 90))
         }
+        "wisps" => {
+            let (w, h) = if large { (22, 30) } else { (17, 23) };
+            Some((w, h, (0..FX_FRAMES).map(|f| wisp(w, h, f)).collect(), 100))
+        }
         "stars" => {
             let n = if large { 17 } else { 13 };
             Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f)).collect(), 110))
@@ -426,9 +469,13 @@ pub fn fx_spots(decor: &str, geo: &Geom, fw: u32, fh: u32) -> Vec<(i64, i64)> {
             let base = match decor {
                 "flaming" => a.1 - 0.42 * s + 3.0,
                 "stars" => a.1 + fh as f32 / 2.0,
+                "wisps" => a.1 + fh as f32 * 0.58,
                 _ => a.1 + 1.0,
             };
-            ((a.0 - fw as f32 / 2.0).round() as i64, (base - fh as f32 + 1.0).round() as i64)
+            // kept inside the panel (a wisp is wider than the leaf it replaces)
+            let x = ((a.0 - fw as f32 / 2.0).round() as i64).clamp(0, geo.w - fw as i64);
+            let y = ((base - fh as f32 + 1.0).round() as i64).clamp(0, geo.h - fh as i64);
+            (x, y)
         })
         .collect()
 }
@@ -458,6 +505,34 @@ fn flame(w: u32, h: u32, f: usize) -> RgbaImage {
     c.polygon(&shape(1.0, 0.0), Some([214, 62, 18, 225]), None, 1.0);
     c.polygon(&shape(0.72, 0.5), Some([248, 146, 34, 240]), None, 1.0);
     c.polygon(&shape(0.42, 1.0), Some([255, 232, 150, 255]), None, 1.0);
+    c.finish()
+}
+
+/// One frame of a soul wisp w x h: a pale green ghost light bobbing in a
+/// small circle, a wavering tail trailing under it.
+fn wisp(w: u32, h: u32, f: usize) -> RgbaImage {
+    let mut c = Canvas::new(w, h, K);
+    let ph = f as f32 / FX_FRAMES as f32 * 2.0 * PI;
+    let (wf, hf) = (w as f32, h as f32);
+    let b = 0.82 + 0.18 * (ph * 2.0).sin();
+    let (ox, oy) = (wf / 2.0 + 1.2 * ph.sin(), hf * 0.36 + 1.2 * ph.cos());
+    let r = wf * 0.21;
+    // the tail: fading blobs trailing down and swaying
+    for k in (1..7).rev() {
+        let t = k as f32 / 6.0;
+        let x = ox + (ph + t * 3.2).sin() * wf * 0.14 * t;
+        let y = oy + t * hf * 0.55;
+        let rr = r * (1.0 - t * 0.75);
+        c.ellipse([(x - rr) * KF, (y - rr) * KF, (x + rr) * KF, (y + rr) * KF], Some([120, 250, 200, ((1.0 - t * 0.85) * 170.0 * b) as u8]), None, 1.0);
+    }
+    // the glow, then the light
+    for i in 0..4 {
+        let rr = r * (2.2 - i as f32 * 0.3) * b;
+        c.ellipse([(ox - rr) * KF, (oy - rr) * KF, (ox + rr) * KF, (oy + rr) * KF], Some([100, 240, 180, (34.0 * b) as u8]), None, 1.0);
+    }
+    c.ellipse([(ox - r) * KF, (oy - r) * KF, (ox + r) * KF, (oy + r) * KF], Some([150, 255, 210, 235]), None, 1.0);
+    let core = r * 0.5;
+    c.ellipse([(ox - core) * KF, (oy - core) * KF, (ox + core) * KF, (oy + core) * KF], Some([240, 255, 248, 255]), None, 1.0);
     c.finish()
 }
 
