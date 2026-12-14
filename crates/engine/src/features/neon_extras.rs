@@ -6,7 +6,7 @@ use crate::build::Builder;
 use crate::color::{hsv, rgb_from_hsv};
 use crate::img::canvas::{cola, Canvas};
 use crate::img::font;
-use crate::img::ops::{self, lerp_rgb, Rgb};
+use crate::img::ops::{self, Rgb};
 use crate::paint::neon::{self as N, set_rgb};
 use crate::paint::noise::periodic_noise;
 use anyhow::Result;
@@ -191,16 +191,7 @@ fn cap_frames(band: &RgbaImage, cw: u32, n: u32, step: u32) -> Vec<RgbaImage> {
         .map(|i| {
             let off = ((i * step) as i64 - cw as i64).rem_euclid(256) as u32;
             let h = band.height();
-            let mut cap = RgbaImage::from_fn(cw, h, |x, y| *band.get_pixel((off + x) % 256, y));
-            for y in 4..h - 4 {
-                set_rgb(&mut cap, 2, y, N::HOT);
-                set_rgb(&mut cap, 3, y, (150, 40, 130));
-            }
-            for x in 0..cw {
-                let t = if cw > 1 { x as f32 / (cw - 1) as f32 } else { 0.0 };
-                set_rgb(&mut cap, x, h - 1, lerp_rgb(N::HOT, N::NEON, t));
-            }
-            cap
+            RgbaImage::from_fn(cw, h, |x, y| *band.get_pixel((off + x) % 256, y))
         })
         .collect()
 }

@@ -15,6 +15,7 @@ pub mod neon_base;
 pub mod neon_extras;
 pub mod neon_ui;
 pub mod ornate;
+pub mod title_join;
 pub mod player_layouts;
 pub mod ring;
 pub mod spellbar;
