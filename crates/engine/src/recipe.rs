@@ -496,8 +496,9 @@ pub struct Group {
     /// With all rows shown: a panel beside the rows with your stats,
     /// equipment and bags, like the inventory window.
     pub side_panel: bool,
-    /// The panel's side: "right" or "left".
-    pub panel_side: String,
+    /// The window's sections left to right: "group" (the member rows),
+    /// "stats" and "items" (equipment and bags).
+    pub order: Vec<String>,
     /// The panel shows stats.
     pub you_stats: bool,
     /// "all": every stat, in sections like the inventory window; "picked":
@@ -513,8 +514,12 @@ pub struct Group {
     pub sections: Option<Vec<String>>,
     /// The panel shows your equipment slots.
     pub equipment: bool,
+    /// The equipment slots shown (0-22); None = all of them.
+    pub equip_slots: Option<Vec<u32>>,
     /// The panel shows your bag slots.
     pub bags: bool,
+    /// The bag slots shown (23-34); None = all of them.
+    pub bag_slots: Option<Vec<u32>>,
     /// The panel's slot size in px.
     pub slot_size: u32,
 }
@@ -526,14 +531,16 @@ impl Default for Group {
             f_keys: false,
             you: false,
             side_panel: false,
-            panel_side: "right".into(),
+            order: vec!["group".into(), "stats".into(), "items".into()],
             you_stats: true,
             stats_mode: "all".into(),
             style: "stock".into(),
             stats: None,
             sections: None,
             equipment: true,
+            equip_slots: None,
             bags: true,
+            bag_slots: None,
             slot_size: 26,
         }
     }

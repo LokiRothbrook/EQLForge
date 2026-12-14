@@ -926,7 +926,7 @@ const SB_DECOR: Record<string, [string, string][]> = {
   holy: [["crosses", "Gold crosses"], ["stars", "Twinkling stars (animated)"]],
 };
 
-const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, panelSide: "right", youStats: true, statsMode: "all", style: "stock", stats: null, sections: null, equipment: true, bags: true, slotSize: 26 };
+const GROUP_DEFAULT: Group = { slots: 0, fKeys: false, you: false, sidePanel: false, order: ["group", "stats", "items"], youStats: true, statsMode: "all", style: "stock", stats: null, sections: null, equipment: true, equipSlots: null, bags: true, bagSlots: null, slotSize: 26 };
 
 // the panel's sections, as the engine names them (features::group::SECTIONS)
 const GROUP_SECTIONS: [string, string, string][] = [
@@ -939,6 +939,33 @@ const GROUP_SECTIONS: [string, string, string][] = [
   ["Mods", "Modifiers", "Heal amount, spell damage, spell shield, shielding, damage shield, strikethrough, luck"],
 ];
 
+// the window's sections, left to right (features::group::order)
+const GROUP_PARTS: [string, string][] = [["group", "Group rows"], ["stats", "Stats"], ["items", "Equipment & bags"]];
+
+function groupOrder(o: string[] | undefined): string[] {
+  const ids = GROUP_PARTS.map((x) => x[0]);
+  const v: string[] = [];
+  for (const k of [...(o ?? []), ...ids]) if (ids.includes(k) && !v.includes(k)) v.push(k);
+  return v;
+}
+
+/** Checkboxes for some of the equipment or bag slots; null = all of them. */
+function SlotPicks({ ids, picked, set }: { ids: number[]; picked: number[] | null | undefined; set: (v: number[] | null) => void }) {
+  const on = picked ?? ids;
+  return (
+    <div className="row" style={{ flexWrap: "wrap", gap: "2px 14px", marginLeft: 22 }}>
+      {SLOT_OPTS.filter(([n]) => ids.includes(n)).map(([n, label]) => (
+        <label key={n} className="check small">
+          <input type="checkbox" checked={on.includes(n)} onChange={(e) => {
+            const v = ids.filter((k) => (k === n ? e.target.checked : on.includes(k)));
+            set(v.length === ids.length ? null : v);
+          }} />{label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function GroupSection(p: Props) {
   const r = p.recipe;
   const g = { ...GROUP_DEFAULT, ...(r.group ?? {}) };
@@ -946,6 +973,13 @@ function GroupSection(p: Props) {
   const always = g.slots > 0;
   const gStats = g.stats ?? r.playerWindow.stats ?? [];
   const secs = g.sections ?? GROUP_SECTIONS.map((x) => x[0]);
+  const order = groupOrder(g.order);
+  const move = (i: number, d: number) => {
+    const v = [...order];
+    [v[i], v[i + d]] = [v[i + d], v[i]];
+    set({ order: v });
+  };
+  const partOn = (k: string) => k === "group" || (k === "stats" ? g.youStats : g.equipment !== false || g.bags !== false);
   return (
     <>
       <div className="card">
@@ -968,13 +1002,18 @@ function GroupSection(p: Props) {
       {always && (
         <div className="card">
           <h3>Character panel</h3>
-          <Check label="A panel beside the rows with your stats, equipment and bags, like the inventory window" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
+          <Check label="Stats, equipment and bags beside the rows, like the inventory window" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
           {g.sidePanel && (
             <div style={{ marginLeft: 22 }}>
-              <div className="row" style={{ gap: 14 }}>
-                <span className="small">Side:</span>
-                <label className="check"><input type="radio" checked={g.panelSide !== "left"} onChange={() => set({ panelSide: "right" })} />Right</label>
-                <label className="check"><input type="radio" checked={g.panelSide === "left"} onChange={() => set({ panelSide: "left" })} />Left</label>
+              <span className="small">Left to right:</span>
+              <div className="row" style={{ gap: 6, margin: "4px 0 8px", flexWrap: "wrap" }}>
+                {order.map((k, i) => (
+                  <span key={k} className="row" style={{ gap: 2, alignItems: "center", opacity: partOn(k) ? 1 : 0.5 }}>
+                    <button className="btn small" disabled={i === 0} title="Move left" onClick={() => move(i, -1)}>◀</button>
+                    <span className="small" style={{ padding: "2px 8px", border: "1px solid var(--line, #555)", borderRadius: 4, fontWeight: k === "group" ? 600 : 400 }}>{GROUP_PARTS.find((x) => x[0] === k)![1]}</span>
+                    <button className="btn small" disabled={i === order.length - 1} title="Move right" onClick={() => move(i, 1)}>▶</button>
+                  </span>
+                ))}
               </div>
               <Check label="Stats (your name, level and class on top)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
               {g.youStats && (
@@ -1001,8 +1040,10 @@ function GroupSection(p: Props) {
                   )}
                 </div>
               )}
-              <Check label="Equipment slots (all 23, laid out like the inventory)" checked={g.equipment !== false} onChange={(v) => set({ equipment: v })} />
-              <Check label="Bag slots (all 12)" checked={g.bags !== false} onChange={(v) => set({ bags: v })} />
+              <Check label="Equipment slots (laid out like the inventory when all are on)" checked={g.equipment !== false} onChange={(v) => set({ equipment: v })} />
+              {g.equipment !== false && <SlotPicks ids={SLOT_OPTS.map((x) => x[0]).filter((n) => n <= 22)} picked={g.equipSlots} set={(v) => set({ equipSlots: v })} />}
+              <Check label="Bag slots" checked={g.bags !== false} onChange={(v) => set({ bags: v })} />
+              {g.bags !== false && <SlotPicks ids={Array.from({ length: 12 }, (_, i) => 23 + i)} picked={g.bagSlots} set={(v) => set({ bagSlots: v })} />}
               {(g.equipment !== false || g.bags !== false) && (
                 <label className="small" style={{ marginLeft: 22 }}>Slot size{" "}
                   <select value={g.slotSize ?? 26} onChange={(e) => set({ slotSize: parseInt(e.target.value) })}>
@@ -1010,7 +1051,7 @@ function GroupSection(p: Props) {
                   </select>
                 </label>
               )}
-              <p className="hint">The slots work like the inventory's: click to pick up or equip, right-click a bag to open it. The panel fills columns as tall as the rows; turning sections off makes it narrower.</p>
+              <p className="hint">The slots work like the inventory's: click to pick up or equip, right-click a bag to open it. Each section fills columns as tall as the rows; turning stats sections or slots off makes it narrower.</p>
             </div>
           )}
         </div>

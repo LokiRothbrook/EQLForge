@@ -236,37 +236,38 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         }
     }
 
-    // the panel: on the right, pieces tied to the right edge move in by its
-    // width; on the left, everything moves right by it
-    let mut side = 0;
+    // the panel's sections, in the picked order around the rows: pieces
+    // tied to the left edge move right by what's on the left, pieces tied
+    // to the right edge move in by what's on the right
+    let (mut left_w, mut right_w) = (0, 0);
     if always && g.side_panel {
-        let left = g.panel_side == "left";
-        let avail = p + RAID * ROW + BUTTONS - PANEL_CHROME;
-        let blocks = panel_blocks(&g, &pw);
-        let (placed, pw_) = pack(&blocks, avail);
-        if pw_ > 0 {
-            side = pw_;
+        let lay = layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME);
+        (left_w, right_w) = (lay.left_w, lay.right_w);
+        if left_w + right_w > 0 {
             for k in pieces(x, TOP) {
                 if stretches(x, &k) {
                     for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
-                        // right: pieces tied to the right edge; left: pieces tied to the left
-                        if flag(x, &k, to) == left {
+                        let by = if flag(x, &k, to) { left_w } else { right_w };
+                        if by > 0 {
                             let v = int(x, &k, off);
-                            x.set(&k, off, v + side);
+                            x.set(&k, off, v + by);
                         }
                     }
-                } else if left {
+                } else if left_w > 0 {
                     let lx = int(x, &k, "X");
-                    x.set_field(&k, "Location/X", lx + side);
+                    x.set_field(&k, "Location/X", lx + left_w);
                 }
             }
             let mut defs = String::new();
             let mut names = vec![];
-            for (bx, by, blk) in &placed {
-                for pc in &blk.pieces {
-                    let (d, item) = pc.xml(nl, *bx, *by, side, left);
-                    defs += &d;
-                    names.push(item);
+            for part in &lay.parts {
+                let side = if part.left { left_w } else { right_w };
+                for (bx, by, blk) in &part.placed {
+                    for pc in &blk.pieces {
+                        let (d, item) = pc.xml(nl, part.x0 + bx, *by, side, part.left);
+                        defs += &d;
+                        names.push(item);
+                    }
                 }
             }
             x.insert_before_item(TOP, &defs);
@@ -275,6 +276,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
             }
         }
     }
+    let side = left_w + right_w;
 
     // window sizes: our row on top, the medallion column, the side panel,
     // and with all rows shown every member count uses the same height (more
@@ -300,7 +302,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         if fixed > 0 { format!("all {fixed} member rows always shown") } else { "rows as members join".into() },
         if f_keys { ", F keys" } else { "" },
         if g.you { ", your row" } else { "" },
-        if side > 0 { ", stats panel" } else { "" },
+        if side > 0 { ", character panel" } else { "" },
         if medal { ", medallions" } else { "" },
     ));
     Ok(())
@@ -416,10 +418,11 @@ const SECTIONS: [Section; 7] = [
     ("Mods", "Modifiers", &[("heal", "Heal Amount"), ("spellDamage", "Spell Damage"), ("spellShield", "Spell Shield"), ("shielding", "Shielding"), ("damageShield", "Dmg Shield"), ("strikethrough", "Strikethrough"), ("luck", "Luck")]),
 ];
 
-/// The equipment slots, laid out like a paper doll (charm, power source and
-/// ammo on the last row), and the bags.
-const EQUIPMENT: [&[u32]; 6] = [&[1, 2, 3, 4], &[5, 6, 7, 8], &[9, 10, 11, 12], &[13, 14, 15, 16], &[17, 18, 19, 20], &[0, 21, 22]];
-const BAGS: [&[u32]; 3] = [&[23, 24, 25, 26], &[27, 28, 29, 30], &[31, 32, 33, 34]];
+/// The equipment slots in paper-doll order (in rows of 4: ears and head,
+/// neck to back, wrists to hands, weapons and rings, chest to waist, then
+/// charm, power source and ammo), and the bags.
+const EQUIP_ORDER: [u32; 23] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 0, 21, 22];
+const BAG_ORDER: [u32; 12] = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34];
 
 fn eq_of(id: &str) -> Option<&'static [u32]> {
     crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).map(|r| r.2)
@@ -431,57 +434,120 @@ fn caption_of(id: &str) -> String {
         .unwrap_or_default()
 }
 
-fn panel_blocks(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow) -> Vec<Block> {
+fn stat_blocks(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow) -> Vec<Block> {
     let mut out = vec![];
-    if g.you_stats {
-        // who you are: name, then level and class
-        let mut who = Block { w: COL_W, ..Block::default() };
-        who.pieces.push(Piece::Label { item: "EF_GWP_Name".into(), eq: Some(1), text: String::new(), x: 2, y: 0, w: COL_W - 2, align: 'L', color: (240, 225, 170) });
-        who.pieces.push(Piece::Label { item: "EF_GWP_Level".into(), eq: Some(2), text: String::new(), x: 2, y: RH, w: 22, align: 'L', color: VALUE });
-        who.pieces.push(Piece::Label { item: "EF_GWP_Class".into(), eq: Some(3), text: String::new(), x: 24, y: RH, w: COL_W - 24, align: 'L', color: CAPTION });
-        who.h = 2 * RH;
-        out.push(who);
-        if g.stats_mode == "picked" {
-            let ids = g.stats.clone().unwrap_or_else(|| pw.stats.clone());
-            let mut blk = Block { w: COL_W, ..Block::default() };
-            blk.heading("Picked", "Stats");
-            for row in crate::recipe::STAT_ROWS.iter().filter(|r| ids.iter().any(|i| i == r.0)) {
-                blk.stat(row.0, &caption_of(row.0), row.2);
-            }
-            out.push(blk);
-        } else {
-            for (id, head, rows) in SECTIONS {
-                if g.sections.as_ref().is_some_and(|v| !v.iter().any(|x| x == id)) {
-                    continue;
-                }
-                let mut blk = Block { w: COL_W, ..Block::default() };
-                blk.heading(id, head);
-                for (sid, cap) in rows {
-                    if let Some(eq) = eq_of(sid) {
-                        blk.stat(sid, cap, eq);
-                    }
-                }
-                out.push(blk);
-            }
-        }
+    if !g.you_stats {
+        return out;
     }
-    let s = (g.slot_size.clamp(20, 40)) as i64;
-    for (on, id, head, rows) in [(g.equipment, "Equip", "Equipment", &EQUIPMENT[..]), (g.bags, "Bag", "Bags", &BAGS[..])] {
-        if on {
-            let mut blk = Block::default();
+    // who you are: name, then level and class
+    let mut who = Block { w: COL_W, ..Block::default() };
+    who.pieces.push(Piece::Label { item: "EF_GWP_Name".into(), eq: Some(1), text: String::new(), x: 2, y: 0, w: COL_W - 2, align: 'L', color: (240, 225, 170) });
+    who.pieces.push(Piece::Label { item: "EF_GWP_Level".into(), eq: Some(2), text: String::new(), x: 2, y: RH, w: 22, align: 'L', color: VALUE });
+    who.pieces.push(Piece::Label { item: "EF_GWP_Class".into(), eq: Some(3), text: String::new(), x: 24, y: RH, w: COL_W - 24, align: 'L', color: CAPTION });
+    who.h = 2 * RH;
+    out.push(who);
+    if g.stats_mode == "picked" {
+        let ids = g.stats.clone().unwrap_or_else(|| pw.stats.clone());
+        let mut blk = Block { w: COL_W, ..Block::default() };
+        blk.heading("Picked", "Stats");
+        for row in crate::recipe::STAT_ROWS.iter().filter(|r| ids.iter().any(|i| i == r.0)) {
+            blk.stat(row.0, &caption_of(row.0), row.2);
+        }
+        out.push(blk);
+    } else {
+        for (id, head, rows) in SECTIONS {
+            if g.sections.as_ref().is_some_and(|v| !v.iter().any(|x| x == id)) {
+                continue;
+            }
+            let mut blk = Block { w: COL_W, ..Block::default() };
             blk.heading(id, head);
-            blk.slots(id, rows, s);
+            for (sid, cap) in rows {
+                if let Some(eq) = eq_of(sid) {
+                    blk.stat(sid, cap, eq);
+                }
+            }
             out.push(blk);
         }
     }
     out
 }
 
+/// The picked slots in rows of 4 (all of them: the paper doll).
+fn slot_rows(order: &[u32], picked: &Option<Vec<u32>>) -> Vec<Vec<u32>> {
+    let ids: Vec<u32> = order.iter().copied().filter(|n| picked.as_ref().is_none_or(|v| v.contains(n))).collect();
+    ids.chunks(4).map(|c| c.to_vec()).collect()
+}
+
+fn item_blocks(g: &crate::recipe::Group) -> Vec<Block> {
+    let s = (g.slot_size.clamp(20, 40)) as i64;
+    let mut out = vec![];
+    for (on, id, head, order, picked) in [(g.equipment, "Equip", "Equipment", &EQUIP_ORDER[..], &g.equip_slots), (g.bags, "Bag", "Bags", &BAG_ORDER[..], &g.bag_slots)] {
+        let rows = slot_rows(order, picked);
+        if on && !rows.is_empty() {
+            let rr: Vec<&[u32]> = rows.iter().map(|r| r.as_slice()).collect();
+            let mut blk = Block::default();
+            blk.heading(id, head);
+            blk.slots(id, &rr, s);
+            out.push(blk);
+        }
+    }
+    out
+}
+
+/// The sections around the rows, as the player ordered them ("group",
+/// "stats", "items"); anything missing goes after.
+fn order(g: &crate::recipe::Group) -> Vec<&'static str> {
+    const ALL: [&str; 3] = ["group", "stats", "items"];
+    let mut v: Vec<&'static str> = vec![];
+    for k in g.order.iter().filter_map(|o| ALL.iter().find(|a| *a == o).copied()).chain(ALL) {
+        if !v.contains(&k) {
+            v.push(k);
+        }
+    }
+    v
+}
+
+/// One section beside the rows: its blocks, its width, which side of the
+/// rows it's on and how far into that side it starts.
+struct Part {
+    placed: Vec<(i64, i64, Block)>,
+    left: bool,
+    x0: i64,
+}
+
+struct Layout {
+    parts: Vec<Part>,
+    left_w: i64,
+    right_w: i64,
+}
+
+fn layout(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow, avail: i64) -> Layout {
+    let ord = order(g);
+    let gi = ord.iter().position(|k| *k == "group").unwrap_or(0);
+    let mut lay = Layout { parts: vec![], left_w: 0, right_w: 0 };
+    for (i, k) in ord.iter().enumerate() {
+        let blocks = match *k {
+            "stats" => stat_blocks(g, pw),
+            "items" => item_blocks(g),
+            _ => continue,
+        };
+        let (placed, w) = pack(&blocks, avail);
+        if w == 0 {
+            continue;
+        }
+        let left = i < gi;
+        let at = if left { &mut lay.left_w } else { &mut lay.right_w };
+        lay.parts.push(Part { placed, left, x0: *at });
+        *at += w;
+    }
+    lay
+}
+
 type Column = (Vec<(i64, Block)>, i64, i64);
 
 /// Blocks into columns no taller than `avail`: each into the first column it
-/// fits (your name stays on top of the first), the slots in columns after
-/// the stats. Returns each block's spot and the panel's width (0 = empty).
+/// fits (your name stays on top of the first). Returns each block's spot and
+/// the section's width (0 = empty).
 fn pack(blocks: &[Block], avail: i64) -> (Vec<(i64, i64, Block)>, i64) {
     let is_slots = |b: &Block| b.pieces.iter().any(|p| matches!(p, Piece::Slot { .. }));
     // each column: its blocks with their y, the height used, its width
@@ -522,26 +588,44 @@ mod tests {
     fn inventory_panel_packs_into_columns() {
         let g = crate::recipe::Group { slots: 7, side_panel: true, ..Default::default() };
         let pw = crate::recipe::PlayerWindow::default();
-        let blocks = panel_blocks(&g, &pw);
         let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
-        let (placed, w) = pack(&blocks, avail);
-        // every block fits its column, and there's a stats column or two and a slots column
+        let (placed, w) = pack(&stat_blocks(&g, &pw), avail);
         for (_, y, b) in &placed {
             assert!(y + b.h <= avail.max(b.h + PAD), "block runs off the bottom");
         }
         let cols = placed.iter().map(|p| p.0).collect::<std::collections::BTreeSet<_>>().len();
-        assert!((2..=4).contains(&cols), "{cols} columns");
-        assert!(w > COL_W * 2 && w < 560, "panel {w} wide");
-        // every stat id the sections name exists
+        assert!((2..=3).contains(&cols), "{cols} stat columns");
+        assert!(w > COL_W * 2 && w < 420, "stats {w} wide");
         for (_, _, rows) in SECTIONS {
             for (id, _) in rows {
                 assert!(eq_of(id).is_some(), "{id}");
             }
         }
         // all 23 equipment slots and 12 bags, once each
-        let mut n: Vec<u32> = EQUIPMENT.iter().chain(BAGS.iter()).flat_map(|r| r.iter().copied()).collect();
+        let mut n: Vec<u32> = EQUIP_ORDER.iter().chain(BAG_ORDER.iter()).copied().collect();
         n.sort();
         assert_eq!(n, (0..=34).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn sections_go_where_the_order_says() {
+        let pw = crate::recipe::PlayerWindow::default();
+        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
+        let g = crate::recipe::Group { slots: 7, side_panel: true, order: vec!["items".into(), "group".into(), "stats".into()], ..Default::default() };
+        let lay = layout(&g, &pw, avail);
+        assert!(lay.left_w > 0 && lay.right_w > 0);
+        let items = lay.parts.iter().find(|p| p.placed.iter().any(|b| b.2.pieces.iter().any(|q| matches!(q, Piece::Slot { .. })))).unwrap();
+        assert!(items.left);
+        // both on the right: stats first, then items further right
+        let g = crate::recipe::Group { order: vec!["group".into(), "stats".into(), "items".into()], ..g };
+        let lay = layout(&g, &pw, avail);
+        assert_eq!(lay.left_w, 0);
+        assert!(lay.parts.iter().all(|p| !p.left) && lay.parts[0].x0 == 0 && lay.parts[1].x0 > 0);
+        // a bad order keeps every section once
+        let g = crate::recipe::Group { order: vec!["stats".into(), "stats".into(), "nope".into()], ..g };
+        assert_eq!(order(&g), vec!["stats", "group", "items"]);
+        // picked slots only, in rows of 4
+        assert_eq!(slot_rows(&BAG_ORDER, &Some(vec![34, 23, 30])), vec![vec![23, 30, 34]]);
     }
 }
 
@@ -563,8 +647,8 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     let p = if g.you { ROW } else { 0 };
     let members = if always { RAID } else { 3 };
     let rows_h = p + members * ROW + BUTTONS;
-    let (placed, side) = if always && g.side_panel { pack(&panel_blocks(&g, &pw), p + RAID * ROW + BUTTONS - PANEL_CHROME) } else { (vec![], 0) };
-    let left = g.panel_side == "left";
+    let lay = if always && g.side_panel { layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME) } else { Layout { parts: vec![], left_w: 0, right_w: 0 } };
+    let side = lay.left_w + lay.right_w;
     let (title_h, base_w) = (18i64, 167i64);
     let (w, h) = (base_w + mw + side, rows_h + title_h);
     let mut im = RgbaImage::from_pixel(w as u32, h as u32, Rgba([24, 22, 28, 255]));
@@ -579,7 +663,7 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     };
     fill(&mut im, 0, 0, w, title_h, (main.0 / 3, main.1 / 3, main.2 / 3), 255);
     text(&mut im, "Group", 6.0, 3.0, 11.0, (226, 220, 204), true);
-    let rx0 = if left { side } else { 0 };
+    let rx0 = lay.left_w;
     let names = ["Brannoc", "Elowen", "Grimtusk", "Ysolde", "Kerrin", "Talwyn", "Odessa"];
     let fills = [0.92, 0.64, 0.38, 1.0, 0.81, 0.55, 0.73];
     let row = |im: &mut RgbaImage, y: i64, name: &str, k: usize, you: bool| {
@@ -621,10 +705,15 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
         text(&mut im, t, (bx + 35 - tw / 2) as f32, (by + 4) as f32, 11.0, (230, 230, 230), false);
     }
     // the panel
-    if side > 0 {
-        let px0 = if left { 0 } else { base_w + mw };
-        fill(&mut im, px0, title_h, side, rows_h, (12, 12, 16), 110);
-        for (bx, byy, blk) in &placed {
+    if lay.left_w > 0 {
+        fill(&mut im, 0, title_h, lay.left_w, rows_h, (12, 12, 16), 110);
+    }
+    if lay.right_w > 0 {
+        fill(&mut im, lay.left_w + base_w + mw, title_h, lay.right_w, rows_h, (12, 12, 16), 110);
+    }
+    for part in &lay.parts {
+        let px0 = part.x0 + if part.left { 0 } else { lay.left_w + base_w + mw };
+        for (bx, byy, blk) in &part.placed {
             for pc in &blk.pieces {
                 match pc {
                     Piece::Label { eq, text: t, x, y, w: lw, align, color, .. } => {
