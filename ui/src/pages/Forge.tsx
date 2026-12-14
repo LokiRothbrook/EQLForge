@@ -995,7 +995,9 @@ function SpellBarChoices(p: Props) {
         ["stock", "Game's own", "The game's row or column of gems. You can still pick the layout in game."],
         ["vine", "Vine", "Gems hanging off a winding vine with leaves, in a column or a row, the spellbook at the root."],
         ["bones", "Bones", "Gems along a winding spine, with skulls, flames or soul wisps off it and the spellbook on a red gem in a bone setting."],
-        ["femurs", "Femurs", "Each gem set in the joint of two crossing femur bones, zigzagging down to the spellbook on a red gem."],
+        ["femurs", "Femurs", "Femur bones joined end to end in a zigzag, a gem in each bend, down to the spellbook on a red gem."],
+        ["lightning", "Lightning", "Gems along a crackling bolt of lightning (animated), with blue sparks and the spellbook on a sapphire."],
+        ["elemental", "Elemental", "Gems along flowing strands of fire, water, earth and air (animated), with glowing orbs and the spellbook on a four-element gem."],
         ["holy", "Holy", "Gems along a gilded rod wound with ribbon, gold crosses or twinkling stars, and the spellbook in a winged sunburst."],
       ]} />
       {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
@@ -1047,7 +1049,7 @@ function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {(sb.shape === "vine" || sb.shape === "bones" || sb.shape === "femurs" || sb.shape === "holy" || sb.shape === "gems") && (
+          {(sb.shape === "vine" || ["bones", "femurs", "holy", "lightning", "elemental", "gems"].includes(sb.shape)) && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>

@@ -13,6 +13,11 @@
 //!   medallion on a sunburst with a pair of wings, and small gold crosses or
 //!   twinkling stars along the rod.
 //!
+//! - lightning: a crackling bolt for the stem (animated), blue sparks and a
+//!   sapphire for the book.
+//! - elemental: fire, water, earth and air strands braided along the stem
+//!   and flowing (animated), glowing orbs of each, and a four-element gem.
+//!
 //! Unlike the vine (drawn as a column and turned on its side for a row), this
 //! art is drawn straight at its final size: the path is worked out on the
 //! column and mapped onto the row, but skulls, crosses, wings and flames stay
@@ -48,10 +53,18 @@ pub fn emblem(shape: &str) -> (i64, i64, i64) {
 pub const BOOK_GEM: u32 = 54;
 
 /// Femurs: gem centers this far either side of the middle and this far
-/// apart down the column (room for a bone between each two gems).
+/// apart down the column. The bones zigzag between joints across from the
+/// gems, wide enough apart to clear them.
 pub fn femur_dims(g: i64) -> (f32, f32) {
     let gf = g as f32;
-    ((gf * 0.7).round(), (gf * 1.3).round())
+    ((gf * 0.55).round(), gf + 4.0)
+}
+
+/// Femurs: how far above the first gem's center the top joint's knob
+/// reaches.
+pub fn femur_top(g: i64) -> f32 {
+    let gf = g as f32;
+    femur_dims(g).1 * 0.7 + gf * 0.115 * 1.8
 }
 
 /// Room above the art for flames (final px): a row's top decorations sit
@@ -73,6 +86,8 @@ pub fn decor<'a>(shape: &str, picked: &'a str) -> &'a str {
         "femurs" => "wisps",
         "holy" if ["crosses", "stars"].contains(&picked) => picked,
         "holy" => "crosses",
+        "lightning" => "sparks",
+        "elemental" => "orbs",
         _ => "",
     }
 }
@@ -133,20 +148,28 @@ impl Geom<'_> {
     /// the decoration's spot off it (final).
     fn anchors(&self) -> Vec<((f32, f32), (f32, f32))> {
         if self.femurs.is_some() {
-            // the gap beside each gem, across from it
+            // just outside each joint across from a gem
             let (gf, cx) = (self.gf(), self.base_w as f32 / 2.0);
-            return self.gems.iter().map(|&(x, y)| {
-                let p = self.m((2.0 * cx - (x as f32 + gf / 2.0), y as f32 + gf / 2.0));
-                (p, p)
+            return self.joints()[1..=self.gems.len()].iter().map(|&(x, y)| {
+                let out = if x > cx { 1.0 } else { -1.0 };
+                (self.m((x, y)), self.m((x + out * gf * 0.3, y)))
             }).collect();
         }
         self.anchors_at(0.42)
     }
-    /// Femurs: the joints, top to bottom (the gems' centers, then the book's),
-    /// in column coordinates.
+    /// Femurs: the zigzag's joints, top to bottom, in column coordinates:
+    /// one above the first gem, one across from each gem, then the book's
+    /// gem below the last.
     fn joints(&self) -> Vec<(f32, f32)> {
-        let gf = self.gf();
-        let mut j: Vec<(f32, f32)> = self.gems.iter().map(|&(x, y)| (x as f32 + gf / 2.0, y as f32 + gf / 2.0)).collect();
+        let (gf, cx) = (self.gf(), self.base_w as f32 / 2.0);
+        let (_, step) = femur_dims(self.g);
+        let c = |&(x, y): &(i64, i64)| (x as f32 + gf / 2.0, y as f32 + gf / 2.0);
+        let first = c(&self.gems[0]);
+        let mut j = vec![(first.0, first.1 - step * 0.7)];
+        j.extend(self.gems.iter().map(|p| {
+            let (x, y) = c(p);
+            (2.0 * cx - x, y)
+        }));
         j.extend(self.femurs);
         j
     }
@@ -235,9 +258,9 @@ fn small_skull(c: &mut Canvas, x: f32, y: f32, s: f32) {
 /// and the small upper girdle facets at the edge. Each facet is flat and
 /// lit on its own (by its tilt toward the light and a touch of fire from
 /// inside), with fine dark lines between facets and a couple of glints.
-pub fn brilliant(size: u32, color: C3) -> RgbaImage {
+pub fn brilliant(size: u32, color_at: &dyn Fn(f32) -> C3, metal: &H::Metal) -> RgbaImage {
     // the bezel from the cabochon painter (its stone is painted over)
-    let mut img = H::gem(size, color, 0.0, &H::metal("bone"), true);
+    let mut img = H::gem(size, color_at(0.0), 0.0, metal, true);
     let k = 4usize;
     let n = size as usize * k;
     let c = n as f32 / 2.0;
@@ -305,7 +328,7 @@ pub fn brilliant(size: u32, color: C3) -> RgbaImage {
             if *tilt > 0.6 && (a - 214.0).abs() < 6.0 { 1.65 } else { b }
         })
         .collect();
-    let shade = |b: f32| -> [f32; 3] {
+    let shade = |b: f32, color: C3| -> [f32; 3] {
         // dark wine red, through the color, up to a hot pink-white
         let dark = [color[0] * 0.16, color[1] * 0.1, color[2] * 0.14];
         let hot = [255.0, (color[1] + 150.0).min(235.0), (color[2] + 140.0).min(225.0)];
@@ -331,7 +354,7 @@ pub fn brilliant(size: u32, color: C3) -> RgbaImage {
             // a small sharp sparkle on the table's upper left
             let g = 1.0 - ((px + 0.24).powi(2) + (py + 0.26).powi(2)).sqrt() / 0.09;
             b += g.max(0.0) * 2.0;
-            let mut col = shade(b);
+            let mut col = shade(b, color_at(facets[f as usize].1));
             // fine dark lines where facets meet
             let edge = [(1i32, 0i32), (0, 1), (-1, 0), (0, -1)].iter().any(|&(dx, dy)| {
                 let (xx, yy) = (x as i32 + dx, y as i32 + dy);
@@ -375,7 +398,11 @@ pub fn brilliant(size: u32, color: C3) -> RgbaImage {
 /// The whole panel's art for "bones" or "holy" (w x h, transparent around it).
 pub fn art(shape: &str, decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
     let _ = accent;
-    if shape == "holy" { holy(decor, geo) } else { bones(decor, geo) }
+    match shape {
+        "holy" => holy(decor, geo),
+        "lightning" | "elemental" => energy(shape, geo),
+        _ => bones(decor, geo),
+    }
 }
 
 fn bones(decor: &str, geo: &Geom) -> RgbaImage {
@@ -410,7 +437,7 @@ fn bones(decor: &str, geo: &Geom) -> RgbaImage {
     });
     ops::over(&mut img, &geo.metal(&deco, &bone));
     // the spellbook sits on a cut red gem in a bone bezel
-    let gem = brilliant(BOOK_GEM, [200.0, 18.0, 30.0]);
+    let gem = brilliant(BOOK_GEM, &|_| [200.0, 18.0, 30.0], &H::metal("bone"));
     let (bx, by) = geo.book_c;
     ops::over_at(&mut img, &gem, (bx - BOOK_GEM as f32 / 2.0).round() as i64, (by - BOOK_GEM as f32 / 2.0).round() as i64);
     img
@@ -453,9 +480,11 @@ fn femurs(geo: &Geom) -> RgbaImage {
     let draw = |c: &mut Canvas, a: (f32, f32), b: (f32, f32), last: bool| {
         let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
         let u = ((b.0 - a.0) / d, (b.1 - a.1) / d);
-        // from rim to rim: the knobs' inner edges meet the gems' edges
-        let ra = gf / 2.0 - 0.5 + kr * 0.95;
-        let rb = if last { BOOK_GEM as f32 * 0.49 } else { gf / 2.0 - 0.5 } + kr * 0.95;
+        // end to end: each bone's knobs sit just inside the joint, so the
+        // two bones' knobs meet there; the last bone stops at the book's
+        // gem's rim
+        let ra = kr * 0.6;
+        let rb = if last { BOOK_GEM as f32 * 0.49 + kr * 0.95 } else { kr * 0.6 };
         let p = (a.0 + u.0 * ra, a.1 + u.1 * ra);
         let q = (b.0 - u.0 * rb, b.1 - u.1 * rb);
         let (p, q, u) = (geo.m(p), geo.m(q), geo.dir(u));
@@ -596,7 +625,11 @@ pub fn fx(decor: &str, g: i64) -> Option<(u32, u32, Vec<RgbaImage>, u32)> {
         }
         "stars" => {
             let n = if large { 17 } else { 13 };
-            Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f)).collect(), 110))
+            Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f, false)).collect(), 110))
+        }
+        "sparks" => {
+            let n = if large { 17 } else { 13 };
+            Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f, true)).collect(), 70))
         }
         _ => None,
     }
@@ -610,7 +643,7 @@ pub fn fx_spots(decor: &str, geo: &Geom, fw: u32, fh: u32) -> Vec<(i64, i64)> {
         .map(|(_, a)| {
             let base = match decor {
                 "flaming" => a.1 - 0.42 * s + 3.0,
-                "stars" => a.1 + fh as f32 / 2.0,
+                "stars" | "sparks" => a.1 + fh as f32 / 2.0,
                 "wisps" => a.1 + fh as f32 * 0.58,
                 _ => a.1 + 1.0,
             };
@@ -680,7 +713,8 @@ fn wisp(w: u32, h: u32, f: usize) -> RgbaImage {
 
 /// One frame of a twinkling star n x n: a soft glow and four long and four
 /// short points that grow and fade.
-fn twinkle(n: u32, f: usize) -> RgbaImage {
+fn twinkle(n: u32, f: usize, blue: bool) -> RgbaImage {
+    let (haze, ray, hot) = if blue { ([120, 170, 255], [220, 235, 255], [245, 250, 255]) } else { ([255, 214, 120], [255, 246, 210], [255, 255, 240]) };
     let mut c = Canvas::new(n, n, K);
     let ph = f as f32 / FX_FRAMES as f32 * 2.0 * PI;
     let b = 0.5 + 0.5 * ph.sin();
@@ -688,7 +722,7 @@ fn twinkle(n: u32, f: usize) -> RgbaImage {
     let r = n as f32 / 2.0 - 0.5;
     for i in 0..5 {
         let rr = r * (0.35 + 0.13 * i as f32) * (0.75 + 0.25 * b);
-        c.ellipse([(cx - rr) * KF, (cy - rr) * KF, (cx + rr) * KF, (cy + rr) * KF], Some([255, 214, 120, (22.0 + 26.0 * b) as u8]), None, 1.0);
+        c.ellipse([(cx - rr) * KF, (cy - rr) * KF, (cx + rr) * KF, (cy + rr) * KF], Some([haze[0], haze[1], haze[2], (22.0 + 26.0 * b) as u8]), None, 1.0);
     }
     let spin = ph * 0.08;
     for i in 0..8 {
@@ -697,9 +731,154 @@ fn twinkle(n: u32, f: usize) -> RgbaImage {
         let half = if i % 2 == 0 { 0.2 } else { 0.28 };
         let base = r * 0.16;
         let pts = [(cx + base * (a - PI / 2.0).cos() * half * 4.0, cy + base * (a - PI / 2.0).sin() * half * 4.0), (cx + len * a.cos(), cy + len * a.sin()), (cx + base * (a + PI / 2.0).cos() * half * 4.0, cy + base * (a + PI / 2.0).sin() * half * 4.0)];
-        poly(&mut c, &pts, [255, 246, 210, (170.0 + 85.0 * b) as u8]);
+        poly(&mut c, &pts, [ray[0], ray[1], ray[2], (170.0 + 85.0 * b) as u8]);
     }
     let core = r * (0.16 + 0.06 * b);
-    c.ellipse([(cx - core) * KF, (cy - core) * KF, (cx + core) * KF, (cy + core) * KF], Some([255, 255, 240, 255]), None, 1.0);
+    c.ellipse([(cx - core) * KF, (cy - core) * KF, (cx + core) * KF, (cy + core) * KF], Some([hot[0], hot[1], hot[2], 255]), None, 1.0);
     c.finish()
+}
+
+// ------------------------------------------------------- lightning, elemental
+
+/// The four elements' colors: fire, water, earth, air.
+const ELEMENTS: [[f32; 3]; 4] = [[255.0, 112.0, 28.0], [40.0, 140.0, 255.0], [96.0, 206.0, 70.0], [226.0, 238.0, 255.0]];
+
+/// Frames in the lightning and elemental stems' loops.
+const STEM_FRAMES: usize = 6;
+
+/// A soft glow around what's drawn on `core` (premultiplied blur), tinted
+/// if asked, with the core drawn back on top.
+fn glow(core: &RgbaImage, sigma: f32, strength: f32, tint: Option<[f32; 3]>) -> RgbaImage {
+    let (w, h) = (core.width() as usize, core.height() as usize);
+    let a: Vec<f32> = core.pixels().map(|p| p[3] as f32 / 255.0).collect();
+    let ch = |i: usize| -> Vec<f32> { core.pixels().map(|p| p[i] as f32 / 255.0 * p[3] as f32 / 255.0).collect() };
+    let ba = ops::blur_plane(&a, w, h, sigma, false);
+    let bc: Vec<Vec<f32>> = (0..3).map(|i| ops::blur_plane(&ch(i), w, h, sigma, false)).collect();
+    let mut out = RgbaImage::new(w as u32, h as u32);
+    for (i, p) in out.pixels_mut().enumerate() {
+        let al = (ba[i] * strength).min(1.0);
+        if al <= 0.0 {
+            continue;
+        }
+        let col: [f32; 3] = match tint {
+            Some(t) => t,
+            None => [bc[0][i] / ba[i].max(1e-4) * 255.0, bc[1][i] / ba[i].max(1e-4) * 255.0, bc[2][i] / ba[i].max(1e-4) * 255.0],
+        };
+        *p = image::Rgba([col[0].min(255.0) as u8, col[1].min(255.0) as u8, col[2].min(255.0) as u8, (al * 255.0) as u8]);
+    }
+    ops::over(&mut out, core);
+    out
+}
+
+/// Lightning and elemental: the stem is a looping animation, one whole
+/// panel per frame, and each frame's time in ms.
+pub fn stem_frames(shape: &str, geo: &Geom) -> Option<(Vec<RgbaImage>, u32)> {
+    match shape {
+        "lightning" => Some(((0..STEM_FRAMES).map(|f| bolt(geo, f)).collect(), 80)),
+        "elemental" => Some(((0..STEM_FRAMES).map(|f| braid(geo, f)).collect(), 120)),
+        _ => None,
+    }
+}
+
+/// One frame of the lightning: a jagged bolt along the stem's path with a
+/// fainter second bolt and a few short forks, all in a blue glow.
+fn bolt(geo: &Geom, f: usize) -> RgbaImage {
+    use rand::{Rng, SeedableRng};
+    let mut rng = rand_pcg::Pcg64::seed_from_u64(7 + f as u64 * 31);
+    let gf = geo.gf();
+    let path = geo.path();
+    let pts = along(&path, (gf * 0.14).max(4.0), 0.0);
+    let jag = gf * 0.09;
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    let bolt_line = |c: &mut Canvas, rng: &mut rand_pcg::Pcg64, amt: f32, width: f32, col: [u8; 4]| {
+        let line_pts: Vec<(f32, f32)> = pts
+            .iter()
+            .map(|&(p, u)| {
+                let o = rng.gen_range(-amt..amt);
+                geo.m((p.0 - u.1 * o, p.1 + u.0 * o))
+            })
+            .collect();
+        line(c, &line_pts, width, col);
+    };
+    bolt_line(&mut c, &mut rng, jag * 0.6, 1.0, [150, 190, 255, 170]);
+    bolt_line(&mut c, &mut rng, jag, (gf * 0.05).max(1.6), [235, 245, 255, 255]);
+    // forks off the main bolt
+    for _ in 0..4 {
+        let (p, u) = pts[rng.gen_range(0..pts.len())];
+        let side = if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
+        let mut a = (u.1 * -side, u.0 * side);
+        let mut at = p;
+        let mut fork = vec![geo.m(at)];
+        for _ in 0..rng.gen_range(3..5) {
+            let turn: f32 = rng.gen_range(-0.7..0.7);
+            a = (a.0 * turn.cos() - a.1 * turn.sin(), a.0 * turn.sin() + a.1 * turn.cos());
+            let len = rng.gen_range(gf * 0.08..gf * 0.16);
+            at = (at.0 + a.0 * len + u.0 * len * 0.5, at.1 + a.1 * len + u.1 * len * 0.5);
+            fork.push(geo.m(at));
+        }
+        line(&mut c, &fork, 1.0, [200, 220, 255, 220]);
+    }
+    let b = rng.gen_range(0.75..1.0);
+    glow(&c.finish(), gf * 0.09, 1.6 * b, Some([70.0, 130.0, 255.0]))
+}
+
+/// One frame of the elemental braid: four strands (fire, water, earth, air)
+/// winding around the stem's path, flowing down it as the loop plays.
+fn braid(geo: &Geom, f: usize) -> RgbaImage {
+    let gf = geo.gf();
+    let path = geo.path();
+    let pts = along(&path, 1.0, 0.0);
+    let (amp, wave) = (gf * 0.1, gf * 1.3);
+    let flow = f as f32 / STEM_FRAMES as f32 * 2.0 * PI;
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    let width = (gf * 0.055).max(1.6);
+    // draw the back halves of all strands first, then the front halves
+    for front in [false, true] {
+        for (k, col) in ELEMENTS.iter().enumerate() {
+            let mut run: Vec<(f32, f32)> = vec![];
+            let colr = [col[0] as u8, col[1] as u8, col[2] as u8, 255];
+            for (j, &(p, u)) in pts.iter().enumerate() {
+                let t = j as f32 / wave * 2.0 * PI - flow + k as f32 * PI / 2.0;
+                let o = amp * t.sin();
+                let q = geo.m((p.0 - u.1 * o, p.1 + u.0 * o));
+                if (t.cos() > 0.0) == front {
+                    run.push(q);
+                } else {
+                    if run.len() > 1 {
+                        line(&mut c, &run, width, colr);
+                    }
+                    run.clear();
+                }
+            }
+            if run.len() > 1 {
+                line(&mut c, &run, width, colr);
+            }
+        }
+    }
+    glow(&c.finish(), gf * 0.08, 1.3, None)
+}
+
+fn energy(shape: &str, geo: &Geom) -> RgbaImage {
+    let gf = geo.gf();
+    let mut img = RgbaImage::new(geo.w as u32, geo.h as u32);
+    if shape == "elemental" {
+        // a glowing orb of one element where each leaf was, in turn
+        let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+        for (i, (_, a)) in geo.anchors_at(0.36).into_iter().enumerate() {
+            let col = ELEMENTS[i % 4];
+            let r = gf * 0.1;
+            ell(&mut c, a.0, a.1, r, r, [col[0] as u8, col[1] as u8, col[2] as u8, 255]);
+            ell(&mut c, a.0 - r * 0.3, a.1 - r * 0.3, r * 0.4, r * 0.4, [255, 255, 255, 220]);
+        }
+        img = glow(&c.finish(), gf * 0.1, 1.5, None);
+    }
+    // the book's gem: a sapphire in silver, or the four elements in gold
+    let gem = if shape == "lightning" {
+        brilliant(BOOK_GEM, &|_| [40.0, 100.0, 255.0], &H::metal("silver"))
+    } else {
+        brilliant(BOOK_GEM, &|a| ELEMENTS[((a.to_degrees().rem_euclid(360.0) + 45.0) / 90.0) as usize % 4], &H::metal("gold"))
+    };
+    let (bx, by) = geo.book_c;
+    ops::over_at(&mut img, &gem, (bx - BOOK_GEM as f32 / 2.0).round() as i64, (by - BOOK_GEM as f32 / 2.0).round() as i64);
+    img
 }

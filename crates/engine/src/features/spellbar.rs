@@ -103,20 +103,23 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             Layout { w, h: last + 8 + BOOK.1 + PAD + 2, gems, book, arc: None }
         }
         "femurs" => {
-            // the gems zigzag down, joined by femurs from rim to rim; the
-            // book's gem is the last joint
+            // femurs joined end to end in a zigzag, each gem in a pocket
+            // of it (the joint across from it); the top bone starts above
+            // the first gem and the last ends at the book's gem, below the
+            // last gem
             let (sway, step) = M::femur_dims(g);
             let gem_r = M::BOOK_GEM as i64 / 2 + 1;
-            let w = 2 * (sway as i64 + gem_r.max(g / 2 + 1)) + 2 * PAD;
+            let w = 2 * (sway as i64 + gem_r.max(g / 2 + 8)) + 2 * PAD;
             let cx = w as f32 / 2.0;
-            let top = PAD;
+            let top = PAD + (M::femur_top(g) - gf / 2.0).ceil().max(0.0) as i64;
             let at = |i: usize| (cx + if i % 2 == 0 { -sway } else { sway }, top as f32 + gf / 2.0 + i as f32 * step);
             let gems = (0..SLOTS).map(|i| ((at(i).0 - gf / 2.0).round() as i64, (at(i).1 - gf / 2.0).round() as i64)).collect();
-            let (bx, by) = at(SLOTS);
+            let (bx, by) = at(SLOTS - 1);
+            let by = by + gf / 2.0 + gem_r as f32 + 4.0;
             let book = ((bx - BOOK.0 as f32 / 2.0).round() as i64, (by - BOOK.1 as f32 / 2.0).round() as i64);
             Layout { w, h: by as i64 + gem_r + PAD, gems, book, arc: None }
         }
-        "bones" | "holy" => {
+        "bones" | "holy" | "lightning" | "elemental" => {
             // the vine's column, with room below it for the emblem that
             // holds the book (a skull, or a winged sunburst), and wide
             // enough for it
@@ -181,9 +184,9 @@ fn transpose(img: &RgbaImage) -> RgbaImage {
 /// column's turned on its side.
 fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
     let base = layout(shape, g, sb.book == "right");
-    let side = ["vine", "bones", "femurs", "holy"].contains(&shape) && sb.orientation == "horizontal";
+    let side = ["vine", "bones", "femurs", "holy", "lightning", "elemental"].contains(&shape) && sb.orientation == "horizontal";
     let mut lay = if side { flip(&base) } else { base.clone() };
-    if ["bones", "femurs", "holy"].contains(&shape) {
+    if MOTIFS.contains(&shape) {
         // headroom for flames: everything moves down
         let dy = M::headroom(M::decor(shape, &sb.decor), g, side);
         for p in lay.gems.iter_mut() {
@@ -227,7 +230,9 @@ fn femur_book(base: &Layout) -> Option<(f32, f32)> {
 }
 
 /// Shapes built here (the rest get the game's own bar).
-const SHAPES: [&str; 6] = ["arch", "vine", "cluster", "bones", "femurs", "holy"];
+const SHAPES: [&str; 8] = ["arch", "vine", "cluster", "bones", "femurs", "holy", "lightning", "elemental"];
+/// The shapes drawn by spellbar_motifs.
+const MOTIFS: [&str; 5] = ["bones", "femurs", "holy", "lightning", "elemental"];
 
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
@@ -504,6 +509,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let lay = built.as_ref().map(|b| &b.0);
     let mut art = false;
     let mut fx = None;
+    let mut stem = false;
     let decor = M::decor(shape, &sb.decor);
     if let Some((lay, base, side)) = &built {
         let leaf = parse_hex(&b.recipe.palette.main).map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8)).unwrap_or((64, 120, 44));
@@ -526,6 +532,23 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
                 }
                 fx = Some((fw, fh, M::fx_spots(decor, &geo, fw, fh)));
             }
+            // lightning and elemental: the stem itself loops, a whole panel
+            // per frame
+            if let Some((frames, ms)) = M::stem_frames(shape, &geo) {
+                let (fw, fh) = (lay.w as u32, lay.h as u32);
+                let per = (1024 / fw).max(1);
+                let rows = (frames.len() as u32).div_ceil(per);
+                let mut tex = RgbaImage::new((fw * per.min(frames.len() as u32)).next_power_of_two(), (fh * rows).next_power_of_two());
+                let mut seq = vec![];
+                for (i, f) in frames.iter().enumerate() {
+                    let (x, y) = ((i as u32 % per) * fw, (i as u32 / per) * fh);
+                    crate::img::ops::blit(&mut tex, f, x as i64, y as i64);
+                    seq.push(("eqlf_spellstem.tga".to_string(), x, y, fw, fh, ms));
+                }
+                b.in_part("exact", |b| b.register_texture("eqlf_spellstem.tga", tex, false))?;
+                b.add_anim("A_EFSpellStem", &seq)?;
+                stem = true;
+            }
             Some(M::art(shape, decor, &geo, parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40))))
         };
         if let Some(img) = img {
@@ -538,6 +561,9 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
         }
     }
 
+    if lay.is_some() {
+        clear_template(b)?;
+    }
     let mut n_files = 0;
     let mut names = b.fs.xml_names();
     names.sort();
@@ -583,7 +609,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
             }
         }
         if let Some(l) = lay {
-            place_shape(x, l, art, shape, large, fx.as_ref());
+            place_shape(x, l, art, stem, shape, large, fx.as_ref());
         }
         n_files += 1;
     }
@@ -605,13 +631,40 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
         .unwrap_or((40, 40))
 }
 
+/// The shaped bars' window template: the game's own, with a fully clear
+/// background.
+const CLEAR_WDT: &str = "WDT_EFSpellClear";
+
+fn clear_template(b: &mut Builder) -> Result<()> {
+    b.in_part("exact", |b| b.register_texture("eqlf_clear.tga", RgbaImage::new(64, 64), false))?;
+    let xt = b.fs.xml("EQUI_Templates.xml")?;
+    if crate::xml::find(&xt.t, CLEAR_WDT.as_bytes()).is_some() {
+        return Ok(());
+    }
+    let m = crate::xml::mask_comments(&xt.t);
+    let any = rx(r#"(?s)\t?<WindowDrawTemplate item="([^"]+)">.*?</WindowDrawTemplate>"#);
+    let pick = rx(r#"(?s)\t?<WindowDrawTemplate item="WDT_RoundedNoTitle">.*?</WindowDrawTemplate>"#);
+    let Some(f) = pick.find(&m).or_else(|| any.find(&m)) else { return Ok(()) };
+    let base = crate::xml::latin1(&xt.t[f.start()..f.end()]);
+    let t = regex::Regex::new(r#"<WindowDrawTemplate item="[^"]+">"#).unwrap().replace(&base, format!("<WindowDrawTemplate item=\"{CLEAR_WDT}\">").as_str()).to_string();
+    let t = regex::Regex::new(r"<Background>[^<]*</Background>").unwrap().replace(&t, "<Background>eqlf_clear.tga</Background>").to_string();
+    let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
+    let nl = xt.nl;
+    xt.splice(pos, pos, &crate::xml::to_latin1(&format!("\t{}{nl}", t.trim())));
+    Ok(())
+}
+
 /// Put the art and the gems straight on the window at fixed spots, the way
 /// the game's older spell bars were built, and lock the window to the
 /// shape's size. Not inside the gem layout box: the game shrinks the window
 /// to that box, which comes out empty when some slots are still locked (the
 /// whole bar vanished). Locked gems just hide.
-fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool, fx: Option<&(u32, u32, Vec<(i64, i64)>)>) {
+fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, large: bool, fx: Option<&(u32, u32, Vec<(i64, i64)>)>) {
     let nl = x.nl;
+    if stem {
+        let defs = format!("\t<StaticAnimation item=\"EF_SpellStem\">{nl}\t\t<ScreenID>EF_SpellStem</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>0</X>{nl}\t\t\t<Y>0</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{}</CX>{nl}\t\t\t<CY>{}</CY>{nl}\t\t</Size>{nl}\t\t<Animation>A_EFSpellStem</Animation>{nl}\t</StaticAnimation>{nl}", l.w, l.h);
+        x.insert_before_item("CastSpellWnd", &defs);
+    }
     // the flames or stars, each a small looping animation over the art
     let fx_items: Vec<String> = fx.map(|(_, _, spots)| (0..spots.len()).map(|n| format!("EF_SpellFx{n}")).collect()).unwrap_or_default();
     if let Some((fw, fh, spots)) = fx {
@@ -639,6 +692,9 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool, f
     // the art first (drawn under the gems), then the gems
     if let Some(body) = x.body("CastSpellWnd") {
         let mut add = String::new();
+        if stem {
+            add += &format!("{nl}\t\t<Pieces>EF_SpellStem</Pieces>");
+        }
         if art {
             add += &format!("{nl}\t\t<Pieces>EF_SpellShapeArt</Pieces>");
         }
@@ -679,13 +735,20 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, shape: &str, large: bool, f
         "vine" => "Vine",
         "bones" => "Bones",
         "femurs" => "Femurs",
+        "lightning" => "Lightning",
+        "elemental" => "Elemental",
         "holy" => "Holy",
         _ => "Cluster",
     };
     x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
     x.set("CastSpellWnd", "Style_Sizable", "false");
     x.set("CastSpellWnd", "Style_Border", "false");
-    x.set("CastSpellWnd", "Style_Transparent", "true");
+    // not transparent: a transparent window lets clicks through its empty
+    // parts, and with gems and the book taking the rest, nothing was left
+    // to right-click for the window's menu (lock, fades...). Its own
+    // template draws a clear background instead.
+    x.set("CastSpellWnd", "Style_Transparent", "false");
+    x.set("CastSpellWnd", "DrawTemplate", CLEAR_WDT);
     x.set_size("CastSpellWnd", l.w, l.h);
 }
 
@@ -718,6 +781,9 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     };
     let mut panel = RgbaImage::new(lay.w as u32, lay.h as u32);
     if !shape.is_empty() {
+        if let Some(p) = piece(b, "A_EFSpellStem", 0) {
+            crate::img::ops::over(&mut panel, &p);
+        }
         if let Some(p) = piece(b, "A_EFSpellShape", 0) {
             crate::img::ops::over(&mut panel, &p);
         }
@@ -848,7 +914,7 @@ mod motif_tests {
     #[test]
     fn bones_and_holy_fit_their_panels() {
         let bone_decor = &["skulls", "flames", "flaming", "wisps"][..];
-        for (shape, decors) in [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..])] {
+        for (shape, decors) in [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..]), ("lightning", &["sparks"][..]), ("elemental", &["orbs"][..])] {
             for decor in decors {
                 for orientation in ["vertical", "horizontal"] {
                     for (size, g) in [("large", 40), ("small", 30)] {
