@@ -37,34 +37,6 @@ const GAP: i64 = 8;
 const PAD: i64 = 4;
 /// Room for a scroll area's scrollbar.
 const SCROLL_W: i64 = 16;
-/// The resizable window's scroll areas.
-const ROWS_AREA: &str = "EF_GWRows";
-
-/// A see-through scroll area holding `kids`, tied to the window's edges.
-#[allow(clippy::too_many_arguments)]
-fn scroll_area(nl: &str, item: &str, kids: &[String], top: i64, bottom: i64, l: i64, r: i64, to_left: bool) -> String {
-    let lf = if to_left { "true" } else { "false" };
-    let mut d = format!(
-        "\t<Screen item = \"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Style_VScroll>true</Style_VScroll>{nl}\t\t<Style_AutoVScroll>true</Style_AutoVScroll>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t\t<Style_Border>false</Style_Border>{nl}\t\t<Style_Titlebar>false</Style_Titlebar>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>false</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{lf}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{lf}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{top}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{bottom}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{l}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{r}</RightAnchorOffset>{nl}"
-    );
-    for k in kids {
-        d += &format!("\t\t<Pieces>{k}</Pieces>{nl}");
-    }
-    d + &format!("\t</Screen>{nl}")
-}
-
-/// Take `kids` out of the window's own pieces (they move into a scroll area).
-fn drop_pieces(x: &mut XFile, kids: &[String]) {
-    let Some(body) = x.body(TOP) else { return };
-    let mut nb = body.clone();
-    for k in kids {
-        let r = regex::Regex::new(&format!(r"[ \t]*<Pieces>\s*{}\s*</Pieces>[ \t]*\r?\n?", regex::escape(k))).unwrap();
-        nb = r.replace(&nb, "").to_string();
-    }
-    if nb != body {
-        x.put_body(TOP, &nb);
-    }
-}
 
 /// Grow every `GroupSize{n}` of `item` by dw x dh (the per-member-count sizes
 /// of the group window; nothing in other windows).
@@ -271,13 +243,27 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         }
     }
 
-    // resizable: the rows (ours too) go into a scroll area above the buttons
+    // resizable: the whole window scrolls, as the game's extended target
+    // window does (pieces in a scroll area of their own don't show in the
+    // group window). Everything is tied to the top, so the buttons go under
+    // the last row instead of staying on the bottom edge over the rows.
     let resizable = always && g.resizable;
     if resizable {
-        let kids: Vec<String> = pieces(x, TOP).into_iter().filter(|k| if stretches(x, k) { flag(x, k, "TopAnchorToTop") } else { true }).collect();
-        drop_pieces(x, &kids);
-        x.insert_before_item(TOP, &scroll_area(nl, ROWS_AREA, &kids, 0, BUTTONS, 0, 0, true).replace("<RightAnchorToLeft>true</RightAnchorToLeft>", "<RightAnchorToLeft>false</RightAnchorToLeft>"));
-        x.add_piece(TOP, ROWS_AREA);
+        let from_bottom = |x: &XFile, k: &str, to: &str| stretches(x, k) && !flag(x, k, to);
+        let kids = pieces(x, TOP);
+        let deepest = kids.iter().filter(|k| from_bottom(x, k, "TopAnchorToTop")).map(|k| int(x, k, "TopAnchorOffset")).max().unwrap_or(0);
+        // (under every member row the game has: bigger groups than 7 use them)
+        let members = (1..=MAX_ROWS as i64).filter(|n| x.has(&format!("GW_Gauge{n}"))).max().unwrap_or(RAID).max(RAID);
+        let client_h = p + members * ROW + deepest + 4;
+        for k in &kids {
+            for (to, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
+                if from_bottom(x, k, to) {
+                    let v = int(x, k, off);
+                    x.set(k, off, client_h - v);
+                    x.set(k, to, "true");
+                }
+            }
+        }
     }
 
     // the panel's sections, in the picked order around the rows: pieces
@@ -306,22 +292,12 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
             let mut names = vec![];
             for part in &lay.parts {
                 let side = if part.left { left_w } else { right_w };
-                let mut kids = vec![];
                 for (bx, by, blk) in &part.placed {
                     for pc in &blk.pieces {
-                        // in a scroll area its pieces are placed inside it
-                        let (d, item) = if resizable { pc.xml(nl, *bx, *by, 0, true) } else { pc.xml(nl, part.x0 + bx, *by, side, part.left) };
+                        let (d, item) = pc.xml(nl, part.x0 + bx, *by, side, part.left);
                         defs += &d;
-                        kids.push(item);
+                        names.push(item);
                     }
-                }
-                if resizable {
-                    let (l, r) = if part.left { (part.x0, part.x0 + part.w) } else { (side - part.x0, side - part.x0 - part.w) };
-                    let area = format!("EF_GW{}Area", part.id);
-                    defs += &scroll_area(nl, &area, &kids, 0, 0, l, r, part.left);
-                    names.push(area);
-                } else {
-                    names.extend(kids);
                 }
             }
             x.insert_before_item(TOP, &defs);
@@ -341,8 +317,11 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     if resizable {
         // the player drags the height; the game's per-member sizes would
         // undo that whenever someone joins, so they go
-        let width = w + mw + side;
+        // (and room for the scrollbar)
+        let width = w + mw + side + SCROLL_W;
         x.set_size(TOP, width, height(fixed));
+        x.set(TOP, "Style_VScroll", "true");
+        x.set(TOP, "Style_AutoVScroll", "true");
         for n in 1..=MAX_ROWS as i64 {
             x.remove(TOP, &format!("GroupSize{n}"));
         }
@@ -576,11 +555,9 @@ fn order(g: &crate::recipe::Group) -> Vec<&'static str> {
 /// One section beside the rows: its blocks, its width, which side of the
 /// rows it's on and how far into that side it starts.
 struct Part {
-    id: &'static str,
     placed: Vec<(i64, i64, Block)>,
     left: bool,
     x0: i64,
-    w: i64,
 }
 
 struct Layout {
@@ -594,21 +571,20 @@ fn layout(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow, avail: i64
     let gi = ord.iter().position(|k| *k == "group").unwrap_or(0);
     let mut lay = Layout { parts: vec![], left_w: 0, right_w: 0 };
     for (i, k) in ord.iter().enumerate() {
-        let (id, blocks) = match *k {
-            "stats" => ("Stats", stat_blocks(g, pw)),
-            "items" => ("Items", item_blocks(g)),
+        let (stats, blocks) = match *k {
+            "stats" => (true, stat_blocks(g, pw)),
+            "items" => (false, item_blocks(g)),
             _ => continue,
         };
         // one column of stats, scrolled through
-        let tall = if scroll && g.one_column && id == "Stats" { i64::MAX / 4 } else { avail };
+        let tall = if scroll && g.one_column && stats { i64::MAX / 4 } else { avail };
         let (placed, w) = pack(&blocks, tall);
         if w == 0 {
             continue;
         }
-        let w = if scroll { w + SCROLL_W } else { w };
         let left = i < gi;
         let at = if left { &mut lay.left_w } else { &mut lay.right_w };
-        lay.parts.push(Part { id, placed, left, x0: *at, w });
+        lay.parts.push(Part { placed, left, x0: *at });
         *at += w;
     }
     lay
@@ -722,7 +698,7 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     let lay = if always && g.side_panel { layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME, resizable) } else { Layout { parts: vec![], left_w: 0, right_w: 0 } };
     let side = lay.left_w + lay.right_w;
     let (title_h, base_w) = (18i64, 167i64);
-    let (w, h) = (base_w + mw + side, rows_h + title_h);
+    let (w, h) = (base_w + mw + side + if resizable { SCROLL_W } else { 0 }, rows_h + title_h);
     let mut im = RgbaImage::from_pixel(w as u32, h as u32, Rgba([24, 22, 28, 255]));
     let fill = |im: &mut RgbaImage, x: i64, y: i64, ww: i64, hh: i64, c: (u8, u8, u8), a: u8| {
         for yy in y.max(0)..(y + hh).min(im.height() as i64) {
@@ -832,16 +808,14 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
                 }
             }
         }
-        // its own scrollbar when it runs past the bottom
-        let tall = part.placed.iter().map(|(_, y, b)| y + b.h).max().unwrap_or(0) + PAD;
-        if resizable && tall > rows_h {
-            let sx = px0 + part.w - SCROLL_W + 3;
-            fill(&mut im, sx, title_h + 2, SCROLL_W - 6, rows_h - 4, (50, 46, 54), 255);
-            fill(&mut im, sx + 1, title_h + 3, SCROLL_W - 8, (rows_h - 6) * rows_h / tall, (130, 122, 110), 255);
-        }
     }
-    // the resizable window's grip
+    // the resizable window: its scrollbar (a thumb when the stats run past
+    // the bottom) and its grip
     if resizable {
+        let tall = lay.parts.iter().flat_map(|p| p.placed.iter().map(|(_, y, b)| y + b.h + PAD)).max().unwrap_or(0).max(rows_h);
+        let sx = w - SCROLL_W + 3;
+        fill(&mut im, sx, title_h + 2, SCROLL_W - 6, rows_h - 4, (50, 46, 54), 255);
+        fill(&mut im, sx + 1, title_h + 3, SCROLL_W - 8, (rows_h - 6) * rows_h / tall, (130, 122, 110), 255);
         for i in 0..4 {
             fill(&mut im, w - 4 - i * 3, h - 4, 2, 2, (170, 160, 140), 255);
             fill(&mut im, w - 4, h - 4 - i * 3, 2, 2, (170, 160, 140), 255);

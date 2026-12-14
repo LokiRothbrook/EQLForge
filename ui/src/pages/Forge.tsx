@@ -1005,7 +1005,7 @@ function GroupSection(p: Props) {
             <span className="lbl2">Window size</span>
             <label className="check"><input type="radio" checked={!g.resizable} onChange={() => set({ resizable: false })} />Fixed: everything always shows</label>
             <label className="check"><input type="radio" checked={!!g.resizable} onChange={() => set({ resizable: true })} />Resizable: drag the height smaller and scroll</label>
-            {g.resizable && <p className="hint" style={{ marginLeft: 22 }}>The width stays fixed so everything fits. The rows, the stats and the equipment &amp; bags each get their own scrollbar when the window is too short for them.</p>}
+            {g.resizable && <p className="hint" style={{ marginLeft: 22 }}>The width stays fixed so everything fits. When the window is shorter than what's in it, a scrollbar on the right scrolls the whole window, the way the game's Extended Target window does. Invite, Disband and the other buttons sit under the last row.</p>}
           </>
         )}
         <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and panel need that." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or the panel. Pick \"Always show all 7\" for those."} The bar colors are in <b>Health &amp; mana bars</b>.</p>
@@ -1056,7 +1056,7 @@ function GroupSection(p: Props) {
               )}
               {g.youStats && (
                 <div style={{ marginLeft: 22 }}>
-                  <Check label="One narrow column of stats you scroll through" checked={!!g.resizable && !!g.oneColumn} disabled={!g.resizable} onChange={(v) => set({ oneColumn: v })} />
+                  <Check label="One narrow column of stats (scroll the window to see the rest)" checked={!!g.resizable && !!g.oneColumn} disabled={!g.resizable} onChange={(v) => set({ oneColumn: v })} />
                   {!g.resizable && <p className="hint" style={{ marginLeft: 22, marginTop: 0 }}>Needs the resizable window (above), which can scroll.</p>}
                 </div>
               )}
