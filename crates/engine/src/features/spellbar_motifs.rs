@@ -480,11 +480,11 @@ fn femurs(geo: &Geom) -> RgbaImage {
     let draw = |c: &mut Canvas, a: (f32, f32), b: (f32, f32), last: bool| {
         let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
         let u = ((b.0 - a.0) / d, (b.1 - a.1) / d);
-        // end to end: each bone's knobs sit just inside the joint, so the
-        // two bones' knobs meet there; the last bone stops at the book's
-        // gem's rim
-        let ra = kr * 0.6;
-        let rb = if last { BOOK_GEM as f32 * 0.49 + kr * 0.95 } else { kr * 0.6 };
+        // end to end: each bone stops short of the joint so its knobs come
+        // up to the next bone's without overlapping; the last bone stops
+        // at the book's gem's rim
+        let ra = kr * 2.1;
+        let rb = if last { BOOK_GEM as f32 * 0.49 + kr * 0.95 } else { kr * 2.1 };
         let p = (a.0 + u.0 * ra, a.1 + u.1 * ra);
         let q = (b.0 - u.0 * rb, b.1 - u.1 * rb);
         let (p, q, u) = (geo.m(p), geo.m(q), geo.dir(u));

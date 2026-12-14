@@ -632,11 +632,17 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
 }
 
 /// The shaped bars' window template: the game's own, with a fully clear
-/// background.
+/// background and a clear border EDGE px wide. The border is there to be
+/// clicked: the window's menu (lock, fades...) opens from a window's frame,
+/// and without one there was nowhere to right-click for it.
 const CLEAR_WDT: &str = "WDT_EFSpellClear";
+const EDGE: i64 = 6;
 
 fn clear_template(b: &mut Builder) -> Result<()> {
     b.in_part("exact", |b| b.register_texture("eqlf_clear.tga", RgbaImage::new(64, 64), false))?;
+    if b.rect("A_EFClearEdge").is_none() {
+        b.add_anim("A_EFClearEdge", &[("eqlf_clear.tga".into(), 0, 0, EDGE as u32, EDGE as u32, 1000)])?;
+    }
     let xt = b.fs.xml("EQUI_Templates.xml")?;
     if crate::xml::find(&xt.t, CLEAR_WDT.as_bytes()).is_some() {
         return Ok(());
@@ -648,6 +654,10 @@ fn clear_template(b: &mut Builder) -> Result<()> {
     let base = crate::xml::latin1(&xt.t[f.start()..f.end()]);
     let t = regex::Regex::new(r#"<WindowDrawTemplate item="[^"]+">"#).unwrap().replace(&base, format!("<WindowDrawTemplate item=\"{CLEAR_WDT}\">").as_str()).to_string();
     let t = regex::Regex::new(r"<Background>[^<]*</Background>").unwrap().replace(&t, "<Background>eqlf_clear.tga</Background>").to_string();
+    // every border piece: the clear EDGE x EDGE square
+    let t = regex::Regex::new(r"(?s)<Border>.*?</Border>").unwrap().replace(&t, |c: &regex::Captures| {
+        regex::Regex::new(r"<(\w+)>A_[^<]*</\w+>").unwrap().replace_all(&c[0], "<$1>A_EFClearEdge</$1>").to_string()
+    }).to_string();
     let pos = xt.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(xt.t.len());
     let nl = xt.nl;
     xt.splice(pos, pos, &crate::xml::to_latin1(&format!("\t{}{nl}", t.trim())));
@@ -742,14 +752,15 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
     };
     x.set("CastSpellWnd", "MenuName", format!("EQL Forge {name} ({})", if large { "Large" } else { "Small" }));
     x.set("CastSpellWnd", "Style_Sizable", "false");
-    x.set("CastSpellWnd", "Style_Border", "false");
+    x.set("CastSpellWnd", "Style_Border", "true");
     // not transparent: a transparent window lets clicks through its empty
     // parts, and with gems and the book taking the rest, nothing was left
     // to right-click for the window's menu (lock, fades...). Its own
     // template draws a clear background instead.
     x.set("CastSpellWnd", "Style_Transparent", "false");
     x.set("CastSpellWnd", "DrawTemplate", CLEAR_WDT);
-    x.set_size("CastSpellWnd", l.w, l.h);
+    // the shape plus the clear border around it
+    x.set_size("CastSpellWnd", l.w + 2 * EDGE, l.h + 2 * EDGE);
 }
 
 /// The close-up: the spell bar as built, ten slots with a spell and four
