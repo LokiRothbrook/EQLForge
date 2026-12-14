@@ -269,6 +269,8 @@ pub fn percent_suffixes(b: &mut Builder) -> Result<()> {
     }
     if pw.pct_group() {
         game_pct.push((r"EQUI_GroupWindow\d*\.xml", (1..12).map(|i| (format!("GW_HPLabel{i}"), format!("GW_HPPercLabel{i}"))).collect()));
+        // your own row (features::group) has no % piece of the game's
+        own.push((r"EQUI_GroupWindow\d*\.xml", vec!["EF_GWYouHPPct"]));
     }
     if pw.pct_pet() {
         own.push((r"EQUI_PetInfoWindow\d*\.xml", vec!["PIW_PetCellPct"]));

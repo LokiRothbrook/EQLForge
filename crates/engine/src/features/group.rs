@@ -118,8 +118,9 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     let pw = b.recipe.player_window.clone();
     // F keys, medallions and the side panel need the rows to stay put
     let always = g.slots > 0;
-    let medal = always && g.style == "medallion";
+    // the medallions carry the F keys, so they come with them
     let f_keys = always && g.f_keys;
+    let medal = f_keys && g.style == "medallion";
     if medal {
         let t = trim(b);
         let img = H::round_socket(MED as u32, MED as u32, Frame::Empty, 12, &t);
@@ -214,10 +215,14 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     // bar: the bar's text goes (as the game's pet window does it) and a
     // one-line name label sits where it was
     if x.has("EF_GWYouHP") {
+        // the name goes where the bar's text was (some skins push it right
+        // to leave room for the F keys)
+        let (tx, ty) = (int(x, "EF_GWYouHP", "TextOffsetX").max(0), int(x, "EF_GWYouHP", "TextOffsetY").clamp(0, 10));
         x.set("EF_GWYouHP", "TextOffsetX", -1000);
         x.set("EF_GWYouHP", "TextOffsetY", -1000);
-        let top = int(x, "EF_GWYouHP", "TopAnchorOffset");
+        let top = int(x, "EF_GWYouHP", "TopAnchorOffset") + ty;
         let (l, r) = (int(x, "EF_GWYouHP", "LeftAnchorOffset"), int(x, "EF_GWYouHP", "RightAnchorOffset"));
+        let l = if flag(x, "EF_GWYouHP", "LeftAnchorToLeft") { l + tx } else { l - tx };
         let (lf, rf) = (flag(x, "EF_GWYouHP", "LeftAnchorToLeft"), flag(x, "EF_GWYouHP", "RightAnchorToLeft"));
         let name = format!(
             "\t<Label item = \"EF_GWYouName\">{nl}\t\t<ScreenID>EF_GWYouName</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{l}</X>{nl}\t\t\t<Y>{top}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>120</CX>{nl}\t\t\t<CY>14</CY>{nl}\t\t</Size>{nl}\t\t<Text></Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>240</R>{nl}\t\t\t<G>240</G>{nl}\t\t\t<B>240</B>{nl}\t\t</TextColor>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>true</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{lf}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{rf}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{top}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{l}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{r}</RightAnchorOffset>{nl}\t\t<EQType>1</EQType>{nl}\t\t<NoWrap>true</NoWrap>{nl}\t</Label>{nl}",
@@ -642,7 +647,7 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     let [hp, mana, end, pet] = super::tints::group_bar_colors(&r, player);
     let main = hex(&r.palette.main, (120, 110, 90));
     let always = g.slots > 0;
-    let medal = always && g.style == "medallion";
+    let medal = always && g.f_keys && g.style == "medallion";
     let mw = if medal { MED_W } else { 0 };
     let p = if g.you { ROW } else { 0 };
     let members = if always { RAID } else { 3 };
@@ -680,9 +685,6 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
         if !you && k % 3 == 1 {
             fill(im, x0, y + 33, bw / 2, 3, pet, 255);
         }
-        if medal {
-            fill(im, rx0 + 4, y + 7, MED - 4, MED - 4, (150, 130, 90), 255);
-        }
     };
     let mut y = title_h + 2;
     if g.you {
@@ -695,6 +697,23 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
             row(&mut im, y, names[i as usize], i as usize, false);
         }
         y += ROW;
+    }
+    // the F keys: on the medallions, or in the gap left of each name
+    if always && g.f_keys {
+        for r in 0..=RAID {
+            if r == 0 && !g.you {
+                continue;
+            }
+            let top = title_h + 2 + if r == 0 { 0 } else { p + (r - 1) * ROW };
+            let key = format!("F{}", r + 1);
+            let tw = text_width(&key, if medal { 11.0 } else { 9.0 }, true) as i64;
+            if medal {
+                fill(&mut im, rx0 + 4, top + 7, MED - 4, MED - 4, (150, 130, 90), 255);
+                text(&mut im, &key, (rx0 + 2 + (MED - 4) / 2 + 2 - tw / 2) as f32, (top + 7 + (MED - 4) / 2 - 7) as f32, 11.0, (40, 30, 20), true);
+            } else {
+                text(&mut im, &key, (rx0 + 10 - tw / 2) as f32, (top + 2) as f32, 9.0, (232, 206, 140), true);
+            }
+        }
     }
     // Invite / Disband strip
     let by = title_h + rows_h - BUTTONS + 8;

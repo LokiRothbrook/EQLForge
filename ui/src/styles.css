@@ -338,3 +338,12 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .chip.playbtn { gap: 6px; color: var(--gold-hi); border-color: var(--gold-lo); }
 .chip.playbtn:hover:not(:disabled) { background: rgba(201, 162, 74, 0.12); }
 .chip.playbtn:disabled { cursor: default; opacity: 0.7; }
+
+/* group window layout picker: three boxes side by side per arrangement */
+.grouparr { all: unset; cursor: pointer; display: flex; gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.02); }
+.grouparr:hover { border-color: var(--faint); }
+.grouparr.on { border-color: var(--gold-hi); background: rgba(232, 200, 120, 0.08); }
+.grouparr span { display: flex; align-items: center; justify-content: center; height: 30px; padding: 0 4px; border-radius: 3px; font-size: 10px; color: var(--text); }
+.grouparr .ga-group { width: 40px; background: rgba(200, 60, 60, 0.35); font-weight: 600; }
+.grouparr .ga-stats { width: 34px; background: rgba(120, 140, 230, 0.3); }
+.grouparr .ga-items { width: 34px; background: rgba(160, 140, 100, 0.35); }

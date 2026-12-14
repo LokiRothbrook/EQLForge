@@ -941,7 +941,12 @@ const GROUP_SECTIONS: [string, string, string][] = [
 ];
 
 // the window's sections, left to right (features::group::order)
-const GROUP_PARTS: [string, string][] = [["group", "Group rows"], ["stats", "Stats"], ["items", "Equipment & bags"]];
+const GROUP_PARTS: [string, string, string][] = [["group", "Group rows", "Group"], ["stats", "Stats", "Stats"], ["items", "Equipment & bags", "Items"]];
+// every way to put the three side by side, the group rows first
+const GROUP_ARRANGEMENTS: string[][] = [
+  ["group", "stats", "items"], ["group", "items", "stats"], ["stats", "group", "items"],
+  ["items", "group", "stats"], ["stats", "items", "group"], ["items", "stats", "group"],
+];
 
 function groupOrder(o: string[] | undefined): string[] {
   const ids = GROUP_PARTS.map((x) => x[0]);
@@ -975,11 +980,6 @@ function GroupSection(p: Props) {
   const gStats = g.stats ?? r.playerWindow.stats ?? [];
   const secs = g.sections ?? GROUP_SECTIONS.map((x) => x[0]);
   const order = groupOrder(g.order);
-  const move = (i: number, d: number) => {
-    const v = [...order];
-    [v[i], v[i + d]] = [v[i + d], v[i]];
-    set({ order: v });
-  };
   const partOn = (k: string) => k === "group" || (k === "stats" ? g.youStats : g.equipment !== false || g.bags !== false);
   return (
     <>
@@ -1001,7 +1001,7 @@ function GroupSection(p: Props) {
         {always && (
           <>
             <Check label="Show the F key that targets each one (F1 you, F2 to F8 the members)" checked={g.fKeys} onChange={(v) => set({ fKeys: v })} />
-            <Check label="Medallions beside the rows" checked={g.style === "medallion"} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
+            <Check label="Medallions beside the rows, with the F keys on them" checked={g.fKeys && g.style === "medallion"} disabled={!g.fKeys} onChange={(v) => set({ style: v ? "medallion" : "stock" })} />
           </>
         )}
         <p className="hint">{always ? "Empty member rows stay in place, so the window keeps one size. The F keys, medallions and panel need that." : "The window grows and shrinks with your group, so there's no room for F keys, medallions or the panel. Pick \"Always show all 7\" for those."} The bar colors are in <b>Health &amp; mana bars</b>.</p>
@@ -1012,15 +1012,18 @@ function GroupSection(p: Props) {
           <Check label="Stats, equipment and bags beside the rows, like the inventory window" checked={!!g.sidePanel} onChange={(v) => set({ sidePanel: v })} />
           {g.sidePanel && (
             <div style={{ marginLeft: 22 }}>
-              <span className="small">Left to right:</span>
-              <div className="row" style={{ gap: 6, margin: "4px 0 8px", flexWrap: "wrap" }}>
-                {order.map((k, i) => (
-                  <span key={k} className="row" style={{ gap: 2, alignItems: "center", opacity: partOn(k) ? 1 : 0.5 }}>
-                    <button className="btn small" disabled={i === 0} title="Move left" onClick={() => move(i, -1)}>◀</button>
-                    <span className="small" style={{ padding: "2px 8px", border: "1px solid var(--line, #555)", borderRadius: 4, fontWeight: k === "group" ? 600 : 400 }}>{GROUP_PARTS.find((x) => x[0] === k)![1]}</span>
-                    <button className="btn small" disabled={i === order.length - 1} title="Move right" onClick={() => move(i, 1)}>▶</button>
-                  </span>
-                ))}
+              <span className="small">Layout, left to right:</span>
+              <div className="row" style={{ gap: 8, margin: "6px 0 10px", flexWrap: "wrap" }}>
+                {GROUP_ARRANGEMENTS.map((arr) => {
+                  const picked = arr.join() === order.join();
+                  return (
+                    <button key={arr.join()} className={`grouparr ${picked ? "on" : ""}`} title={arr.map((k) => GROUP_PARTS.find((x) => x[0] === k)![1]).join(", ")} onClick={() => set({ order: arr })}>
+                      {arr.map((k) => (
+                        <span key={k} className={`ga-${k}`} style={{ opacity: partOn(k) ? 1 : 0.35 }}>{GROUP_PARTS.find((x) => x[0] === k)![2]}</span>
+                      ))}
+                    </button>
+                  );
+                })}
               </div>
               <Check label="Stats (your name, level and class on top)" checked={g.youStats} onChange={(v) => set({ youStats: v })} />
               {g.youStats && (
