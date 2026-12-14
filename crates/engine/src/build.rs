@@ -413,6 +413,8 @@ impl Builder {
         }
         progress(0.97, "Applying colors");
         self.finalize_textures();
+        // copies finished pixels, so after the colors
+        features::title_join::join(self);
         let l = &self.recipe.look;
         let neon_xml = l.text == "neon" || l.gauges == "neon";
         if neon_xml {
