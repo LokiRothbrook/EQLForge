@@ -94,7 +94,8 @@ impl Builder {
         // "Game's own, custom color" title bars = the titles part's accent;
         // with no color picked they match the borders (border color, else main)
         if self.recipe.look.titles == "tinted" {
-            let tc = self.recipe.title_bars.color.clone().or_else(|| self.recipe.frames.border_color.clone()).unwrap_or_else(|| self.recipe.palette.main.clone());
+            let tc =
+                self.recipe.title_bars.color.clone().or_else(|| self.recipe.frames.border_color.clone()).unwrap_or_else(|| self.recipe.palette.main.clone());
             let e = parts.entry("titles".into()).or_default();
             if e.accent.is_none() {
                 e.accent = Some(tc);
@@ -268,9 +269,8 @@ impl Builder {
             return Ok(());
         }
         let nl = x.nl;
-        let snippet = format!(
-            "\t<TextureInfo item=\"{name}\">{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t</TextureInfo>{nl}"
-        );
+        let snippet =
+            format!("\t<TextureInfo item=\"{name}\">{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t</TextureInfo>{nl}");
         let m = x.masked();
         let pos = crate::xml::find(&m, b"<TextureInfo item=").unwrap_or(0);
         let ls = x.t[..pos].iter().rposition(|&c| c == b'\n').map(|i| i + 1).unwrap_or(0);
@@ -287,8 +287,7 @@ impl Builder {
         if !x.put_body(name, &body) {
             return false;
         }
-        self.anims.get_mut(name).unwrap().frames =
-            frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect();
+        self.anims.get_mut(name).unwrap().frames = frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect();
         true
     }
 
@@ -296,10 +295,7 @@ impl Builder {
     pub fn add_anim(&mut self, name: &str, frames: &[(String, u32, u32, u32, u32, u32)]) -> Result<()> {
         let x = self.fs.xml("EQUI_Animations.xml")?;
         let nl = x.nl;
-        let block = format!(
-            "\t<Ui2DAnimation item=\"{name}\">{nl}\t\t<Cycle>true</Cycle>{nl}{}{nl}\t</Ui2DAnimation>{nl}",
-            frames_xml(frames, nl)
-        );
+        let block = format!("\t<Ui2DAnimation item=\"{name}\">{nl}\t\t<Cycle>true</Cycle>{nl}{}{nl}\t</Ui2DAnimation>{nl}", frames_xml(frames, nl));
         let pos = x.t.windows(6).rposition(|w| w == b"</XML>").unwrap_or(x.t.len());
         x.splice(pos, pos, block.as_bytes());
         let file = x.name.clone();

@@ -78,7 +78,8 @@ fn run(cmd: &str, args: &str) -> Res<Value> {
         "inspect_install" => out(install::inspect(Path::new(GAME))),
         "palette_presets" => out(recipe::palette_presets()),
         "custom_preset" => {
-            let (id, name, main, accent): (String, String, String, String) = (arg(&args, "id")?, arg(&args, "name")?, arg(&args, "main")?, arg(&args, "accent")?);
+            let (id, name, main, accent): (String, String, String, String) =
+                (arg(&args, "id")?, arg(&args, "name")?, arg(&args, "main")?, arg(&args, "accent")?);
             out(recipe::PalettePreset::custom(&id, &name, &main, &accent, arg(&args, "lightBackground")?))
         }
         "theme_packs" => out(recipe::theme_packs()),
@@ -99,7 +100,9 @@ fn run(cmd: &str, args: &str) -> Res<Value> {
         "validate_recipe" => out(recipe()?.validate()),
         "missing_images" => out(recipe()?.missing_images()),
         "preview" => eqlforge_engine::preview_png(Path::new(GAME), &recipe()?).map(|p| studio::png_data_url(&p).into()).map_err(err),
-        "closeup" => eqlforge_engine::closeup_png(Path::new(GAME), &recipe()?, &arg::<String>(&args, "kind")?).map(|p| studio::png_data_url(&p).into()).map_err(err),
+        "closeup" => {
+            eqlforge_engine::closeup_png(Path::new(GAME), &recipe()?, &arg::<String>(&args, "kind")?).map(|p| studio::png_data_url(&p).into()).map_err(err)
+        }
         _ => Err(format!("{cmd} isn't available in the browser")),
     }
 }

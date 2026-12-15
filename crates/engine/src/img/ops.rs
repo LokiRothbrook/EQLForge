@@ -178,12 +178,7 @@ pub fn premultiply(img: &RgbaImage) -> RgbaImage {
     RgbaImage::from_fn(img.width(), img.height(), |x, y| {
         let p = img.get_pixel(x, y);
         let a = p[3] as u32;
-        Rgba([
-            ((p[0] as u32 * a + 127) / 255) as u8,
-            ((p[1] as u32 * a + 127) / 255) as u8,
-            ((p[2] as u32 * a + 127) / 255) as u8,
-            p[3],
-        ])
+        Rgba([((p[0] as u32 * a + 127) / 255) as u8, ((p[1] as u32 * a + 127) / 255) as u8, ((p[2] as u32 * a + 127) / 255) as u8, p[3]])
     })
 }
 

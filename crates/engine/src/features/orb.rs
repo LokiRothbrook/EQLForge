@@ -152,7 +152,8 @@ pub fn orb_layout(base: &[u8]) -> Vec<u8> {
     let mut defs = String::new();
     let mut pieces: Vec<String> = vec![];
     // your name and level over the orbs
-    defs += &label(nl, "EF_OrbName", 1, pad, pad, w - 2 * pad - 40, name_h, 3).replace("<AlignCenter>", "<AlignLeft>").replace("</AlignCenter>", "</AlignLeft>");
+    defs +=
+        &label(nl, "EF_OrbName", 1, pad, pad, w - 2 * pad - 40, name_h, 3).replace("<AlignCenter>", "<AlignLeft>").replace("</AlignCenter>", "</AlignLeft>");
     defs += &label(nl, "EF_OrbLevel", 2, w - pad - 40, pad, 40, name_h, 2).replace("<AlignCenter>", "<AlignRight>").replace("</AlignCenter>", "</AlignRight>");
     pieces.extend(["EF_OrbName".to_string(), "EF_OrbLevel".to_string()]);
     let oy = pad + name_h;

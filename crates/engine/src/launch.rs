@@ -87,7 +87,7 @@ fn steam_appid(game: &Path) -> Option<String> {
 fn acf_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let mut parts = l.split('"').filter(|p| !p.trim().is_empty());
-        (parts.next()? .eq_ignore_ascii_case(key)).then(|| parts.next().map(str::to_string))?
+        (parts.next()?.eq_ignore_ascii_case(key)).then(|| parts.next().map(str::to_string))?
     })
 }
 
@@ -206,7 +206,14 @@ fn shell_open(target: &str, dir: Option<&Path>) -> Result<()> {
     let dir = dir.map(|d| wide(&d.to_string_lossy()));
     // SAFETY: every string is NUL-terminated and outlives the call.
     let r = unsafe {
-        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()), SW_SHOWNORMAL)
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
+            SW_SHOWNORMAL,
+        )
     };
     if r as isize <= 32 {
         bail!("Windows couldn't start {target} (error {}).", r as isize);
@@ -220,7 +227,8 @@ mod tests {
 
     #[test]
     fn reads_lutris_game_files() {
-        let y = "game:\n  exe: /g/EQ/LaunchPad.exe\n  prefix: /g\ngame_slug: everquest-legends\nscript:\n  game:\n    exe: _xXx_AUTO_WIN32_xXx_\nslug: x-setup\n";
+        let y =
+            "game:\n  exe: /g/EQ/LaunchPad.exe\n  prefix: /g\ngame_slug: everquest-legends\nscript:\n  game:\n    exe: _xXx_AUTO_WIN32_xXx_\nslug: x-setup\n";
         assert_eq!(lutris_entry(y), Some(("everquest-legends".into(), PathBuf::from("/g/EQ/LaunchPad.exe"))));
         assert_eq!(lutris_entry("game:\n  exe: '/a b/c.exe'\ngame_slug: \"eq\"\n").unwrap().1, PathBuf::from("/a b/c.exe"));
         assert!(lutris_entry("game_slug: eq; rm\ngame:\n  exe: /x.exe\n").is_none());

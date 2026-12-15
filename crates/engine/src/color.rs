@@ -119,11 +119,7 @@ pub struct Remap {
 
 impl Remap {
     pub fn from_colors(main: Rgb, accent: Rgb, light_bg: Option<(f32, f32)>) -> Remap {
-        Remap {
-            main: Anchor::from_pick(main, DESIGN_MAIN, VIOLET),
-            accent: Anchor::from_pick(accent, DESIGN_ACCENT, MAGENTA),
-            light_bg,
-        }
+        Remap { main: Anchor::from_pick(main, DESIGN_MAIN, VIOLET), accent: Anchor::from_pick(accent, DESIGN_ACCENT, MAGENTA), light_bg }
     }
 
     pub fn identity() -> Remap {

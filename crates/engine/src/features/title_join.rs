@@ -100,9 +100,7 @@ pub fn join(b: &mut Builder) {
     let mut n_pieces = 0;
 
     // the title's ends: the game's frame edge out, the title's own color in
-    let shared = |b: &Builder, a: &str| {
-        frames(b, a) == 1 && b.rect(a).is_some_and(|f| f.tex.eq_ignore_ascii_case("window_br_pieces.tga"))
-    };
+    let shared = |b: &Builder, a: &str| frames(b, a) == 1 && b.rect(a).is_some_and(|f| f.tex.eq_ignore_ascii_case("window_br_pieces.tga"));
     let (fl, fr) = (column(&tl, 2), column(&tr, tr.width().saturating_sub(3)));
     if game_title && shared(b, "A_RoundedFrameTitleLeft") && shared(b, "A_RoundedFrameTitleRight") {
         let (mut l2, mut r2) = (tl.clone(), tr.clone());

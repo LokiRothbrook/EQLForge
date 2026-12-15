@@ -45,16 +45,106 @@ const fn tc(base: Rgb, dark: Rgb, detail: Rgb) -> TexColors {
 }
 
 pub const TEXTURES: [Texture; 10] = [
-    Texture { id: "leather", label: "Worn leather", desc: "Pebbled leather with creases and scuffs", detail_name: "Scuffs", has_detail2: false, natural: false, detail_is_lighter: true, original: tc((72, 40, 28), (26, 13, 9), (110, 66, 44)) },
-    Texture { id: "marble", label: "Veined marble", desc: "Polished marble with metal veins", detail_name: "Veins", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((46, 50, 64), (18, 20, 28), (214, 176, 92)) },
-    Texture { id: "plate", label: "Hammered plate", desc: "Riveted armor plates, with optional rust", detail_name: "Rust / cloth", has_detail2: false, natural: false, detail_is_lighter: false, original: TexColors { base: (62, 68, 80), dark: (22, 25, 32), detail: (120, 54, 24), detail2: (0, 0, 0), detail_amount: 0.0 } },
-    Texture { id: "stone", label: "Cracked stone", desc: "Dark stone with glowing cracks", detail_name: "Glowing cracks", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((26, 22, 26), (6, 5, 7), (220, 24, 30)) },
-    Texture { id: "bark", label: "Mossy bark", desc: "Furrowed bark with moss in the grooves", detail_name: "Moss", has_detail2: false, natural: true, detail_is_lighter: false, original: tc((58, 44, 30), (18, 13, 8), (70, 104, 40)) },
-    Texture { id: "wood", label: "Lacquered wood", desc: "Glossy planks", detail_name: "Highlights", has_detail2: false, natural: false, detail_is_lighter: true, original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)) },
-    Texture { id: "damask", label: "Damask cloth", desc: "Woven cloth with a lily pattern", detail_name: "Pattern", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((74, 18, 34), (26, 5, 12), (150, 60, 84)) },
-    Texture { id: "hide", label: "Painted hide", desc: "Hide with worn tribal paint", detail_name: "Paint", has_detail2: true, natural: true, detail_is_lighter: false, original: TexColors { base: (86, 62, 40), dark: (32, 22, 14), detail: (40, 150, 150), detail2: (150, 54, 30), detail_amount: 1.0 } },
-    Texture { id: "starchart", label: "Star chart", desc: "Night sky with arcane circles and constellations", detail_name: "Lines", has_detail2: false, natural: false, detail_is_lighter: false, original: tc((16, 24, 56), (4, 6, 18), (150, 190, 255)) },
-    Texture { id: "fur", label: "Striped fur", desc: "Flowing fur with soft stripes", detail_name: "Light fur", has_detail2: false, natural: true, detail_is_lighter: true, original: tc((76, 52, 30), (22, 14, 8), (140, 104, 62)) },
+    Texture {
+        id: "leather",
+        label: "Worn leather",
+        desc: "Pebbled leather with creases and scuffs",
+        detail_name: "Scuffs",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: true,
+        original: tc((72, 40, 28), (26, 13, 9), (110, 66, 44)),
+    },
+    Texture {
+        id: "marble",
+        label: "Veined marble",
+        desc: "Polished marble with metal veins",
+        detail_name: "Veins",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: false,
+        original: tc((46, 50, 64), (18, 20, 28), (214, 176, 92)),
+    },
+    Texture {
+        id: "plate",
+        label: "Hammered plate",
+        desc: "Riveted armor plates, with optional rust",
+        detail_name: "Rust / cloth",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: false,
+        original: TexColors { base: (62, 68, 80), dark: (22, 25, 32), detail: (120, 54, 24), detail2: (0, 0, 0), detail_amount: 0.0 },
+    },
+    Texture {
+        id: "stone",
+        label: "Cracked stone",
+        desc: "Dark stone with glowing cracks",
+        detail_name: "Glowing cracks",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: false,
+        original: tc((26, 22, 26), (6, 5, 7), (220, 24, 30)),
+    },
+    Texture {
+        id: "bark",
+        label: "Mossy bark",
+        desc: "Furrowed bark with moss in the grooves",
+        detail_name: "Moss",
+        has_detail2: false,
+        natural: true,
+        detail_is_lighter: false,
+        original: tc((58, 44, 30), (18, 13, 8), (70, 104, 40)),
+    },
+    Texture {
+        id: "wood",
+        label: "Lacquered wood",
+        desc: "Glossy planks",
+        detail_name: "Highlights",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: true,
+        original: tc((84, 26, 20), (26, 8, 6), (130, 50, 34)),
+    },
+    Texture {
+        id: "damask",
+        label: "Damask cloth",
+        desc: "Woven cloth with a lily pattern",
+        detail_name: "Pattern",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: false,
+        original: tc((74, 18, 34), (26, 5, 12), (150, 60, 84)),
+    },
+    Texture {
+        id: "hide",
+        label: "Painted hide",
+        desc: "Hide with worn tribal paint",
+        detail_name: "Paint",
+        has_detail2: true,
+        natural: true,
+        detail_is_lighter: false,
+        original: TexColors { base: (86, 62, 40), dark: (32, 22, 14), detail: (40, 150, 150), detail2: (150, 54, 30), detail_amount: 1.0 },
+    },
+    Texture {
+        id: "starchart",
+        label: "Star chart",
+        desc: "Night sky with arcane circles and constellations",
+        detail_name: "Lines",
+        has_detail2: false,
+        natural: false,
+        detail_is_lighter: false,
+        original: tc((16, 24, 56), (4, 6, 18), (150, 190, 255)),
+    },
+    Texture {
+        id: "fur",
+        label: "Striped fur",
+        desc: "Flowing fur with soft stripes",
+        detail_name: "Light fur",
+        has_detail2: false,
+        natural: true,
+        detail_is_lighter: true,
+        original: tc((76, 52, 30), (22, 14, 8), (140, 104, 62)),
+    },
 ];
 
 pub fn texture(id: &str) -> Option<&'static Texture> {
@@ -163,7 +253,10 @@ fn warp(a: &F, n: usize, dx: &F, dy: &F, kx: f32, ky: f32) -> F {
             let wrapi = |v: f32| (v as i64).rem_euclid(n as i64) as usize;
             let (x0i, y0i) = (wrapi(x0), wrapi(y0));
             let (x1i, y1i) = ((x0i + 1) % n, (y0i + 1) % n);
-            out[i] = a[y0i * n + x0i] * (1.0 - tx) * (1.0 - ty) + a[y0i * n + x1i] * tx * (1.0 - ty) + a[y1i * n + x0i] * (1.0 - tx) * ty + a[y1i * n + x1i] * tx * ty;
+            out[i] = a[y0i * n + x0i] * (1.0 - tx) * (1.0 - ty)
+                + a[y0i * n + x1i] * tx * (1.0 - ty)
+                + a[y1i * n + x0i] * (1.0 - tx) * ty
+                + a[y1i * n + x1i] * tx * ty;
         }
     }
     out
@@ -188,8 +281,16 @@ fn splat(h: &mut F, n: usize, x: f32, y: f32, r: f32, amp: f32, power: f32) {
 
 /// Lambert + specular from a height map (diff is 1.0 on flat ground).
 fn shade(h: &F, n: usize, strength: f32) -> (F, F) {
-    let l = { let v = [-0.55f32, -0.68, 0.72]; let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); [v[0] / m, v[1] / m, v[2] / m] };
-    let hv = { let v = [l[0], l[1], l[2] + 1.0]; let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); [v[0] / m, v[1] / m, v[2] / m] };
+    let l = {
+        let v = [-0.55f32, -0.68, 0.72];
+        let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        [v[0] / m, v[1] / m, v[2] / m]
+    };
+    let hv = {
+        let v = [l[0], l[1], l[2] + 1.0];
+        let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        [v[0] / m, v[1] / m, v[2] / m]
+    };
     let mut diff = vec![0f32; n * n];
     let mut spec = vec![0f32; n * n];
     for y in 0..n {
@@ -436,7 +537,11 @@ fn wood(n: usize, p: &TexColors, seed: u64) -> Vec<C3> {
             let rgb = scale(a, (0.65 + 0.35 * diff[i]) * (1.0 - 0.6 * seam[i]));
             let sh = sm(0.55, 0.95, sheenn[i]).powi(2) * p.detail_amount;
             let d = c3(p.detail);
-            [rgb[0] + d[0] * 0.35 * sh + 50.0 * spec[i].powi(40), rgb[1] + d[1] * 0.35 * sh + 50.0 * spec[i].powi(40), rgb[2] + d[2] * 0.35 * sh + 50.0 * spec[i].powi(40)]
+            [
+                rgb[0] + d[0] * 0.35 * sh + 50.0 * spec[i].powi(40),
+                rgb[1] + d[1] * 0.35 * sh + 50.0 * spec[i].powi(40),
+                rgb[2] + d[2] * 0.35 * sh + 50.0 * spec[i].powi(40),
+            ]
         })
         .collect()
 }
@@ -451,7 +556,12 @@ fn damask_motif(s: usize) -> F {
         }
         let cc = ss / 2.0;
         let mut petal = |ang: f32, l: f32, wd: f32| {
-            let pts: Vec<(f32, f32, f32)> = (0..24).map(|j| { let t = j as f32 / 23.0; (t, l * t, wd * (PI * t).sin().max(0.0).powf(0.8)) }).collect();
+            let pts: Vec<(f32, f32, f32)> = (0..24)
+                .map(|j| {
+                    let t = j as f32 / 23.0;
+                    (t, l * t, wd * (PI * t).sin().max(0.0).powf(0.8))
+                })
+                .collect();
             let mut poly: Vec<(f32, f32)> = pts.iter().map(|(_, r, w_)| (cc + r * ang.cos() - w_ * ang.sin(), cc + r * ang.sin() + w_ * ang.cos())).collect();
             poly.extend(pts.iter().rev().map(|(_, r, w_)| (cc + r * ang.cos() + w_ * ang.sin(), cc + r * ang.sin() - w_ * ang.cos())));
             c.polygon(&poly, Some(g(230)), None, 1.0);
@@ -567,7 +677,9 @@ fn starchart(n: usize, p: &TexColors, seed: u64) -> Vec<C3> {
             scale([a[0] + line[0] * t, a[1] + line[1] * t, a[2] + line[2] * t], 0.92 + 0.08 * b3[i])
         })
         .collect();
-    let circles: Vec<(f32, f32, f32, Vec<u8>)> = (0..3).map(|_| (rng.gen_range(0.0..n as f32), rng.gen_range(0.0..n as f32), rng.gen_range(130.0..210.0), (0..24).map(|_| rng.gen_range(0..6u8)).collect())).collect();
+    let circles: Vec<(f32, f32, f32, Vec<u8>)> = (0..3)
+        .map(|_| (rng.gen_range(0.0..n as f32), rng.gen_range(0.0..n as f32), rng.gen_range(130.0..210.0), (0..24).map(|_| rng.gen_range(0..6u8)).collect()))
+        .collect();
     let cons: Vec<Vec<(f32, f32)>> = (0..9)
         .map(|_| {
             let (cx, cy) = (rng.gen_range(0.0..n as f32), rng.gen_range(0.0..n as f32));
@@ -601,7 +713,12 @@ fn starchart(n: usize, p: &TexColors, seed: u64) -> Vec<C3> {
                             _ => c.line(&[(gx, gy - gg), (gx, gy + gg)], g(150), k, false),
                         }
                     }
-                    let pts: Vec<(f32, f32)> = (0..5).map(|q| { let a = -PI / 2.0 + q as f32 * (4.0 * PI / 5.0) * 1.0; (x + rr * 0.5 * a.cos(), y + rr * 0.5 * a.sin()) }).collect();
+                    let pts: Vec<(f32, f32)> = (0..5)
+                        .map(|q| {
+                            let a = -PI / 2.0 + q as f32 * (4.0 * PI / 5.0) * 1.0;
+                            (x + rr * 0.5 * a.cos(), y + rr * 0.5 * a.sin())
+                        })
+                        .collect();
                     for q in 0..5 {
                         c.line(&[pts[q], pts[(q + 1) % 5]], g(90), k, false);
                     }
@@ -680,7 +797,8 @@ pub fn paint(id: &str, colors: &TexColors, n: usize, seed: u64) -> Vec<C3> {
 /// white text stays easy to read. `brightness` scales on top.
 pub fn background(rgb: &[C3], n: usize, variant: u8, brightness: f32) -> image::RgbaImage {
     let target = [46.0, 38.0, 28.0][variant as usize];
-    let mean = rgb.iter().map(|c| 0.2126 * c[0].clamp(0.0, 255.0) + 0.7152 * c[1].clamp(0.0, 255.0) + 0.0722 * c[2].clamp(0.0, 255.0)).sum::<f32>() / rgb.len() as f32;
+    let mean =
+        rgb.iter().map(|c| 0.2126 * c[0].clamp(0.0, 255.0) + 0.7152 * c[1].clamp(0.0, 255.0) + 0.0722 * c[2].clamp(0.0, 255.0)).sum::<f32>() / rgb.len() as f32;
     let f = (target / mean.max(1.0)).clamp(0.45, 1.8) * brightness;
     image::RgbaImage::from_fn(n as u32, n as u32, |x, y| {
         let c = rgb[y as usize * n + x as usize];
@@ -695,7 +813,24 @@ pub fn background(rgb: &[C3], n: usize, variant: u8, brightness: f32) -> image::
 /// The classes whose Heraldry / Mythos theme used this texture: the color
 /// sets that look best on it.
 pub fn best_sets(tex_id: &str) -> Vec<&'static str> {
-    const ALL: [&str; 16] = ["warrior", "cleric", "paladin", "ranger", "shadowknight", "druid", "monk", "bard", "rogue", "shaman", "necromancer", "wizard", "magician", "enchanter", "beastlord", "berserker"];
+    const ALL: [&str; 16] = [
+        "warrior",
+        "cleric",
+        "paladin",
+        "ranger",
+        "shadowknight",
+        "druid",
+        "monk",
+        "bard",
+        "rogue",
+        "shaman",
+        "necromancer",
+        "wizard",
+        "magician",
+        "enchanter",
+        "beastlord",
+        "berserker",
+    ];
     ALL.into_iter().filter(|c| crate::recipe::class_texture(&format!("fantasy-{c}")) == Some(tex_id)).collect()
 }
 

@@ -90,7 +90,13 @@ pub fn buff_layouts(b: &mut Builder) -> Result<()> {
             continue;
         }
         let names = w.style == "names";
-        let src = if !names { SRC_ICONS } else if w.icon_side == "left" { SRC_LEFT } else { SRC_RIGHT };
+        let src = if !names {
+            SRC_ICONS
+        } else if w.icon_side == "left" {
+            SRC_LEFT
+        } else {
+            SRC_RIGHT
+        };
         let mut x = XFile::new("b", stock[src].clone());
         let ok = if names { names_list(&mut x, &ctx) } else { icon_grid(&mut x, &ctx) };
         if !ok {
@@ -130,7 +136,11 @@ fn grid(w: &BuffWin, slots: u32) -> (u32, u32, u32) {
     let n = if w.shown == 0 { slots } else { w.shown.min(slots) }.max(1);
     let lines = w.lines.clamp(1, n);
     let per = n.div_ceil(lines);
-    if w.direction == "across" { (n, per, lines) } else { (n, lines, per) }
+    if w.direction == "across" {
+        (n, per, lines)
+    } else {
+        (n, lines, per)
+    }
 }
 
 /// The window's frame, title bar, countdown and empty-slot clicks.
@@ -220,7 +230,13 @@ fn names_list(x: &mut XFile, c: &Ctx) -> bool {
     x.set_field(&tmpl, "DecalSize/CX", row);
     x.set_field(&tmpl, "DecalSize/CY", row);
     // names: one row each, the text centered on the row
-    let font = if row < 16 { 1 } else if row < 24 { 2 } else { 3 };
+    let font = if row < 16 {
+        1
+    } else if row < 24 {
+        2
+    } else {
+        3
+    };
     let text_h = [0, 11, 13, 15][font as usize];
     for s in numbered(x, pre, "_LabelScreen") {
         x.set_size(&s, name_w, row);
@@ -288,7 +304,20 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
     use image::{Rgba, RgbaImage};
     let main = crate::color::parse_hex(&b.recipe.palette.main).unwrap_or((120, 110, 90));
     let accent = crate::color::parse_hex(&b.recipe.palette.accent).unwrap_or((230, 220, 200));
-    let buffs = ["Shield of Stone", "Quickening", "Clarity", "Regrowth", "Strength of Oak", "See Invisible", "Warding Light", "Resist Frost", "Swift Feet", "Inner Fire", "Spirit of Wolf", "Aegis"];
+    let buffs = [
+        "Shield of Stone",
+        "Quickening",
+        "Clarity",
+        "Regrowth",
+        "Strength of Oak",
+        "See Invisible",
+        "Warding Light",
+        "Resist Frost",
+        "Swift Feet",
+        "Inner Fire",
+        "Spirit of Wolf",
+        "Aegis",
+    ];
     let songs = ["Chant of Battle", "Hymn of Mending", "Song of Haste", "Cantata of Ice", "Psalm of Warmth"];
     let timers = ["54m", "12m", "38m", "6m", "1h", "27m", "9m", "44m", "3m", "19m", "31m", "2h"];
     let tints = [(150, 70, 200), (60, 120, 220), (210, 120, 50), (70, 170, 90), (200, 60, 60), (200, 180, 60)];
@@ -346,7 +375,13 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
             let r = if bottom { rows - 1 - r } else { r } as i64;
             let (x0, y0) = (4 + c * px, title_h + 4 + r * py);
             let icon_left = w.icon_side == "left" && w.style != "stock";
-            let (ix, tx) = if !names { (x0, 0) } else if icon_left { (x0, x0 + row + 6) } else { (x0 + name_w + NAME_GAP - 4, x0 + 2) };
+            let (ix, tx) = if !names {
+                (x0, 0)
+            } else if icon_left {
+                (x0, x0 + row + 6)
+            } else {
+                (x0 + name_w + NAME_GAP - 4, x0 + 2)
+            };
             let t = tints[i as usize % tints.len()];
             let ic = RgbaImage::from_fn(row as u32, row as u32, |a, bb| {
                 let f = 1.2 - 0.6 * (a + bb) as f32 / (2 * row) as f32;

@@ -2,8 +2,8 @@
 //! `recipe + the player's own default_modern -> skin folder`.
 //! Recipes are what players save, share and re-apply after game patches.
 
-use crate::color::{to_hex, Anchor, Remap, DESIGN_ACCENT, DESIGN_MAIN, MAGENTA, VIOLET};
 use crate::color::parse_hex;
+use crate::color::{to_hex, Anchor, Remap, DESIGN_ACCENT, DESIGN_MAIN, MAGENTA, VIOLET};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -66,7 +66,15 @@ impl Default for Recipe {
             target_ring: TargetRing { style: "stock".into() },
             bags: Bags { mode: "classic".into(), bank_mode: "classic".into(), ..Bags::default() },
             compass: Compass { mode: "stock".into(), ..Compass::default() },
-            player_window: PlayerWindow { percent_labels: false, pet_hp_numbers: false, wide_pet_window: false, stats_layout: false, stats: default_stats(), weapon_slots: false, ..PlayerWindow::default() },
+            player_window: PlayerWindow {
+                percent_labels: false,
+                pet_hp_numbers: false,
+                wide_pet_window: false,
+                stats_layout: false,
+                stats: default_stats(),
+                weapon_slots: false,
+                ..PlayerWindow::default()
+            },
             spellbook: Spellbook { style: "stock".into(), ..Spellbook::default() },
             spell_bar: SpellBar::default(),
             group: Group::default(),
@@ -225,7 +233,17 @@ pub struct Background {
 
 impl Default for Background {
     fn default() -> Self {
-        Background { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), color_mode: String::new(), colors: None, detail_amount: None, image: None, brightness: 1.0, seed: 1234 }
+        Background {
+            material: "nebula".into(),
+            preset: "original".into(),
+            texture: "leather".into(),
+            color_mode: String::new(),
+            colors: None,
+            detail_amount: None,
+            image: None,
+            brightness: 1.0,
+            seed: 1234,
+        }
     }
 }
 
@@ -393,7 +411,17 @@ pub struct Gauges {
 
 impl Default for Gauges {
     fn default() -> Self {
-        Gauges { liquid: true, hp: "#c82828".into(), mana: "#1c76ec".into(), endurance: "#e48a16".into(), casting: None, exp: None, aa: None, target: TargetBars::default(), group: GroupBars::default() }
+        Gauges {
+            liquid: true,
+            hp: "#c82828".into(),
+            mana: "#1c76ec".into(),
+            endurance: "#e48a16".into(),
+            casting: None,
+            exp: None,
+            aa: None,
+            target: TargetBars::default(),
+            group: GroupBars::default(),
+        }
     }
 }
 
@@ -477,7 +505,16 @@ pub struct SpellBar {
 
 impl Default for SpellBar {
     fn default() -> Self {
-        SpellBar { shape: "stock".into(), size: "large".into(), gems: "stock".into(), colors: "rainbow".into(), book: "left".into(), orientation: "vertical".into(), columns: 1, decor: String::new() }
+        SpellBar {
+            shape: "stock".into(),
+            size: "large".into(),
+            gems: "stock".into(),
+            colors: "rainbow".into(),
+            book: "left".into(),
+            orientation: "vertical".into(),
+            columns: 1,
+            decor: String::new(),
+        }
     }
 }
 
@@ -1001,7 +1038,15 @@ pub struct WindowLook {
 
 impl Default for WindowLook {
     fn default() -> Self {
-        WindowLook { material: "nebula".into(), preset: "original".into(), texture: "leather".into(), main: "#22c55e".into(), accent: "#a3e635".into(), brightness: 1.0, seed: 1234 }
+        WindowLook {
+            material: "nebula".into(),
+            preset: "original".into(),
+            texture: "leather".into(),
+            main: "#22c55e".into(),
+            accent: "#a3e635".into(),
+            brightness: 1.0,
+            seed: 1234,
+        }
     }
 }
 
@@ -1077,26 +1122,27 @@ pub fn game_preset() -> PalettePreset {
 
 /// Built-in palettes. Neon ones are exactly NeonNorrath's eight themes.
 pub fn palette_presets() -> Vec<PalettePreset> {
-    std::iter::once(game_preset()).chain(vec![
-        preset("neon-purple", "Neon Purple", "Neon", (270.0, 1.0, 1.0), (310.0, 1.0, 1.0), false),
-        preset("neon-cyan", "Neon Cyan", "Neon", (186.0, 1.0, 1.0), (214.0, 1.0, 1.0), false),
-        preset("neon-toxic", "Neon Toxic", "Neon", (112.0, 1.0, 1.0), (66.0, 1.0, 1.0), false),
-        preset("neon-crimson", "Neon Crimson", "Neon", (356.0, 1.05, 0.95), (26.0, 1.0, 1.0), false),
-        preset("neon-gold", "Neon Gold", "Neon", (40.0, 1.0, 1.0), (46.0, 0.35, 1.0), false),
-        preset("neon-frost", "Neon Frost", "Neon", (200.0, 0.9, 1.0), (190.0, 0.25, 1.0), false),
-        preset("neon-black", "Neon Black", "Neon", (0.0, 0.0, 0.62), (0.0, 0.0, 1.0), false),
-        preset("neon-white", "Neon White", "Neon", (0.0, 0.0, 1.0), (0.0, 0.0, 0.85), true),
-        preset("classic-leather", "Leather", "Classic", (28.0, 0.62, 0.62), (40.0, 0.62, 0.9), false),
-        preset("classic-stone", "Stone", "Classic", (215.0, 0.12, 0.62), (42.0, 0.42, 0.85), false),
-        preset("classic-iron", "Iron", "Classic", (210.0, 0.1, 0.72), (200.0, 0.22, 0.95), false),
-        preset("classic-forest", "Forest", "Classic", (128.0, 0.58, 0.62), (72.0, 0.62, 0.88), false),
-        preset("classic-deepsea", "Deep Sea", "Classic", (205.0, 0.78, 0.72), (178.0, 0.62, 0.92), false),
-        preset("classic-ember", "Ember", "Classic", (16.0, 0.9, 0.82), (40.0, 0.82, 1.0), false),
-        preset("classic-velvet", "Royal Velvet", "Classic", (284.0, 0.82, 0.6), (45.0, 0.72, 0.95), false),
-        preset("classic-bone", "Bone", "Classic", (40.0, 0.2, 0.86), (28.0, 0.32, 0.95), false),
-    ])
-    .chain(fantasy_presets())
-    .collect()
+    std::iter::once(game_preset())
+        .chain(vec![
+            preset("neon-purple", "Neon Purple", "Neon", (270.0, 1.0, 1.0), (310.0, 1.0, 1.0), false),
+            preset("neon-cyan", "Neon Cyan", "Neon", (186.0, 1.0, 1.0), (214.0, 1.0, 1.0), false),
+            preset("neon-toxic", "Neon Toxic", "Neon", (112.0, 1.0, 1.0), (66.0, 1.0, 1.0), false),
+            preset("neon-crimson", "Neon Crimson", "Neon", (356.0, 1.05, 0.95), (26.0, 1.0, 1.0), false),
+            preset("neon-gold", "Neon Gold", "Neon", (40.0, 1.0, 1.0), (46.0, 0.35, 1.0), false),
+            preset("neon-frost", "Neon Frost", "Neon", (200.0, 0.9, 1.0), (190.0, 0.25, 1.0), false),
+            preset("neon-black", "Neon Black", "Neon", (0.0, 0.0, 0.62), (0.0, 0.0, 1.0), false),
+            preset("neon-white", "Neon White", "Neon", (0.0, 0.0, 1.0), (0.0, 0.0, 0.85), true),
+            preset("classic-leather", "Leather", "Classic", (28.0, 0.62, 0.62), (40.0, 0.62, 0.9), false),
+            preset("classic-stone", "Stone", "Classic", (215.0, 0.12, 0.62), (42.0, 0.42, 0.85), false),
+            preset("classic-iron", "Iron", "Classic", (210.0, 0.1, 0.72), (200.0, 0.22, 0.95), false),
+            preset("classic-forest", "Forest", "Classic", (128.0, 0.58, 0.62), (72.0, 0.62, 0.88), false),
+            preset("classic-deepsea", "Deep Sea", "Classic", (205.0, 0.78, 0.72), (178.0, 0.62, 0.92), false),
+            preset("classic-ember", "Ember", "Classic", (16.0, 0.9, 0.82), (40.0, 0.82, 1.0), false),
+            preset("classic-velvet", "Royal Velvet", "Classic", (284.0, 0.82, 0.6), (45.0, 0.72, 0.95), false),
+            preset("classic-bone", "Bone", "Classic", (40.0, 0.2, 0.86), (28.0, 0.32, 0.95), false),
+        ])
+        .chain(fantasy_presets())
+        .collect()
 }
 
 /// One color set per Heraldry / Mythos class: the main color is the class
@@ -1199,7 +1245,24 @@ pub fn theme_recipe(id: &str) -> Option<Recipe> {
 
 /// The texture each class used in Heraldry / Mythos.
 pub fn class_texture(preset_id: &str) -> Option<&'static str> {
-    let m = [("warrior", "leather"), ("cleric", "marble"), ("paladin", "plate"), ("ranger", "leather"), ("shadowknight", "stone"), ("druid", "bark"), ("monk", "wood"), ("bard", "damask"), ("rogue", "leather"), ("shaman", "hide"), ("necromancer", "stone"), ("wizard", "starchart"), ("magician", "stone"), ("enchanter", "damask"), ("beastlord", "fur"), ("berserker", "plate")];
+    let m = [
+        ("warrior", "leather"),
+        ("cleric", "marble"),
+        ("paladin", "plate"),
+        ("ranger", "leather"),
+        ("shadowknight", "stone"),
+        ("druid", "bark"),
+        ("monk", "wood"),
+        ("bard", "damask"),
+        ("rogue", "leather"),
+        ("shaman", "hide"),
+        ("necromancer", "stone"),
+        ("wizard", "starchart"),
+        ("magician", "stone"),
+        ("enchanter", "damask"),
+        ("beastlord", "fur"),
+        ("berserker", "plate"),
+    ];
     let id = preset_id.strip_prefix("fantasy-")?;
     m.iter().find(|(k, _)| *k == id).map(|(_, t)| *t)
 }
@@ -1410,9 +1473,7 @@ impl Recipe {
         if let Some(p) = &self.background.image {
             let p = std::path::Path::new(p);
             // (`is_absolute` is never true in the browser; `library` itself is absolute)
-            let inside = p.has_root()
-                && p.components().all(|c| !matches!(c, std::path::Component::ParentDir))
-                && p.starts_with(library);
+            let inside = p.has_root() && p.components().all(|c| !matches!(c, std::path::Component::ParentDir)) && p.starts_with(library);
             if !inside {
                 self.background.image = None;
             }
@@ -1432,7 +1493,8 @@ pub fn import_image(src: &std::path::Path, library: &std::path::Path) -> anyhow:
 pub fn import_image_bytes(data: &[u8], ext: &str, library: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
     use sha2::{Digest, Sha256};
     // by its extension: a TGA can't be told from its contents
-    crate::img::io::decode_texture(data, &std::path::Path::new("image").with_extension(ext)).map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
+    crate::img::io::decode_texture(data, &std::path::Path::new("image").with_extension(ext))
+        .map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
     let ext = ext.to_ascii_lowercase();
     let ext = if !ext.is_empty() && ext.len() <= 5 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "png".into() };
     let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(&data)[..8])));

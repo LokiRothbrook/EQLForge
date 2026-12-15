@@ -203,7 +203,12 @@ fn apply_book(b: &mut Builder, rects: &BTreeMap<String, (i64, i64, i64, i64)>, a
             }
         }
     }
-    let pieces = [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)];
+    let pieces = [
+        ("default_spellbook01.tga", 0, 0, 256, 256, 0, 0),
+        ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0),
+        ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1),
+        ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1),
+    ];
     for (f, cx, cy, w, h, tx, ty) in pieces {
         b.in_part(if themed { "chrome" } else { "exact" }, |b| b.tag_texture(f));
         let Some(t) = b.fs.texture(f) else { continue };
@@ -242,7 +247,8 @@ fn apply_book(b: &mut Builder, rects: &BTreeMap<String, (i64, i64, i64, i64)>, a
             let c = if item.contains("PageNum") { pagenum } else { text };
             let tc = format!("<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>", c.0, c.1, c.2);
             let Some(body) = x.body(&item) else { continue };
-            let nb = if body.contains("<TextColor>") { tc_re.replace(&body, tc.as_str()).to_string() } else { format!("{}{nl}\t\t{tc}{nl}\t", body.trim_end()) };
+            let nb =
+                if body.contains("<TextColor>") { tc_re.replace(&body, tc.as_str()).to_string() } else { format!("{}{nl}\t\t{tc}{nl}\t", body.trim_end()) };
             x.put_body(&item, &nb);
             n += 1;
         }
@@ -331,7 +337,9 @@ pub fn grimoire_art(rects: &BTreeMap<String, (i64, i64, i64, i64)>, tr: &H::Trim
     for &(x0, y0, x1, y1) in &pages {
         c.rect([(x0 + 4.0) * k, (y0 + 4.0) * k, (x1 - 4.0) * k, (y1 - 4.0) * k], None, Some(ink), k);
         c.rect([(x0 + 6.0) * k, (y0 + 6.0) * k, (x1 - 6.0) * k, (y1 - 6.0) * k], None, Some(inkf), k);
-        for (cx, cy, sx, sy) in [(x0 + 4.0, y0 + 4.0, 1.0, 1.0), (x1 - 4.0, y0 + 4.0, -1.0, 1.0), (x0 + 4.0, y1 - 4.0, 1.0, -1.0), (x1 - 4.0, y1 - 4.0, -1.0, -1.0)] {
+        for (cx, cy, sx, sy) in
+            [(x0 + 4.0, y0 + 4.0, 1.0, 1.0), (x1 - 4.0, y0 + 4.0, -1.0, 1.0), (x0 + 4.0, y1 - 4.0, 1.0, -1.0), (x1 - 4.0, y1 - 4.0, -1.0, -1.0)]
+        {
             let pts: Vec<(f32, f32)> = (0..20)
                 .map(|i| {
                     let t = i as f32 / 19.0;
@@ -342,7 +350,12 @@ pub fn grimoire_art(rects: &BTreeMap<String, (i64, i64, i64, i64)>, tr: &H::Trim
                 .collect();
             c.line(&pts, ink, k, false);
             let dd = 3.0;
-            let poly = [((cx + sx * 4.0) * k, (cy + sy * (4.0 - dd)) * k), ((cx + sx * (4.0 + dd)) * k, (cy + sy * 4.0) * k), ((cx + sx * 4.0) * k, (cy + sy * (4.0 + dd)) * k), ((cx + sx * (4.0 - dd)) * k, (cy + sy * 4.0) * k)];
+            let poly = [
+                ((cx + sx * 4.0) * k, (cy + sy * (4.0 - dd)) * k),
+                ((cx + sx * (4.0 + dd)) * k, (cy + sy * 4.0) * k),
+                ((cx + sx * 4.0) * k, (cy + sy * (4.0 + dd)) * k),
+                ((cx + sx * (4.0 - dd)) * k, (cy + sy * 4.0) * k),
+            ];
             c.polygon(&poly, Some(c4(tr.gem, 200)), None, 1.0);
         }
     }
@@ -462,8 +475,22 @@ pub const OG_PIECES: [(&str, i64, i64, i64, i64); 4] =
     [("SBW_SpellBook1", 0, 0, 305, 305), ("SBW_SpellBook2", 305, 0, 305, 305), ("SBW_SpellBook3", 0, 305, 305, 128), ("SBW_SpellBook4", 305, 305, 305, 128)];
 /// Spell slot spots on the pages (the game's classic layout), names under them.
 const OG_SPELLS: [(i64, i64); 16] = [
-    (102, 53), (222, 43), (102, 130), (222, 120), (102, 207), (222, 197), (102, 284), (222, 274),
-    (344, 43), (464, 53), (344, 120), (464, 130), (344, 197), (464, 207), (344, 274), (464, 284),
+    (102, 53),
+    (222, 43),
+    (102, 130),
+    (222, 120),
+    (102, 207),
+    (222, 197),
+    (102, 284),
+    (222, 274),
+    (344, 43),
+    (464, 53),
+    (344, 120),
+    (464, 130),
+    (344, 197),
+    (464, 207),
+    (344, 274),
+    (464, 284),
 ];
 /// Page arrows (18 x 32) over the jewels on the left and right covers.
 pub const OG_ARROWS: [(i64, i64); 2] = [(6, 176), (584, 176)];
@@ -558,7 +585,14 @@ pub fn og(b: &mut Builder) -> Result<()> {
     // the window is the book
     x.set_size("SpellBookWnd", OG_W, OG_H);
     x.set("SpellBookWnd", "DrawTemplate", "WDT_EFBook");
-    for (k, v) in [("Style_Titlebar", "false"), ("Style_Qmarkbox", "false"), ("Style_Closebox", "false"), ("Style_Minimizebox", "false"), ("Style_Border", "false"), ("Style_Transparent", "false")] {
+    for (k, v) in [
+        ("Style_Titlebar", "false"),
+        ("Style_Qmarkbox", "false"),
+        ("Style_Closebox", "false"),
+        ("Style_Minimizebox", "false"),
+        ("Style_Border", "false"),
+        ("Style_Transparent", "false"),
+    ] {
         x.set("SpellBookWnd", k, v);
     }
     x.set("SpellBookWnd", "MenuName", "OG Spellbook");
@@ -615,7 +649,11 @@ fn og_arrow(filigree: Option<&RgbaImage>, state: &str) -> RgbaImage {
     };
     let look = |c: [u8; 4]| {
         let c = shade(c, bright);
-        if dim { gray(c) } else { c }
+        if dim {
+            gray(c)
+        } else {
+            c
+        }
     };
     // a dark outline a pixel wider than the arrowhead
     let mut c = Canvas::new(ww, hh, 1);
@@ -665,7 +703,8 @@ fn og_arrow(filigree: Option<&RgbaImage>, state: &str) -> RgbaImage {
 }
 
 /// Page arrow states: (state, image). PressedFlyby shares the pressed image.
-const OG_ARROW_STATES: [(&str, &str); 5] = [("Normal", "normal"), ("Flyby", "flyby"), ("Pressed", "pressed"), ("PressedFlyby", "pressed"), ("Disabled", "disabled")];
+const OG_ARROW_STATES: [(&str, &str); 5] =
+    [("Normal", "normal"), ("Flyby", "flyby"), ("Pressed", "pressed"), ("PressedFlyby", "pressed"), ("Disabled", "disabled")];
 
 /// Paint the OG arrows into their own texture and point the page buttons at them.
 fn og_arrows(b: &mut Builder) -> Result<()> {

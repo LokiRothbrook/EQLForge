@@ -159,7 +159,11 @@ fn open_skin_folder(app: tauri::AppHandle, path: PathBuf) -> Res<Recipe> {
 /// A UI folder name from the page: letters, digits and _ only, so it can't
 /// reach outside the game's uifiles folder.
 fn check_skin(skin: &str) -> Res<()> {
-    if eqlforge_engine::skin::valid_skin_name(skin) { Ok(()) } else { Err("bad UI name".into()) }
+    if eqlforge_engine::skin::valid_skin_name(skin) {
+        Ok(())
+    } else {
+        Err("bad UI name".into())
+    }
 }
 
 fn uis_dir(app: &tauri::AppHandle) -> Res<PathBuf> {
@@ -187,7 +191,17 @@ fn list_uis(app: tauri::AppHandle) -> Res<Vec<UiSummary>> {
         .into_iter()
         .map(|u| {
             let preview = eqlforge_engine::library::preview_path(&root, &u.id).ok().and_then(|p| std::fs::read(p).ok()).map(|b| png_data_url(&b));
-            UiSummary { needs_build: u.needs_build(), id: u.id, name: u.recipe.name.clone(), created: u.created, modified: u.modified, built_at: u.built_at, preview, recipe: u.recipe, built: u.built }
+            UiSummary {
+                needs_build: u.needs_build(),
+                id: u.id,
+                name: u.recipe.name.clone(),
+                created: u.created,
+                modified: u.modified,
+                built_at: u.built_at,
+                preview,
+                recipe: u.recipe,
+                built: u.built,
+            }
         })
         .collect())
 }
@@ -303,34 +317,23 @@ fn export_recipe(path: PathBuf, recipe: Recipe) -> Res<()> {
 /// Preview scene as a PNG data URL.
 #[tauri::command]
 async fn preview(game: PathBuf, recipe: Recipe) -> Res<String> {
-    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::preview_png(&game, &recipe))
-        .await
-        .map_err(err)?
-        .map_err(err)?;
+    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::preview_png(&game, &recipe)).await.map_err(err)?.map_err(err)?;
     Ok(png_data_url(&png))
 }
 
 /// Close-up preview for a Customize section ("icons", "slots", "art").
 #[tauri::command]
 async fn closeup(game: PathBuf, recipe: Recipe, kind: String) -> Res<String> {
-    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::closeup_png(&game, &recipe, &kind))
-        .await
-        .map_err(err)?
-        .map_err(err)?;
+    let png = tauri::async_runtime::spawn_blocking(move || eqlforge_engine::closeup_png(&game, &recipe, &kind)).await.map_err(err)?.map_err(err)?;
     Ok(png_data_url(&png))
 }
 
 /// Liquid bar animation frames as PNG data URLs.
 #[tauri::command]
 async fn liquid_frames(recipe: Recipe) -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        eqlforge_engine::liquid_frames(&recipe)
-            .into_iter()
-            .map(|png| png_data_url(&png))
-            .collect()
-    })
-    .await
-    .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || eqlforge_engine::liquid_frames(&recipe).into_iter().map(|png| png_data_url(&png)).collect())
+        .await
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Serialize)]
@@ -381,7 +384,9 @@ fn switch_skin(game: PathBuf, files: Vec<String>, to: String) -> Res<usize> {
 /// Every UI folder in the game's uifiles.
 #[tauri::command]
 fn game_skins(game: PathBuf) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(install::uifiles(&game)).map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+    let mut out: Vec<String> = std::fs::read_dir(install::uifiles(&game))
+        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect())
+        .unwrap_or_default();
     out.sort_by_key(|s| s.to_ascii_lowercase());
     out
 }
@@ -430,10 +435,7 @@ fn snapshot_file(game: PathBuf, id: String, rel: String) -> Res<String> {
 
 #[tauri::command]
 fn config_files(game: PathBuf) -> Vec<String> {
-    settings::config_files(&game)
-        .into_iter()
-        .filter_map(|p| p.strip_prefix(&game).ok().map(|r| r.to_string_lossy().replace('\\', "/")))
-        .collect()
+    settings::config_files(&game).into_iter().filter_map(|p| p.strip_prefix(&game).ok().map(|r| r.to_string_lossy().replace('\\', "/"))).collect()
 }
 
 #[tauri::command]
@@ -527,7 +529,12 @@ async fn read_share(app: tauri::AppHandle, path: PathBuf) -> Res<SharedFile> {
     let lib = library(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let i = eqlforge_engine::share::import_any(&path, &lib)?;
-        Ok::<_, anyhow::Error>(SharedFile { recipe: i.recipe, preview: i.preview_png.as_deref().map(png_data_url), kind: i.kind.into(), path: path.to_string_lossy().to_string() })
+        Ok::<_, anyhow::Error>(SharedFile {
+            recipe: i.recipe,
+            preview: i.preview_png.as_deref().map(png_data_url),
+            kind: i.kind.into(),
+            path: path.to_string_lossy().to_string(),
+        })
     })
     .await
     .map_err(err)?

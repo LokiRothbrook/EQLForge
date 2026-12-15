@@ -10,7 +10,8 @@ use std::collections::HashMap;
 
 type Plan = Vec<(String, (&'static str, &'static str, i64, i64, Option<i64>, Option<i64>, Option<i64>))>;
 
-const RES: [(&str, i64, i64); 4] = [("default720.ini", 1280, 720), ("default1080.ini", 1920, 1080), ("default1440.ini", 2560, 1440), ("default4k.ini", 3840, 2160)];
+const RES: [(&str, i64, i64); 4] =
+    [("default720.ini", 1280, 720), ("default1080.ini", 1920, 1080), ("default1440.ini", 2560, 1440), ("default4k.ini", 3840, 2160)];
 const PET_W: i64 = 280;
 
 fn bank_window_width(n: i64) -> i64 {
@@ -145,7 +146,14 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
         let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
         let mut lines: Vec<String> = t.split(nl).map(|s| s.to_string()).collect();
         let sz = |sec: &str| section_size(&ours, sec).map(|s| s.0);
-        let plan = hud_plan(sw, sh, sz("InventoryWindow").unwrap_or(632), sz("BankWnd"), sz("BigBankWnd").unwrap_or(1007), section_size(&ours, "PlayerWindow").unwrap_or((336, 193)));
+        let plan = hud_plan(
+            sw,
+            sh,
+            sz("InventoryWindow").unwrap_or(632),
+            sz("BankWnd"),
+            sz("BigBankWnd").unwrap_or(1007),
+            section_size(&ours, "PlayerWindow").unwrap_or((336, 193)),
+        );
         let index = |lines: &Vec<String>| {
             let mut s: Vec<(String, usize, usize)> = vec![];
             for (i, l) in lines.iter().enumerate() {

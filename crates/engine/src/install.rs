@@ -64,9 +64,7 @@ pub fn inspect(path: &Path) -> InstallInfo {
     }
     let ui = uifiles(path);
     if !disk::is_dir(&ui) {
-        info.problem = Some(
-            "No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it).".into(),
-        );
+        info.problem = Some("No 'uifiles' folder here. Pick the EverQuest Legends folder itself (the one with eqgame.exe in it).".into());
         return info;
     }
     for (n, _) in disk::list(&ui).unwrap_or_default() {
@@ -445,7 +443,14 @@ pub fn detect() -> Vec<InstallInfo> {
     if cfg!(windows) {
         cands.extend(windows_registry());
         for drive in ["C:", "D:", "E:", "F:", "G:"] {
-            for base in ["", "\\Games", "\\Program Files", "\\Program Files (x86)", "\\Users\\Public\\Daybreak Game Company\\Installed Games", "\\Daybreak Game Company\\Installed Games"] {
+            for base in [
+                "",
+                "\\Games",
+                "\\Program Files",
+                "\\Program Files (x86)",
+                "\\Users\\Public\\Daybreak Game Company\\Installed Games",
+                "\\Daybreak Game Company\\Installed Games",
+            ] {
                 for n in names {
                     cands.push(PathBuf::from(format!("{drive}{base}\\{n}")));
                 }

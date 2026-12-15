@@ -41,7 +41,11 @@ impl Size {
     }
     /// The thin rim above a title bar.
     pub fn tt(self) -> u32 {
-        if self == Size::Thick { 3 } else { 2 }
+        if self == Size::Thick {
+            3
+        } else {
+            2
+        }
     }
     /// Corner arm length = one edge tile.
     pub fn corner(self) -> u32 {
@@ -122,7 +126,13 @@ impl Style {
         }
         // keep the channel readable: not black, not bright
         let lum = 0.3 * material[0] + 0.59 * material[1] + 0.11 * material[2];
-        let k = if lum < 40.0 { 40.0 / lum.max(1.0) } else if lum > 120.0 { 120.0 / lum } else { 1.0 };
+        let k = if lum < 40.0 {
+            40.0 / lum.max(1.0)
+        } else if lum > 120.0 {
+            120.0 / lum
+        } else {
+            1.0
+        };
         let material = material.map(|v| (v * k).min(255.0));
         Style { metal: t.metal, material, gem: t.gem, deco: deco.into(), corner: corner.into() }
     }
@@ -664,7 +674,15 @@ pub fn rim_strip(w: u32, h: u32, metal: &Metal) -> RgbaImage {
             hgt[y * bw + x] = v;
         }
     }
-    let mp = Maps { w: w as usize, h: h as usize, hgt, alb: vec![[0.0; 3]; bw * bh], met: vec![1.0; bw * bh], emit: vec![[0.0; 3]; bw * bh], alpha: vec![1.0; bw * bh] };
+    let mp = Maps {
+        w: w as usize,
+        h: h as usize,
+        hgt,
+        alb: vec![[0.0; 3]; bw * bh],
+        met: vec![1.0; bw * bh],
+        emit: vec![[0.0; 3]; bw * bh],
+        alpha: vec![1.0; bw * bh],
+    };
     mp.render(metal, Some(true))
 }
 
@@ -680,7 +698,20 @@ pub fn crest(sz: Size, st: &Style, side: &str) -> RgbaImage {
     let base = 0.05 * 3.0 * sz.s();
     mp.hgt.fill(base);
     let m = mask(w, h, sz, false, &|cv, p| {
-        poly(cv, p, &[(1.0, c), (lu / 2.0 - 3.0, c - 4.2), (lu / 2.0, c - 5.2), (lu / 2.0 + 3.0, c - 4.2), (lu - 1.0, c), (lu / 2.0 + 3.0, c + 4.2), (lu / 2.0, c + 5.2), (lu / 2.0 - 3.0, c + 4.2)]);
+        poly(
+            cv,
+            p,
+            &[
+                (1.0, c),
+                (lu / 2.0 - 3.0, c - 4.2),
+                (lu / 2.0, c - 5.2),
+                (lu / 2.0 + 3.0, c - 4.2),
+                (lu - 1.0, c),
+                (lu / 2.0 + 3.0, c + 4.2),
+                (lu / 2.0, c + 5.2),
+                (lu / 2.0 - 3.0, c + 4.2),
+            ],
+        );
     });
     mp.put(sz, &m, 2.2, None, 1.0, None, 0.8, 0.6, false);
     let r = mask(w, h, sz, false, &|cv, p| ring(cv, p, lu / 2.0, c, 3.6, 3.6, 0.8));

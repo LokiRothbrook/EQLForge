@@ -171,7 +171,22 @@ pub fn pet_window_width(b: &mut Builder) -> Result<()> {
 const PCT_W: i64 = 12;
 
 #[allow(clippy::too_many_arguments)]
-fn bar_label(nl: &str, item: &str, eq: Option<u32>, text: &str, top: i64, bottom: i64, left: i64, right: i64, l2l: bool, r2l: bool, align: &str, font: &str, colr: Rgb, vcenter: bool) -> String {
+fn bar_label(
+    nl: &str,
+    item: &str,
+    eq: Option<u32>,
+    text: &str,
+    top: i64,
+    bottom: i64,
+    left: i64,
+    right: i64,
+    l2l: bool,
+    r2l: bool,
+    align: &str,
+    font: &str,
+    colr: Rgb,
+    vcenter: bool,
+) -> String {
     let eqt = eq.map(|e| format!("\t\t<EQType>{e}</EQType>{nl}")).unwrap_or_default();
     let vc = if vcenter { format!("\t\t<AlignVCenter>true</AlignVCenter>{nl}") } else { String::new() };
     format!("\t<Label item=\"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}{eqt}\t\t<Font>{font}</Font>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>true</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{l2l}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{r2l}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{top}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{bottom}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{left}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{right}</RightAnchorOffset>{nl}\t\t<Text>{text}</Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>{nl}\t\t<NoWrap>true</NoWrap>{nl}\t\t<{align}>true</{align}>{nl}{vc}\t\t<FontShadow>true</FontShadow>{nl}\t\t<{CLICK_THROUGH}>true</{CLICK_THROUGH}>{nl}\t</Label>{nl}", colr.0, colr.1, colr.2)
@@ -233,7 +248,17 @@ fn make_room(x: &mut XFile, item: &str) -> Option<Geo> {
         .captures(&body)
         .map(|c| (c[1].parse().unwrap_or(240), c[2].parse().unwrap_or(240), c[3].parse().unwrap_or(240)))
         .unwrap_or((240, 240, 240));
-    Some(Geo { top: num(&body, "TopAnchorOffset", 0), bottom: num(&body, "BottomAnchorOffset", 14), t2t: flag("TopAnchorToTop"), b2t: flag("BottomAnchorToTop"), left: ro + PCT_W, right: ro, font, vcenter: body.contains("<AlignVCenter>true"), col })
+    Some(Geo {
+        top: num(&body, "TopAnchorOffset", 0),
+        bottom: num(&body, "BottomAnchorOffset", 14),
+        t2t: flag("TopAnchorToTop"),
+        b2t: flag("BottomAnchorToTop"),
+        left: ro + PCT_W,
+        right: ro,
+        font,
+        vcenter: body.contains("<AlignVCenter>true"),
+        col,
+    })
 }
 
 fn style_pct(x: &mut XFile, pct: &str, g: &Geo) {
@@ -247,7 +272,13 @@ fn style_pct(x: &mut XFile, pct: &str, g: &Geo) {
     let nl = x.nl;
     if let Some(body) = x.body(pct) {
         let b2 = Regex::new(r"(?s)\s*<TextColor>.*?</TextColor>").unwrap().replace_all(&body, "").to_string();
-        let nb = format!("{}{nl}\t\t<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>{nl}\t", b2.trim_end(), g.col.0, g.col.1, g.col.2);
+        let nb = format!(
+            "{}{nl}\t\t<TextColor>{nl}\t\t\t<R>{}</R>{nl}\t\t\t<G>{}</G>{nl}\t\t\t<B>{}</B>{nl}\t\t</TextColor>{nl}\t",
+            b2.trim_end(),
+            g.col.0,
+            g.col.1,
+            g.col.2
+        );
         x.put_body(pct, &nb);
     }
 }
@@ -260,7 +291,14 @@ pub fn percent_suffixes(b: &mut Builder) -> Result<()> {
     let mut game_pct: Vec<(&str, Vec<(String, String)>)> = vec![];
     let mut own: Vec<(&str, Vec<&str>)> = vec![];
     if pw.percent_labels {
-        game_pct.push((r"EQUI_PlayerWindow\d*\.xml", vec![("Player_HPLabel".into(), "Player_HPPercLabel".into()), ("Player_ManaLabel".into(), "Player_ManaPercLabel".into()), ("Player_FatigueLabel".into(), "Player_FatiguePercLabel".into())]));
+        game_pct.push((
+            r"EQUI_PlayerWindow\d*\.xml",
+            vec![
+                ("Player_HPLabel".into(), "Player_HPPercLabel".into()),
+                ("Player_ManaLabel".into(), "Player_ManaPercLabel".into()),
+                ("Player_FatigueLabel".into(), "Player_FatiguePercLabel".into()),
+            ],
+        ));
         own.push((r"EQUI_PlayerWindow\d*\.xml", vec!["PW_ExpLabel", "PW_AltAdvLabel"]));
     }
     if pw.pct_target() {
@@ -339,7 +377,8 @@ pub fn pet_hp_numbers(b: &mut Builder) -> Result<()> {
         let white = (255, 255, 255);
         let mut defs = bar_label(nl, "EF_PetHPMax", Some(339), "", top, bottom, edge + maxw, edge, false, false, "AlignLeft", "2", white, true);
         defs += &bar_label(nl, "EF_PetHPSlash", None, "/", top, bottom, edge + maxw + sl, edge + maxw, false, false, "AlignCenter", "2", white, true);
-        defs += &bar_label(nl, "EF_PetHPCur", Some(338), "", top, bottom, edge + maxw + sl + curw, edge + maxw + sl, false, false, "AlignRight", "2", white, true);
+        defs +=
+            &bar_label(nl, "EF_PetHPCur", Some(338), "", top, bottom, edge + maxw + sl + curw, edge + maxw + sl, false, false, "AlignRight", "2", white, true);
         let items = ["EF_PetHPCur", "EF_PetHPSlash", "EF_PetHPMax"];
         let mut tgt: Vec<&str> = vec![];
         if let Some(t_) = x.body("PIW_PetCellTarget") {
@@ -357,7 +396,10 @@ pub fn pet_hp_numbers(b: &mut Builder) -> Result<()> {
             x.add_piece("PIW_PetStatus", it);
         }
         if x.has("PetInfoWindow") {
-            let m = format!("\t\t<Menus>{nl}\t\t\t<ID>2</ID>{nl}{}\t\t\t<Text>Show pet HP numbers</Text>{nl}\t\t\t<Default>true</Default>{nl}\t\t</Menus>{nl}", items.iter().map(|i| format!("\t\t\t<Pieces>{i}</Pieces>{nl}")).collect::<String>());
+            let m = format!(
+                "\t\t<Menus>{nl}\t\t\t<ID>2</ID>{nl}{}\t\t\t<Text>Show pet HP numbers</Text>{nl}\t\t\t<Default>true</Default>{nl}\t\t</Menus>{nl}",
+                items.iter().map(|i| format!("\t\t\t<Pieces>{i}</Pieces>{nl}")).collect::<String>()
+            );
             let body = x.body("PetInfoWindow").unwrap();
             let nb = format!("{}{nl}{m}\t", body.trim_end());
             x.put_body("PetInfoWindow", &nb);

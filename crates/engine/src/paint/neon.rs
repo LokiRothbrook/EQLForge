@@ -4,7 +4,7 @@
 use crate::color::{hsv, rgb_from_hsv};
 use crate::img::canvas::{col, cola, rrect_mask, rrect_ring_mask, Canvas};
 use crate::img::ops::{self, smoothstep, vgrad, Rgb};
-use crate::paint::noise::{periodic_noise, splat, glint};
+use crate::paint::noise::{glint, periodic_noise, splat};
 use image::{GrayImage, Rgba, RgbaImage};
 use rand::{Rng, SeedableRng};
 use rand_distr::{Distribution, Normal};
@@ -262,7 +262,15 @@ pub struct Nebula {
 
 impl Nebula {
     fn key(&self) -> [u32; 7] {
-        [self.cloud.to_bits(), self.stars.to_bits(), self.lanes.to_bits(), self.lane_pow as u32, self.mask_lo.to_bits(), self.mask_hi.to_bits(), self.haze.to_bits()]
+        [
+            self.cloud.to_bits(),
+            self.stars.to_bits(),
+            self.lanes.to_bits(),
+            self.lane_pow as u32,
+            self.mask_lo.to_bits(),
+            self.mask_hi.to_bits(),
+            self.haze.to_bits(),
+        ]
     }
 }
 
@@ -280,11 +288,41 @@ pub const ORIGINAL: Nebula = Nebula { cloud: 1.0, stars: 1.0, lanes: 0.55, lane_
 pub fn nebula_presets() -> Vec<NebulaPreset> {
     vec![
         NebulaPreset { id: "original", label: "Original nebula", desc: "NeonNorrath's background", seed: 1234, look: ORIGINAL },
-        NebulaPreset { id: "void", label: "Deep void", desc: "Mostly dark, few clouds, sparse stars", seed: 4711, look: Nebula { cloud: 0.28, stars: 0.55, lanes: 0.8, lane_pow: 4, mask_lo: 0.6, mask_hi: 0.98, haze: 0.0 } },
-        NebulaPreset { id: "dense", label: "Dense nebula", desc: "Thick, bright clouds", seed: 2025, look: Nebula { cloud: 1.45, stars: 0.8, lanes: 0.35, lane_pow: 6, mask_lo: 0.12, mask_hi: 0.62, haze: 0.0 } },
-        NebulaPreset { id: "starfield", label: "Starfield", desc: "Barely any clouds, lots of stars", seed: 777, look: Nebula { cloud: 0.22, stars: 2.4, lanes: 0.2, lane_pow: 6, mask_lo: 0.55, mask_hi: 0.95, haze: 0.0 } },
-        NebulaPreset { id: "lanes", label: "Dust lanes", desc: "Strong dark streaks through the clouds", seed: 1999, look: Nebula { cloud: 1.35, stars: 0.9, lanes: 1.0, lane_pow: 2, mask_lo: 0.15, mask_hi: 0.65, haze: 0.0 } },
-        NebulaPreset { id: "haze", label: "Soft haze", desc: "Low contrast, easy on text", seed: 31337, look: Nebula { cloud: 0.75, stars: 0.3, lanes: 0.2, lane_pow: 6, mask_lo: 0.05, mask_hi: 0.7, haze: 0.55 } },
+        NebulaPreset {
+            id: "void",
+            label: "Deep void",
+            desc: "Mostly dark, few clouds, sparse stars",
+            seed: 4711,
+            look: Nebula { cloud: 0.28, stars: 0.55, lanes: 0.8, lane_pow: 4, mask_lo: 0.6, mask_hi: 0.98, haze: 0.0 },
+        },
+        NebulaPreset {
+            id: "dense",
+            label: "Dense nebula",
+            desc: "Thick, bright clouds",
+            seed: 2025,
+            look: Nebula { cloud: 1.45, stars: 0.8, lanes: 0.35, lane_pow: 6, mask_lo: 0.12, mask_hi: 0.62, haze: 0.0 },
+        },
+        NebulaPreset {
+            id: "starfield",
+            label: "Starfield",
+            desc: "Barely any clouds, lots of stars",
+            seed: 777,
+            look: Nebula { cloud: 0.22, stars: 2.4, lanes: 0.2, lane_pow: 6, mask_lo: 0.55, mask_hi: 0.95, haze: 0.0 },
+        },
+        NebulaPreset {
+            id: "lanes",
+            label: "Dust lanes",
+            desc: "Strong dark streaks through the clouds",
+            seed: 1999,
+            look: Nebula { cloud: 1.35, stars: 0.9, lanes: 1.0, lane_pow: 2, mask_lo: 0.15, mask_hi: 0.65, haze: 0.0 },
+        },
+        NebulaPreset {
+            id: "haze",
+            label: "Soft haze",
+            desc: "Low contrast, easy on text",
+            seed: 31337,
+            look: Nebula { cloud: 0.75, stars: 0.3, lanes: 0.2, lane_pow: 6, mask_lo: 0.05, mask_hi: 0.7, haze: 0.55 },
+        },
     ]
 }
 
@@ -300,8 +338,7 @@ pub fn paint_plain(variant: u8, brightness: f32) -> RgbaImage {
 }
 
 type BgKey = (usize, u8, u64, u32, [u32; 7]);
-static BG_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Vec<(BgKey, RgbaImage)>>> =
-    once_cell::sync::Lazy::new(|| std::sync::Mutex::new(Vec::new()));
+static BG_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Vec<(BgKey, RgbaImage)>>> = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(Vec::new()));
 
 /// Seamless nebula-galaxy tile. `variant`: 0 main, 1 mid, 2 dark. Cached.
 pub fn paint_background(n: usize, variant: u8, seed: u64, brightness: f32, look: &Nebula) -> RgbaImage {
@@ -337,11 +374,7 @@ fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32, 
         let v1 = hz(smoothstep(0.40, 0.85, c1[i]));
         let v2 = hz(smoothstep(0.55, 0.92, c2[i]));
         let v3 = hz(smoothstep(0.55, 0.90, c3[i]));
-        let mut cl = [
-            v1 * 46.0 + v2 * 62.0 + v3 * 10.0,
-            v1 * 16.0 + v2 * 8.0 + v3 * 18.0,
-            v1 * 86.0 + v2 * 52.0 + v3 * 58.0,
-        ];
+        let mut cl = [v1 * 46.0 + v2 * 62.0 + v3 * 10.0, v1 * 16.0 + v2 * 8.0 + v3 * 18.0, v1 * 86.0 + v2 * 52.0 + v3 * 58.0];
         let f = (0.35 + 0.65 * m) * (0.85 + 0.3 * fine[i]) * (1.0 - look.lanes * lanes[i].powi(look.lane_pow));
         let core = smoothstep(0.42, 0.62, c1[i] * c2[i]) * m;
         let wf = wisp[i] * (0.3 + 0.7 * m);
@@ -357,11 +390,13 @@ fn paint_background_uncached(n: usize, variant: u8, seed: u64, brightness: f32, 
     let kk = (n as f32 / 512.0).powi(2);
     let nf = n as f32;
     for _ in 0..(150.0 * star_amt * kk) as usize {
-        let (x, y, sg, c, pk) = (rng.gen_range(0.0..nf), rng.gen_range(0.0..nf), rng.gen_range(0.45..0.7), palette[rng.gen_range(0..4)], rng.gen_range(0.18..0.45));
+        let (x, y, sg, c, pk) =
+            (rng.gen_range(0.0..nf), rng.gen_range(0.0..nf), rng.gen_range(0.45..0.7), palette[rng.gen_range(0..4)], rng.gen_range(0.18..0.45));
         splat(&mut stars, n, x, y, sg, c, pk);
     }
     for _ in 0..(22.0 * star_amt * kk) as usize {
-        let (x, y, sg, c, pk) = (rng.gen_range(0.0..nf), rng.gen_range(0.0..nf), rng.gen_range(0.8..1.2), palette[rng.gen_range(0..4)], rng.gen_range(0.35..0.6));
+        let (x, y, sg, c, pk) =
+            (rng.gen_range(0.0..nf), rng.gen_range(0.0..nf), rng.gen_range(0.8..1.2), palette[rng.gen_range(0..4)], rng.gen_range(0.35..0.6));
         splat(&mut stars, n, x, y, sg, c, pk);
     }
     for _ in 0..((4.0 * star_amt * kk) as usize).max(1) {

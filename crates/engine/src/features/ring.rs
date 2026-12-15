@@ -140,14 +140,22 @@ const WIDTH: f32 = 0.86;
 
 /// (key, label, motif, repeats around the ring)
 pub const CLASS_RINGS: [(&str, &str, &str, u32); 16] = [
-    ("warrior", "Warrior: shields", "shields", 8), ("cleric", "Cleric: holy symbols", "holy", 8),
-    ("paladin", "Paladin: crosses", "crosses", 8), ("ranger", "Ranger: leaves", "leaves", 7),
-    ("shadowknight", "Shadow Knight: chain", "chain", 10), ("druid", "Druid: vines", "vines", 6),
-    ("monk", "Monk: prayer beads", "beads", 12), ("bard", "Bard: notes", "notes", 8),
-    ("rogue", "Rogue: daggers", "daggers", 8), ("shaman", "Shaman: feathers", "feathers", 8),
-    ("necromancer", "Necromancer: bones", "bones", 6), ("wizard", "Wizard: runes", "runes", 8),
-    ("magician", "Magician: flames", "flames", 9), ("enchanter", "Enchanter: crystals", "crystals", 9),
-    ("beastlord", "Beastlord: paws", "paws", 8), ("berserker", "Berserker: chain", "chain", 10),
+    ("warrior", "Warrior: shields", "shields", 8),
+    ("cleric", "Cleric: holy symbols", "holy", 8),
+    ("paladin", "Paladin: crosses", "crosses", 8),
+    ("ranger", "Ranger: leaves", "leaves", 7),
+    ("shadowknight", "Shadow Knight: chain", "chain", 10),
+    ("druid", "Druid: vines", "vines", 6),
+    ("monk", "Monk: prayer beads", "beads", 12),
+    ("bard", "Bard: notes", "notes", 8),
+    ("rogue", "Rogue: daggers", "daggers", 8),
+    ("shaman", "Shaman: feathers", "feathers", 8),
+    ("necromancer", "Necromancer: bones", "bones", 6),
+    ("wizard", "Wizard: runes", "runes", 8),
+    ("magician", "Magician: flames", "flames", 9),
+    ("enchanter", "Enchanter: crystals", "crystals", 9),
+    ("beastlord", "Beastlord: paws", "paws", 8),
+    ("berserker", "Berserker: chain", "chain", 10),
 ];
 
 fn period(kind: &str) -> u32 {
@@ -204,10 +212,12 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
             }
         }
         "vines" => {
-            let pts: Vec<(f32, f32)> = (0..30).map(|j| {
-                let yy = y - p / 2.0 + p * j as f32 / 29.0;
-                (c + 16.0 * s * (2.0 * PI * (yy - y) / p).sin(), yy)
-            }).collect();
+            let pts: Vec<(f32, f32)> = (0..30)
+                .map(|j| {
+                    let yy = y - p / 2.0 + p * j as f32 / 29.0;
+                    (c + 16.0 * s * (2.0 * PI * (yy - y) / p).sin(), yy)
+                })
+                .collect();
             m.line(&pts, 3.2 * s, 255);
             for (side, off) in [(1.0f32, -0.25f32), (-1.0, 0.25)] {
                 let ly = y + off * p;
@@ -242,7 +252,20 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
             }
         }
         "flames" => {
-            m.poly(&[(c - 26.0 * s, y - 9.0 * s), (c - 6.0 * s, y - 7.0 * s), (c + 8.0 * s, y - 12.0 * s), (c + 4.0 * s, y - 3.0 * s), (c + 26.0 * s, y), (c + 4.0 * s, y + 3.0 * s), (c + 8.0 * s, y + 12.0 * s), (c - 6.0 * s, y + 7.0 * s), (c - 26.0 * s, y + 9.0 * s)], 255);
+            m.poly(
+                &[
+                    (c - 26.0 * s, y - 9.0 * s),
+                    (c - 6.0 * s, y - 7.0 * s),
+                    (c + 8.0 * s, y - 12.0 * s),
+                    (c + 4.0 * s, y - 3.0 * s),
+                    (c + 26.0 * s, y),
+                    (c + 4.0 * s, y + 3.0 * s),
+                    (c + 8.0 * s, y + 12.0 * s),
+                    (c - 6.0 * s, y + 7.0 * s),
+                    (c - 26.0 * s, y + 9.0 * s),
+                ],
+                255,
+            );
             m.poly(&[(c - 14.0 * s, y - 4.0 * s), (c + 8.0 * s, y), (c - 14.0 * s, y + 4.0 * s)], 120);
         }
         "crystals" => {
@@ -266,7 +289,10 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
             }
         }
         "shields" => {
-            m.poly(&[(c - 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y + 2.0 * s), (c, y + 14.0 * s), (c - 12.0 * s, y + 2.0 * s)], 255);
+            m.poly(
+                &[(c - 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y - 13.0 * s), (c + 12.0 * s, y + 2.0 * s), (c, y + 14.0 * s), (c - 12.0 * s, y + 2.0 * s)],
+                255,
+            );
             m.poly(&[(c - 2.0 * s, y - 10.0 * s), (c + 2.0 * s, y - 10.0 * s), (c + 2.0 * s, y + 9.0 * s), (c - 2.0 * s, y + 9.0 * s)], 0);
             m.poly(&[(c - 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y), (c - 9.0 * s, y)], 0);
         }
@@ -350,8 +376,13 @@ pub fn class_ring_frames(key: &str, n: Option<u32>) -> Vec<RgbaImage> {
 }
 
 const EQ_CON: [(&str, (u8, u8, u8)); 7] = [
-    ("Trivial", (160, 160, 160)), ("VeryEasy", (40, 220, 60)), ("Easy", (90, 180, 255)),
-    ("FairlyEasy", (60, 110, 255)), ("FairMatch", (255, 255, 255)), ("Difficult", (255, 220, 40)), ("Deadly", (240, 40, 40)),
+    ("Trivial", (160, 160, 160)),
+    ("VeryEasy", (40, 220, 60)),
+    ("Easy", (90, 180, 255)),
+    ("FairlyEasy", (60, 110, 255)),
+    ("FairMatch", (255, 255, 255)),
+    ("Difficult", (255, 220, 40)),
+    ("Deadly", (240, 40, 40)),
 ];
 
 /// Class ring into the skin: TargetIndicator.tga, TargetIndicator0..N.tga, ini.
@@ -449,7 +480,7 @@ pub fn halo_frame() -> RgbaImage {
     RgbaImage::from_fn(s, s, |x, y| {
         let u = (x as f32 + 0.5) / s as f32; // 0 center .. 1 rim
         let v = (y as f32 + 0.5) / s as f32; // once around
-        // inside: a faint glow, brighter toward the rim
+                                             // inside: a faint glow, brighter toward the rim
         let glow = 0.10 + 0.55 * u.powf(3.0);
         let mut lum = 0.55 + 0.35 * u;
         let mut a = glow;
@@ -479,7 +510,8 @@ pub fn halo_ring(b: &mut Builder) -> Result<()> {
     if let Some(real) = b.fs.real_name("TargetIndicator.ini") {
         let t = crate::xml::latin1(&b.fs.read_raw(&real)?);
         let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
-        let mut settings = vec![("FrameCount", "0".to_string()), ("Duration", "0".into()), ("TwistFactor", "1.0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
+        let mut settings =
+            vec![("FrameCount", "0".to_string()), ("Duration", "0".into()), ("TwistFactor", "1.0".into()), ("TwistSpeed", "0".into()), ("Alpha", "255".into())];
         settings.extend(band_settings(DISC, 0.0));
         let mut sec = String::new();
         let out: Vec<String> = t

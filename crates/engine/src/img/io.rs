@@ -82,12 +82,7 @@ pub fn decode_dds(d: &[u8]) -> Result<RgbaImage> {
     let mut img = RgbaImage::new(w, h);
     for (i, p) in img.pixels_mut().enumerate() {
         let px = u32le(d, 128 + i * 4);
-        p.0 = [
-            ch(px, masks[0]),
-            ch(px, masks[1]),
-            ch(px, masks[2]),
-            if has_alpha { ch(px, masks[3]) } else { 255 },
-        ];
+        p.0 = [ch(px, masks[0]), ch(px, masks[1]), ch(px, masks[2]), if has_alpha { ch(px, masks[3]) } else { 255 }];
     }
     Ok(img)
 }

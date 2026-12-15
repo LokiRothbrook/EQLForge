@@ -22,7 +22,8 @@ const PAGE: u32 = 1024;
 const SLIM_MAX: i64 = 110;
 const SLIM_WINDOWS: [&str; 4] = ["CompassWindow", "ActionsWindow", "CastingWindow", "TargetOfTargetWindow"];
 const MEDIUM_WINDOWS: [&str; 2] = ["GroupWindow", "ExtendedTargetWnd"];
-const BORDER_TAGS: [&str; 12] = ["TopLeft", "Top", "TopRight", "RightTop", "Right", "RightBottom", "BottomRight", "Bottom", "BottomLeft", "LeftTop", "Left", "LeftBottom"];
+const BORDER_TAGS: [&str; 12] =
+    ["TopLeft", "Top", "TopRight", "RightTop", "Right", "RightBottom", "BottomRight", "Bottom", "BottomLeft", "LeftTop", "Left", "LeftBottom"];
 
 /// A draw template's frame: left, right, top, bottom widths and title height.
 #[derive(Clone, Copy, Debug)]
@@ -141,7 +142,6 @@ impl<'a> Bank<'a> {
         parts
     }
 }
-
 
 fn spec_for(item: &str, w: i64, h: i64, titled: bool, title_h: i64) -> Size {
     if MEDIUM_WINDOWS.contains(&item) {
@@ -432,7 +432,10 @@ fn metal_see_through(b: &mut Builder) -> Result<HashMap<String, String>> {
     let mut out = String::new();
     let mut map = HashMap::new();
     for (name, base, parts) in copies {
-        let Some(c) = rx(&format!(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"{}"\s*>.*?</WindowDrawTemplate>"#, crate::xml::esc(&base))).find(text.as_bytes()) else { continue };
+        let Some(c) = rx(&format!(r#"(?s)<WindowDrawTemplate\s+item\s*=\s*"{}"\s*>.*?</WindowDrawTemplate>"#, crate::xml::esc(&base))).find(text.as_bytes())
+        else {
+            continue;
+        };
         let mut full = text[c.start()..c.end()].to_string();
         full = full.replacen(&format!("\"{base}\""), &format!("\"{name}\""), 1);
         // only inside <Border> (the scrollbar templates have Top / Left... tags too)
@@ -491,7 +494,8 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
         tpl_body.insert(name.clone(), full);
         tpl_border.insert(name, parts);
     }
-    let size_of = |b: &Builder, anim: Option<&String>, wide: bool| -> i64 { anim.and_then(|a| b.rect(a)).map(|f| if wide { f.w } else { f.h } as i64).unwrap_or(0) };
+    let size_of =
+        |b: &Builder, anim: Option<&String>, wide: bool| -> i64 { anim.and_then(|a| b.rect(a)).map(|f| if wide { f.w } else { f.h } as i64).unwrap_or(0) };
     let mut metrics: HashMap<String, (Metrics, bool)> = HashMap::new();
     for (name, parts) in &tpl_border {
         let body = &tpl_body[name];
@@ -507,7 +511,10 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
         // (not tooltips, and not the invisible "Trans" ones of the player,
         // target and pet windows, whose panels keep their own frame)
         let left = parts.get("Left").cloned().unwrap_or_default();
-        let ok = (left.starts_with("A_RoundedFrame") || left.starts_with("A_BorderFrame")) && !left.contains("Trans") && !left.contains("Tooltip") && !name.contains("Tooltip");
+        let ok = (left.starts_with("A_RoundedFrame") || left.starts_with("A_BorderFrame"))
+            && !left.contains("Trans")
+            && !left.contains("Tooltip")
+            && !name.contains("Tooltip");
         metrics.insert(name.clone(), (m, ok));
     }
 

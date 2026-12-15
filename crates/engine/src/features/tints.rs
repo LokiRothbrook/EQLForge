@@ -315,7 +315,9 @@ mod tests {
 
     #[test]
     fn picked_bar_colors_follow_the_bar_not_its_old_color() {
-        let gauge = |n: &str, t: u32| format!("<Gauge item=\"{n}\"><EQType>{t}</EQType><FillTint><R>9</R><G>9</G><B>9</B></FillTint><LinesFillTint><R>9</R><G>9</G><B>9</B></LinesFillTint></Gauge>");
+        let gauge = |n: &str, t: u32| {
+            format!("<Gauge item=\"{n}\"><EQType>{t}</EQType><FillTint><R>9</R><G>9</G><B>9</B></FillTint><LinesFillTint><R>9</R><G>9</G><B>9</B></LinesFillTint></Gauge>")
+        };
         let t = format!("<XML>{}{}{}</XML>", gauge("Cast", 7), gauge("Mana", 2), gauge("Exp", 4));
         let mut x = crate::xml::XFile::new("t.xml", t.into_bytes());
         assert_eq!(tint_types(&mut x, &[(CASTING, (1, 2, 3))]), 1);

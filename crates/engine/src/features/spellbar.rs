@@ -9,13 +9,13 @@
 //! no spell is memorized, the gem with the spell's icon inlaid when one is) or
 //! "socket" (a round metal socket), in a color per slot or the accent.
 
+use super::spellbar_motifs as M;
 use crate::build::Builder;
 use crate::color::parse_hex;
 use crate::features::heraldry::trim;
 use crate::img::canvas::Canvas;
 use crate::paint::heraldry::{self as H, Frame, C3};
 use crate::paint::ornate as O;
-use super::spellbar_motifs as M;
 use crate::xml::{rx, XFile};
 use anyhow::Result;
 use image::RgbaImage;
@@ -23,15 +23,8 @@ use image::RgbaImage;
 const SLOTS: usize = 14;
 const PAD: i64 = 6;
 const BOOK: (i64, i64) = (22, 24);
-const RAINBOW: [C3; 7] = [
-    [222.0, 46.0, 46.0],
-    [236.0, 132.0, 30.0],
-    [232.0, 200.0, 60.0],
-    [60.0, 186.0, 80.0],
-    [40.0, 180.0, 200.0],
-    [56.0, 96.0, 230.0],
-    [168.0, 70.0, 220.0],
-];
+const RAINBOW: [C3; 7] =
+    [[222.0, 46.0, 46.0], [236.0, 132.0, 30.0], [232.0, 200.0, 60.0], [60.0, 186.0, 80.0], [40.0, 180.0, 200.0], [56.0, 96.0, 230.0], [168.0, 70.0, 220.0]];
 
 /// Where everything goes in a shape: panel size, each gem's top-left and
 /// the spellbook button's top-left.
@@ -326,7 +319,8 @@ fn gem_art(style: &str, g: u32, colors: &[C3], t: &H::Trim) -> (RgbaImage, Vec<R
     if style == "socket" {
         let icon = (g as f32 * 0.55).round() as u32;
         let empty = H::round_socket(g, g, Frame::Empty, icon, t);
-        let filled = colors.iter().map(|c| H::round_socket(g, g, Frame::Flyby, icon, &H::Trim { metal: t.metal, gem: *c, tile: RgbaImage::new(1, 1) })).collect();
+        let filled =
+            colors.iter().map(|c| H::round_socket(g, g, Frame::Flyby, icon, &H::Trim { metal: t.metal, gem: *c, tile: RgbaImage::new(1, 1) })).collect();
         return (empty, filled);
     }
     let empty = O::jewel(g, colors[0], false, &t.metal);
@@ -352,7 +346,13 @@ const PLAQUE: (i64, i64) = (155, 30);
 fn native_bar(b: &mut Builder, sb: &crate::recipe::SpellBar, colors: &[C3], tr: &H::Trim) -> Result<()> {
     use super::player_layouts::{read_slots, write_slot};
     let names = sb.shape == "names";
-    let style = if sb.gems == "socket" { "socket" } else if sb.gems == "jewel" || names { "jewel" } else { "" };
+    let style = if sb.gems == "socket" {
+        "socket"
+    } else if sb.gems == "jewel" || names {
+        "jewel"
+    } else {
+        ""
+    };
     let g: i64 = if names || sb.size == "small" { 30 } else { 40 };
     let Some(stock) = read_slots(b, "CastSpellWnd", 4) else { return Ok(()) };
     // gem (and plate) art
@@ -377,13 +377,25 @@ fn native_bar(b: &mut Builder, sb: &crate::recipe::SpellBar, colors: &[C3], tr: 
         }
     }
     // the game's layout to start from: large / small gems, or the spell-name one
-    let src = if names { 2 } else if g == 40 { 0 } else { 1 };
+    let src = if names {
+        2
+    } else if g == 40 {
+        0
+    } else {
+        1
+    };
     let (cw, ch) = if names { PLAQUE } else { (g, g) };
     let tag = if names { "Plaque" } else { "Gem" };
     let icon = if style.is_empty() { g - 4 } else { icon_for(style, g) };
     let off = (g - icon) / 2;
     let side = !names && sb.orientation == "horizontal";
-    let cols = if names { sb.columns.clamp(1, 2) as i64 } else if side { SLOTS as i64 } else { 1 };
+    let cols = if names {
+        sb.columns.clamp(1, 2) as i64
+    } else if side {
+        SLOTS as i64
+    } else {
+        1
+    };
     let rows = (SLOTS as i64 + cols - 1) / cols;
     // the window: the gems plus the book and the frame (the game resizes it
     // to the gems it shows, this is where it starts)
@@ -466,7 +478,8 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     if NATIVE_SHAPES && (sb.shape == "gems" || sb.shape == "names") {
         let tr = trim(b);
         let accent = parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40));
-        let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
+        let colors: Vec<C3> =
+            (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
         return native_bar(b, &sb, &colors, &tr);
     }
     let shape = if SHAPES.contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
@@ -476,11 +489,18 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     }
     let tr = trim(b);
     let accent = parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40));
-    let colors: Vec<C3> = (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
+    let colors: Vec<C3> =
+        (0..SLOTS).map(|i| if sb.colors == "accent" { [accent.0 as f32, accent.1 as f32, accent.2 as f32] } else { RAINBOW[i % RAINBOW.len()] }).collect();
     let large = sb.size != "small";
 
     // gem art for the sizes in use: 40 (large) and 30 (small)
-    let sizes: Vec<u32> = if shape.is_empty() { vec![40, 30] } else if large { vec![40] } else { vec![30] };
+    let sizes: Vec<u32> = if shape.is_empty() {
+        vec![40, 30]
+    } else if large {
+        vec![40]
+    } else {
+        vec![30]
+    };
     if !style.is_empty() {
         let mut tex = RgbaImage::new(1024, 128);
         let mut anims = vec![];
@@ -512,7 +532,9 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let mut stem = false;
     let decor = M::decor(shape, &sb.decor);
     if let Some((lay, base, side)) = &built {
-        let leaf = parse_hex(&b.recipe.palette.main).map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8)).unwrap_or((64, 120, 44));
+        let leaf = parse_hex(&b.recipe.palette.main)
+            .map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8))
+            .unwrap_or((64, 120, 44));
         let img = if decor.is_empty() {
             shape_art(shape, base, g, &tr.metal, leaf).map(|i| if *side { transpose(&i) } else { i })
         } else {
@@ -527,7 +549,8 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
                 b.in_part("exact", |b| b.register_texture("eqlf_spellfx.tga", tex, false))?;
                 for v in 0..M::FX_VARIANTS {
                     let at = v * M::FX_FRAMES / M::FX_VARIANTS;
-                    let seq: Vec<(String, u32, u32, u32, u32, u32)> = (0..M::FX_FRAMES).map(|i| ("eqlf_spellfx.tga".into(), ((i + at) % M::FX_FRAMES) as u32 * fw, 0, fw, fh, ms)).collect();
+                    let seq: Vec<(String, u32, u32, u32, u32, u32)> =
+                        (0..M::FX_FRAMES).map(|i| ("eqlf_spellfx.tga".into(), ((i + at) % M::FX_FRAMES) as u32 * fw, 0, fw, fh, ms)).collect();
                     b.add_anim(&format!("A_EFSpellFx{v}"), &seq)?;
                 }
                 fx = Some((fw, fh, M::fx_spots(decor, &geo, fw, fh)));
@@ -612,7 +635,11 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     }
     b.say(format!(
         "spell bar: {}{}{} in {n_files} layouts",
-        if shape.is_empty() { "the game's layouts".to_string() } else { format!("{shape}{} ({})", if decor.is_empty() { String::new() } else { format!(" with {decor}") }, if large { "large" } else { "small" }) },
+        if shape.is_empty() {
+            "the game's layouts".to_string()
+        } else {
+            format!("{shape}{} ({})", if decor.is_empty() { String::new() } else { format!(" with {decor}") }, if large { "large" } else { "small" })
+        },
         if style.is_empty() { String::new() } else { format!(", {style} gems") },
         if style.is_empty() { String::new() } else { format!(" ({})", if sb.colors == "accent" { "accent color" } else { "a color per slot" }) },
     ));
@@ -745,7 +772,11 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
         let panel = native_scene(b, &sb);
         let (pw, ph) = panel.dimensions();
         let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
-        let panel = if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
+        let panel = if k < 1.0 {
+            image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3)
+        } else {
+            panel
+        };
         let (pw, ph) = panel.dimensions();
         crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
         return im;
@@ -823,7 +854,8 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
     // fit: shapes taller or wider than the frame are shown smaller
     let (pw, ph) = panel.dimensions();
     let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
-    let panel = if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
+    let panel =
+        if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
     let (pw, ph) = panel.dimensions();
     crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
     im
@@ -834,12 +866,24 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
 fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
     use crate::preview::piece;
     let names = sb.shape == "names";
-    let style = if sb.gems == "socket" { "socket" } else if sb.gems == "jewel" || names { "jewel" } else { "" };
+    let style = if sb.gems == "socket" {
+        "socket"
+    } else if sb.gems == "jewel" || names {
+        "jewel"
+    } else {
+        ""
+    };
     let g: i64 = if names || sb.size == "small" { 30 } else { 40 };
     let (cw, ch) = if names { PLAQUE } else { (g, g) };
     let side = !names && sb.orientation == "horizontal";
     // a long column is drawn as two columns side by side so it fits
-    let cols = if names { sb.columns.clamp(1, 2) as i64 } else if side { SLOTS as i64 } else { 2 };
+    let cols = if names {
+        sb.columns.clamp(1, 2) as i64
+    } else if side {
+        SLOTS as i64
+    } else {
+        2
+    };
     let rows = (SLOTS as i64 + cols - 1) / cols;
     let (w, h) = (cols * (cw + SPACE) + 6 + if side { BOOK.0 + 4 } else { 0 }, rows * (ch + SPACE) + 6 + if side { 0 } else { BOOK.1 + 4 });
     let mut panel = RgbaImage::from_pixel(w as u32, h as u32, image::Rgba([30, 26, 34, 210]));
@@ -852,14 +896,29 @@ fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
         let (x, y) = (3 + c * (cw + SPACE), 3 + r * (ch + SPACE));
         let filled = i < 10;
         let n = if style.is_empty() {
-            if g <= 30 { if filled { "A_SpellGemBackground_small" } else { "A_SpellGemHolder_small" } } else if filled { "A_SpellGemBackground" } else { "A_SpellGemHolder" }.to_string()
+            if g <= 30 {
+                if filled {
+                    "A_SpellGemBackground_small"
+                } else {
+                    "A_SpellGemHolder_small"
+                }
+            } else if filled {
+                "A_SpellGemBackground"
+            } else {
+                "A_SpellGemHolder"
+            }
+            .to_string()
         } else if filled {
             format!("A_EFN{tag}{g}_{i}")
         } else {
             format!("A_EFN{tag}Empty{g}")
         };
         if let Some(p) = piece(b, &n, 0) {
-            let p = if p.width() as i64 != cw || p.height() as i64 != ch { image::imageops::resize(&p, cw as u32, ch as u32, image::imageops::FilterType::Triangle) } else { p };
+            let p = if p.width() as i64 != cw || p.height() as i64 != ch {
+                image::imageops::resize(&p, cw as u32, ch as u32, image::imageops::FilterType::Triangle)
+            } else {
+                p
+            };
             crate::img::ops::over_at(&mut panel, &p, x, y);
         }
         if filled {
@@ -896,11 +955,19 @@ mod motif_tests {
     #[test]
     fn bones_and_holy_fit_their_panels() {
         let bone_decor = &["skulls", "flames", "flaming", "wisps"][..];
-        for (shape, decors) in [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..]), ("lightning", &["sparks"][..]), ("elemental", &["orbs"][..])] {
+        for (shape, decors) in
+            [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..]), ("lightning", &["sparks"][..]), ("elemental", &["orbs"][..])]
+        {
             for decor in decors {
                 for orientation in ["vertical", "horizontal"] {
                     for (size, g) in [("large", 40), ("small", 30)] {
-                        let sb = crate::recipe::SpellBar { shape: shape.into(), decor: decor.to_string(), orientation: orientation.into(), size: size.into(), ..Default::default() };
+                        let sb = crate::recipe::SpellBar {
+                            shape: shape.into(),
+                            decor: decor.to_string(),
+                            orientation: orientation.into(),
+                            size: size.into(),
+                            ..Default::default()
+                        };
                         let (lay, base, side) = final_layout(&sb, shape, g);
                         let what = format!("{shape} {decor} {orientation} {size}");
                         for &(x, y) in &lay.gems {
@@ -918,7 +985,12 @@ mod motif_tests {
                         if let Some((fw, fh, frames, _)) = M::fx(decor, g) {
                             assert_eq!(frames.len(), M::FX_FRAMES);
                             for (x, y) in M::fx_spots(decor, &geo, fw, fh) {
-                                assert!(x >= 0 && y >= 0 && x + fw as i64 <= lay.w && y + fh as i64 <= lay.h, "{what}: animation at {x},{y} outside {}x{}", lay.w, lay.h);
+                                assert!(
+                                    x >= 0 && y >= 0 && x + fw as i64 <= lay.w && y + fh as i64 <= lay.h,
+                                    "{what}: animation at {x},{y} outside {}x{}",
+                                    lay.w,
+                                    lay.h
+                                );
                             }
                         }
                         let img = M::art(shape, decor, &geo, (165, 29, 45));

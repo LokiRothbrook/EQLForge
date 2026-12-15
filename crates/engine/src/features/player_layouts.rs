@@ -261,8 +261,29 @@ impl Slots {
 /// The background art of an equipment slot (23-34 are the bags).
 pub(crate) fn slot_bg(n: u32) -> &'static str {
     const BG: [&str; 23] = [
-        "A_InvCharm", "A_InvEar", "A_InvHead", "A_InvFace", "A_InvEar", "A_InvNeck", "A_InvShoulders", "A_InvArms", "A_InvAboutBody", "A_InvWrist", "A_InvWrist", "A_InvRange",
-        "A_InvHands", "A_InvPrimary", "A_InvSecondary", "A_InvRing", "A_InvRing", "A_InvChest", "A_InvLegs", "A_InvFeet", "A_InvWaist", "A_InvPowerSource", "A_InvAmmo",
+        "A_InvCharm",
+        "A_InvEar",
+        "A_InvHead",
+        "A_InvFace",
+        "A_InvEar",
+        "A_InvNeck",
+        "A_InvShoulders",
+        "A_InvArms",
+        "A_InvAboutBody",
+        "A_InvWrist",
+        "A_InvWrist",
+        "A_InvRange",
+        "A_InvHands",
+        "A_InvPrimary",
+        "A_InvSecondary",
+        "A_InvRing",
+        "A_InvRing",
+        "A_InvChest",
+        "A_InvLegs",
+        "A_InvFeet",
+        "A_InvWaist",
+        "A_InvPowerSource",
+        "A_InvAmmo",
     ];
     BG.get(n as usize).copied().unwrap_or("A_RecessedBox")
 }
@@ -304,7 +325,8 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     let nl = x.nl;
     let top = "PlayerWindow";
     let (w, h) = size(&x, top);
-    let (mut minh, mut maxh, mut minv, mut maxv) = (int(&x, top, "MinHSize", 188), int(&x, top, "MaxHSize", w), int(&x, top, "MinVSize", h - 34), int(&x, top, "MaxVSize", h));
+    let (mut minh, mut maxh, mut minv, mut maxv) =
+        (int(&x, top, "MinHSize", 188), int(&x, top, "MaxHSize", w), int(&x, top, "MinVSize", h - 34), int(&x, top, "MaxVSize", h));
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
     let kids = pieces(&x, top);
@@ -326,7 +348,12 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
             }
             x.set_size(top, w + SIDE_W, h);
             // the panel spans the same height as the bars
-            let (tt, to, bt, bo) = (flag(&x, sub, "TopAnchorToTop"), int(&x, sub, "TopAnchorOffset", 0), flag(&x, sub, "BottomAnchorToTop"), int(&x, sub, "BottomAnchorOffset", 0));
+            let (tt, to, bt, bo) = (
+                flag(&x, sub, "TopAnchorToTop"),
+                int(&x, sub, "TopAnchorOffset", 0),
+                flag(&x, sub, "BottomAnchorToTop"),
+                int(&x, sub, "BottomAnchorOffset", 0),
+            );
             let top_px = if tt { to } else { h - to };
             let bottom_px = if bt { bo } else { h - bo };
             let panel_h = bottom_px - top_px;
@@ -370,7 +397,8 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
             let up = d.weapons && !slots.ids.is_empty() && slots.above;
             let ct = if up { 4 + slots_h } else { 4 };
             defs += &anchored_screen(nl, "EF_PWColL", None, (true, ct, true, ct + lh, true, 2, true, 2 + COL_W), false, &[format!("VerticalLayoutBox:{lcol}")]);
-            defs += &anchored_screen(nl, "EF_PWColR", None, (true, ct, true, ct + lh, false, COL_W + 4, false, 4), false, &[format!("VerticalLayoutBox:{rcol}")]);
+            defs +=
+                &anchored_screen(nl, "EF_PWColR", None, (true, ct, true, ct + lh, false, COL_W + 4, false, 4), false, &[format!("VerticalLayoutBox:{rcol}")]);
             let mut p = vec!["Screen:EF_PWColL".to_string(), "Screen:EF_PWColR".to_string()];
             if d.weapons && !slots.ids.is_empty() {
                 let (wd, wp) = slot_block(nl, slots, slot_avail(w), 4, up.then_some(4));
@@ -378,7 +406,12 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
                 p.push(wp);
             }
             // inside the stretched bars box (between it and the buffs), drawn over its background
-            let (tt, to, bt, bo) = (flag(&x, sub, "TopAnchorToTop"), int(&x, sub, "TopAnchorOffset", 0), flag(&x, sub, "BottomAnchorToTop"), int(&x, sub, "BottomAnchorOffset", 0));
+            let (tt, to, bt, bo) = (
+                flag(&x, sub, "TopAnchorToTop"),
+                int(&x, sub, "TopAnchorOffset", 0),
+                flag(&x, sub, "BottomAnchorToTop"),
+                int(&x, sub, "BottomAnchorOffset", 0),
+            );
             let a = match (d.panel == "below", bt, tt) {
                 (true, false, _) => (false, bo + big_h, false, bo, true, 0, false, 0),
                 (false, _, true) => (true, to, true, to + big_h, true, 0, false, 0),
@@ -407,7 +440,11 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
 /// 1 px line 2 px inside the bars box, its "Large" ones (a box moved in by 2 px, in a window 4 px
 /// bigger) a 3 px band along the box edge. Returns (inset from the box edge, thickness).
 fn band(large: bool) -> (i64, i64) {
-    if large { (0, 3) } else { (2, 1) }
+    if large {
+        (0, 3)
+    } else {
+        (2, 1)
+    }
 }
 
 /// Size of the border images' frames (the game stretches them to the band).
@@ -427,7 +464,16 @@ fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: Option<&s
     let (tt, to, bt, bo, ll, lo, rl, ro) = if x.has(sub) {
         let (ll, rl) = (flag(x, sub, "LeftAnchorToLeft"), flag(x, sub, "RightAnchorToLeft"));
         let (lo, ro) = (int(x, sub, "LeftAnchorOffset", 0), int(x, sub, "RightAnchorOffset", 0));
-        (flag(x, sub, "TopAnchorToTop"), int(x, sub, "TopAnchorOffset", 0), flag(x, sub, "BottomAnchorToTop"), int(x, sub, "BottomAnchorOffset", 0), ll, lo, rl, ro)
+        (
+            flag(x, sub, "TopAnchorToTop"),
+            int(x, sub, "TopAnchorOffset", 0),
+            flag(x, sub, "BottomAnchorToTop"),
+            int(x, sub, "BottomAnchorOffset", 0),
+            ll,
+            lo,
+            rl,
+            ro,
+        )
     } else {
         (true, 0, false, 0, true, 0, false, 0)
     };
@@ -542,7 +588,11 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     // edges in panel coordinates
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
         let o = int(x, item, off, 0);
-        if flag(x, item, to_top) { o } else { h - o }
+        if flag(x, item, to_top) {
+            o
+        } else {
+            h - o
+        }
     };
     let a_top = edge(x, area, "TopAnchorToTop", "TopAnchorOffset");
     let a_bot = edge(x, area, "BottomAnchorToTop", "BottomAnchorOffset");
@@ -589,7 +639,11 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
 fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn(&str, bool) -> bool) {
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
         let o = int(x, item, off, 0);
-        if flag(x, item, to_top) { o } else { h - o }
+        if flag(x, item, to_top) {
+            o
+        } else {
+            h - o
+        }
     };
     for k in pieces(x, screen) {
         if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
@@ -651,7 +705,11 @@ fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
     let (w, h) = size(x, panel);
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
         let o = int(x, item, off, 0);
-        if flag(x, item, to_top) { o } else { h - o }
+        if flag(x, item, to_top) {
+            o
+        } else {
+            h - o
+        }
     };
     let a_top = edge(x, area, "TopAnchorToTop", "TopAnchorOffset");
     let a_bot = edge(x, area, "BottomAnchorToTop", "BottomAnchorOffset");
@@ -696,7 +754,11 @@ pub(crate) fn pet_frame_room(x: &mut XFile, inset: i64, e: i64) -> Option<i64> {
     let (w, h) = size(x, panel);
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
         let o = int(x, item, off, 0);
-        if flag(x, item, to_top) { o } else { h - o }
+        if flag(x, item, to_top) {
+            o
+        } else {
+            h - o
+        }
     };
     let (s_top, s_bot) = (edge(x, status, "TopAnchorToTop", "TopAnchorOffset"), edge(x, status, "BottomAnchorToTop", "BottomAnchorOffset"));
     let c_h = {
@@ -1037,7 +1099,12 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
             let text = player_layout(base, d, &rows, &slots, pw.large_attack_border, pw.player_buff_size);
             write_slot(b, "PlayerWindow", i, text)?;
         }
-        b.say(format!("player window: {} layouts, first \"{}\" ({} stat rows)", vs.len(), if pw.orb { "EQL Forge - Health and mana orbs".to_string() } else { label(&vs[0]) }, rows.len()));
+        b.say(format!(
+            "player window: {} layouts, first \"{}\" ({} stat rows)",
+            vs.len(),
+            if pw.orb { "EQL Forge - Health and mana orbs".to_string() } else { label(&vs[0]) },
+            rows.len()
+        ));
     } else {
         b.say("player window: the game's layout files are incomplete, left as they are");
     }

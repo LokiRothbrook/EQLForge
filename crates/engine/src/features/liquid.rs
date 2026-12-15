@@ -178,7 +178,12 @@ fn desync(b: &mut Builder) -> usize {
                 return None;
             }
             total += 1;
-            Some(format!("{}{}{}", crate::xml::cap(c, 1), body.replacen("<Fill>A_GaugeFill</Fill>", &format!("<Fill>A_EFLiquid{k}</Fill>"), 1), crate::xml::cap(c, 3)))
+            Some(format!(
+                "{}{}{}",
+                crate::xml::cap(c, 1),
+                body.replacen("<Fill>A_GaugeFill</Fill>", &format!("<Fill>A_EFLiquid{k}</Fill>"), 1),
+                crate::xml::cap(c, 3)
+            ))
         });
     }
     total

@@ -71,11 +71,27 @@ pub fn femur_top(g: i64) -> f32 {
 /// right at its edge.
 pub fn headroom(decor: &str, g: i64, side: bool) -> i64 {
     let flame = match decor {
-        "flaming" => if g >= 40 { 22 } else { 17 },
-        "flames" => if g >= 40 { 14 } else { 10 },
+        "flaming" => {
+            if g >= 40 {
+                22
+            } else {
+                17
+            }
+        }
+        "flames" => {
+            if g >= 40 {
+                14
+            } else {
+                10
+            }
+        }
         _ => 0,
     };
-    if side { flame } else { flame / 4 }
+    if side {
+        flame
+    } else {
+        flame / 4
+    }
 }
 
 /// The decoration picked for a shape, or the shape's first one.
@@ -110,11 +126,19 @@ pub struct Geom<'a> {
 
 impl Geom<'_> {
     fn m(&self, p: (f32, f32)) -> (f32, f32) {
-        if self.side { (p.1, p.0 + self.dy as f32) } else { (p.0, p.1 + self.dy as f32) }
+        if self.side {
+            (p.1, p.0 + self.dy as f32)
+        } else {
+            (p.0, p.1 + self.dy as f32)
+        }
     }
     /// A direction mapped like a point, without the offset.
     fn dir(&self, u: (f32, f32)) -> (f32, f32) {
-        if self.side { (u.1, u.0) } else { u }
+        if self.side {
+            (u.1, u.0)
+        } else {
+            u
+        }
     }
     fn gf(&self) -> f32 {
         self.g as f32
@@ -150,10 +174,13 @@ impl Geom<'_> {
         if self.femurs.is_some() {
             // just outside each joint across from a gem
             let (gf, cx) = (self.gf(), self.base_w as f32 / 2.0);
-            return self.joints()[1..=self.gems.len()].iter().map(|&(x, y)| {
-                let out = if x > cx { 1.0 } else { -1.0 };
-                (self.m((x, y)), self.m((x + out * gf * 0.3, y)))
-            }).collect();
+            return self.joints()[1..=self.gems.len()]
+                .iter()
+                .map(|&(x, y)| {
+                    let out = if x > cx { 1.0 } else { -1.0 };
+                    (self.m((x, y)), self.m((x + out * gf * 0.3, y)))
+                })
+                .collect();
         }
         self.anchors_at(0.42)
     }
@@ -325,7 +352,11 @@ pub fn brilliant(size: u32, color_at: &dyn Fn(f32) -> C3, metal: &H::Metal) -> R
             let b = (lam * 0.9 + fire) * scatter[i % scatter.len()];
             // one upper girdle facet at the upper left catches the light
             let a = ang.to_degrees().rem_euclid(360.0);
-            if *tilt > 0.6 && (a - 214.0).abs() < 6.0 { 1.65 } else { b }
+            if *tilt > 0.6 && (a - 214.0).abs() < 6.0 {
+                1.65
+            } else {
+                b
+            }
         })
         .collect();
     let shade = |b: f32, color: C3| -> [f32; 3] {
@@ -566,9 +597,35 @@ fn holy(decor: &str, geo: &Geom) -> RgbaImage {
                     // a cross with flared ends
                     let (x, y) = (a.0, a.1 - 0.05 * s);
                     let (arm, bar) = (0.11 * s, 0.17 * s);
-                    poly(c, &[(x - arm, y - 0.5 * s), (x + arm, y - 0.5 * s), (x + arm * 0.6, y - 0.15 * s), (x + arm * 0.6, y + 0.4 * s), (x + arm, y + 0.55 * s), (x - arm, y + 0.55 * s), (x - arm * 0.6, y + 0.4 * s), (x - arm * 0.6, y - 0.15 * s)], WHITE);
+                    poly(
+                        c,
+                        &[
+                            (x - arm, y - 0.5 * s),
+                            (x + arm, y - 0.5 * s),
+                            (x + arm * 0.6, y - 0.15 * s),
+                            (x + arm * 0.6, y + 0.4 * s),
+                            (x + arm, y + 0.55 * s),
+                            (x - arm, y + 0.55 * s),
+                            (x - arm * 0.6, y + 0.4 * s),
+                            (x - arm * 0.6, y - 0.15 * s),
+                        ],
+                        WHITE,
+                    );
                     let cy = y - 0.12 * s;
-                    poly(c, &[(x - 0.38 * s, cy - bar * 0.7), (x - 0.25 * s, cy - bar * 0.4), (x + 0.25 * s, cy - bar * 0.4), (x + 0.38 * s, cy - bar * 0.7), (x + 0.38 * s, cy + bar * 0.7), (x + 0.25 * s, cy + bar * 0.4), (x - 0.25 * s, cy + bar * 0.4), (x - 0.38 * s, cy + bar * 0.7)], WHITE);
+                    poly(
+                        c,
+                        &[
+                            (x - 0.38 * s, cy - bar * 0.7),
+                            (x - 0.25 * s, cy - bar * 0.4),
+                            (x + 0.25 * s, cy - bar * 0.4),
+                            (x + 0.38 * s, cy - bar * 0.7),
+                            (x + 0.38 * s, cy + bar * 0.7),
+                            (x + 0.25 * s, cy + bar * 0.4),
+                            (x - 0.25 * s, cy + bar * 0.4),
+                            (x - 0.38 * s, cy + bar * 0.7),
+                        ],
+                        WHITE,
+                    );
                 }
             }
         }
@@ -579,7 +636,15 @@ fn holy(decor: &str, geo: &Geom) -> RgbaImage {
         for i in 0..16 {
             let a = i as f32 * PI / 8.0 - PI / 2.0;
             let (len, half) = if i % 2 == 0 { (30.0, 0.15) } else { (23.0, 0.11) };
-            poly(c, &[(bx + 12.0 * (a - half).cos(), by + 12.0 * (a - half).sin()), (bx + len * a.cos(), by + len * a.sin()), (bx + 12.0 * (a + half).cos(), by + 12.0 * (a + half).sin())], WHITE);
+            poly(
+                c,
+                &[
+                    (bx + 12.0 * (a - half).cos(), by + 12.0 * (a - half).sin()),
+                    (bx + len * a.cos(), by + len * a.sin()),
+                    (bx + 12.0 * (a + half).cos(), by + 12.0 * (a + half).sin()),
+                ],
+                WHITE,
+            );
         }
     });
     // a pair of wings, feathers fanning out and down from the medallion
@@ -730,7 +795,11 @@ fn twinkle(n: u32, f: usize, blue: bool) -> RgbaImage {
         let len = if i % 2 == 0 { r * (0.62 + 0.38 * b) } else { r * (0.32 + 0.2 * b) };
         let half = if i % 2 == 0 { 0.2 } else { 0.28 };
         let base = r * 0.16;
-        let pts = [(cx + base * (a - PI / 2.0).cos() * half * 4.0, cy + base * (a - PI / 2.0).sin() * half * 4.0), (cx + len * a.cos(), cy + len * a.sin()), (cx + base * (a + PI / 2.0).cos() * half * 4.0, cy + base * (a + PI / 2.0).sin() * half * 4.0)];
+        let pts = [
+            (cx + base * (a - PI / 2.0).cos() * half * 4.0, cy + base * (a - PI / 2.0).sin() * half * 4.0),
+            (cx + len * a.cos(), cy + len * a.sin()),
+            (cx + base * (a + PI / 2.0).cos() * half * 4.0, cy + base * (a + PI / 2.0).sin() * half * 4.0),
+        ];
         poly(&mut c, &pts, [ray[0], ray[1], ray[2], (170.0 + 85.0 * b) as u8]);
     }
     let core = r * (0.16 + 0.06 * b);

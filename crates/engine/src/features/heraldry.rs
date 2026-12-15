@@ -3,10 +3,10 @@
 
 use crate::build::Builder;
 use crate::img::ops;
+use crate::paint::heraldry::St;
 use crate::paint::heraldry::{self as H, Cap, TitleStyle};
 use anyhow::Result;
 use image::RgbaImage;
-use crate::paint::heraldry::St;
 
 /// Metal, gem and window material for Heraldry trim. The material is your
 /// fantasy background when you have one, otherwise the texture your colors
@@ -29,7 +29,8 @@ pub fn trim(b: &mut Builder) -> std::sync::Arc<H::Trim> {
     t
 }
 
-const FRAME_SIDES: [&str; 12] = ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "LeftTop", "LeftBottom", "RightTop", "RightBottom", "Top", "Bottom", "Left", "Right"];
+const FRAME_SIDES: [&str; 12] =
+    ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "LeftTop", "LeftBottom", "RightTop", "RightBottom", "Top", "Bottom", "Left", "Right"];
 
 /// Metal trim on every window border (the Heraldry frames): each rounded and
 /// square frame piece repainted as a shaded metal rim inside the game's own
@@ -37,12 +38,7 @@ const FRAME_SIDES: [&str; 12] = ["TopLeft", "TopRight", "BottomLeft", "BottomRig
 pub fn metal_frames(b: &mut Builder) -> Result<()> {
     use rayon::prelude::*;
     let tr = trim(b);
-    let mut names: Vec<String> = b
-        .anims
-        .keys()
-        .filter(|n| n.starts_with("A_RoundedFrame") || n.starts_with("A_BorderFrame"))
-        .cloned()
-        .collect();
+    let mut names: Vec<String> = b.anims.keys().filter(|n| n.starts_with("A_RoundedFrame") || n.starts_with("A_BorderFrame")).cloned().collect();
     names.sort();
     struct Job {
         name: String,
@@ -84,7 +80,13 @@ pub fn metal_frames(b: &mut Builder) -> Result<()> {
         // inside it), outer corners rounded; inner square frames and tooltips
         // keep the game's own shape
         let full = name.starts_with("A_RoundedFrame") && !name.contains("Tooltip");
-        let thick = if side.len() > 6 { fr.w.min(fr.h) } else if side == "Top" || side == "Bottom" { fr.h } else { fr.w } as f32;
+        let thick = if side.len() > 6 {
+            fr.w.min(fr.h)
+        } else if side == "Top" || side == "Bottom" {
+            fr.h
+        } else {
+            fr.w
+        } as f32;
         let solid: Vec<bool> = (0..fr.h)
             .flat_map(|y| (0..fr.w).map(move |x| (x, y)))
             .map(|(x, y)| {
@@ -162,7 +164,8 @@ pub fn metal_titles(b: &mut Builder) -> Result<()> {
 }
 
 const TOOLBAR: [&str; 9] = ["Inventory", "PetInfo", "Options", "Hotbox", "Buff", "Actions", "CastSpell", "Friends", "Help"];
-const STATES: [(&str, St); 5] = [("Normal", St::Normal), ("Flyby", St::Flyby), ("Pressed", St::Pressed), ("PressedFlyby", St::PFlyby), ("Disabled", St::Disabled)];
+const STATES: [(&str, St); 5] =
+    [("Normal", St::Normal), ("Flyby", St::Flyby), ("Pressed", St::Pressed), ("PressedFlyby", St::PFlyby), ("Disabled", St::Disabled)];
 
 /// Toolbar medallions, menu-bar crest and coin pouch, numeral difficulty
 /// medallions and a gem-colored slider bar.
@@ -181,10 +184,8 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
             }
         }
     }
-    let imgs: Vec<(String, RgbaImage)> = jobs
-        .par_iter()
-        .map(|(nm, w, h, kind, st)| (nm.clone(), H::medallion(*w, *h, *st, &H::toolbar_glyph(kind, *w, *h), &tr)))
-        .collect();
+    let imgs: Vec<(String, RgbaImage)> =
+        jobs.par_iter().map(|(nm, w, h, kind, st)| (nm.clone(), H::medallion(*w, *h, *st, &H::toolbar_glyph(kind, *w, *h), &tr))).collect();
     let mut n = 0;
     b.in_part("exact", |b| {
         for (nm, img) in &imgs {
@@ -303,12 +304,25 @@ pub fn metal_icons(b: &mut Builder) -> Result<()> {
 }
 
 const SLOT_LABELS: [(&str, &str); 20] = [
-    ("A_InvEar", "EAR"), ("A_InvNeck", "NECK"), ("A_InvHead", "HEAD"), ("A_InvFace", "FACE"),
-    ("A_InvChest", "CHEST"), ("A_InvSecondary", "OFF"), ("A_InvAboutBody", "BACK"),
-    ("A_InvArms", "ARMS"), ("A_InvShoulders", "SHLD"), ("A_InvWrist", "WRIST"),
-    ("A_InvWaist", "WAIST"), ("A_InvRange", "RANGE"), ("A_InvHands", "HANDS"),
-    ("A_InvRing", "RING"), ("A_InvLegs", "LEGS"), ("A_InvFeet", "FEET"),
-    ("A_InvPrimary", "MAIN"), ("A_InvAmmo", "AMMO"), ("A_InvCharm", "CHARM"),
+    ("A_InvEar", "EAR"),
+    ("A_InvNeck", "NECK"),
+    ("A_InvHead", "HEAD"),
+    ("A_InvFace", "FACE"),
+    ("A_InvChest", "CHEST"),
+    ("A_InvSecondary", "OFF"),
+    ("A_InvAboutBody", "BACK"),
+    ("A_InvArms", "ARMS"),
+    ("A_InvShoulders", "SHLD"),
+    ("A_InvWrist", "WRIST"),
+    ("A_InvWaist", "WAIST"),
+    ("A_InvRange", "RANGE"),
+    ("A_InvHands", "HANDS"),
+    ("A_InvRing", "RING"),
+    ("A_InvLegs", "LEGS"),
+    ("A_InvFeet", "FEET"),
+    ("A_InvPrimary", "MAIN"),
+    ("A_InvAmmo", "AMMO"),
+    ("A_InvCharm", "CHARM"),
     ("A_InvPowerSource", "POWER"),
 ];
 
@@ -323,7 +337,10 @@ pub fn metal_slots(b: &mut Builder) -> Result<()> {
         Some(g) => std::sync::Arc::new(H::Trim { metal: base.metal, gem: [g.0 as f32, g.1 as f32, g.2 as f32], tile: base.tile.clone() }),
         None => base,
     };
-    enum Job { Slot(Option<&'static str>), Sq(Frame, bool) }
+    enum Job {
+        Slot(Option<&'static str>),
+        Sq(Frame, bool),
+    }
     let mut jobs: Vec<(String, u32, u32, Job)> = vec![];
     let mut add = |b: &Builder, nm: String, j: Job| {
         if let Some(q) = b.rect(&nm) {
@@ -342,7 +359,9 @@ pub fn metal_slots(b: &mut Builder) -> Result<()> {
     add(b, "A_SpellGemHolder".into(), Job::Sq(Frame::Empty, false));
     // the game draws EMPTY hotbuttons with the Pressed art: both open frames
     for i in 1..=12 {
-        for (s, f) in [("Normal", Frame::Empty), ("Pressed", Frame::Empty), ("Flyby", Frame::Flyby), ("PressedFlyby", Frame::Flyby), ("Disabled", Frame::Disabled)] {
+        for (s, f) in
+            [("Normal", Frame::Empty), ("Pressed", Frame::Empty), ("Flyby", Frame::Flyby), ("PressedFlyby", Frame::Flyby), ("Disabled", Frame::Disabled)]
+        {
             add(b, format!("A_HotButton{i}{s}"), Job::Sq(f, false));
         }
     }
@@ -391,5 +410,9 @@ fn accent_c3(b: &Builder) -> H::C3 {
     let (r, g, bl) = crate::color::parse_hex(&b.recipe.palette.accent).unwrap_or(crate::color::DESIGN_ACCENT);
     let c = [r as f32, g as f32, bl as f32];
     let lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255.0;
-    if lum < 0.3 { H::lift(c, (0.3 - lum) / 0.3 * 0.5) } else { c }
+    if lum < 0.3 {
+        H::lift(c, (0.3 - lum) / 0.3 * 0.5)
+    } else {
+        c
+    }
 }

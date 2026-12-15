@@ -126,12 +126,8 @@ pub fn fill_rect_color(img: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, colo
 pub fn tint_titles(b: &mut Builder) -> Result<()> {
     let brightness = b.recipe.title_bars.brightness.clamp(0.1, 1.0);
     const KINDS: [&str; 5] = ["A_WindowTitle", "A_RoundedFrameTitle", "A_ChatWindowTitle", "A_ResizeTitle", "A_FiligreeFrameTitle"];
-    let mut names: Vec<String> = b
-        .anims
-        .keys()
-        .filter(|n| KINDS.iter().any(|k| n.starts_with(k)) && ["Left", "Middle", "Right"].iter().any(|e| n.ends_with(e)))
-        .cloned()
-        .collect();
+    let mut names: Vec<String> =
+        b.anims.keys().filter(|n| KINDS.iter().any(|k| n.starts_with(k)) && ["Left", "Middle", "Right"].iter().any(|e| n.ends_with(e))).cloned().collect();
     names.sort();
     let mut done = std::collections::HashSet::new();
     let mut n = 0;

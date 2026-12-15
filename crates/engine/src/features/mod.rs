@@ -6,27 +6,27 @@ use crate::recipe::Recipe;
 use anyhow::Result;
 
 pub mod bags;
-pub mod heraldry;
+pub mod buff_layouts;
 pub mod cursors;
+pub mod group;
+pub mod heraldry;
 pub mod layouts;
 pub mod liquid;
 pub mod materials;
 pub mod neon_base;
 pub mod neon_extras;
 pub mod neon_ui;
+pub mod orb;
 pub mod ornate;
-pub mod title_join;
 pub mod player_layouts;
 pub mod ring;
 pub mod spellbar;
 pub mod spellbar_motifs;
-pub mod buff_layouts;
-pub mod group;
-pub mod orb;
 pub mod spellbook;
-pub mod window_looks;
 pub mod tinted;
 pub mod tints;
+pub mod title_join;
+pub mod window_looks;
 pub mod windows;
 pub mod xml_colors;
 
@@ -47,11 +47,41 @@ pub fn pipeline(r: &Recipe) -> Vec<Step> {
 /// preview doesn't draw: bags, spellbook, layouts, menu art...).
 pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
     const SKIP: &[&str] = &[
-        "Inventory layout names", "Bag colors", "Inventory bag view", "Bank windows", "Compass", "Pet window width",
-        "% labels", "Pet HP numbers", "Player window stats layouts", "Galaxy spellbook", "Grimoire spellbook", "OG spellbook", "Spellbook page arrows", "Checkboxes", "Menu bar buttons",
-        "Difficulty selector", "Breathing borders", "Text colors", "Pet health bars", "Readable labels", "HUD layouts",
-        "Gauge colors", "Pressed button text", "Hotbutton text", "Ornate window borders", "Attack On label", "Spell bar", "Buff window layouts", "Group window", "AA window panel",
-        "Cursors", "Target ring", "Liquid gauge bars", "Toolbar icons", "Slider bars",
+        "Inventory layout names",
+        "Bag colors",
+        "Inventory bag view",
+        "Bank windows",
+        "Compass",
+        "Pet window width",
+        "% labels",
+        "Pet HP numbers",
+        "Player window stats layouts",
+        "Galaxy spellbook",
+        "Grimoire spellbook",
+        "OG spellbook",
+        "Spellbook page arrows",
+        "Checkboxes",
+        "Menu bar buttons",
+        "Difficulty selector",
+        "Breathing borders",
+        "Text colors",
+        "Pet health bars",
+        "Readable labels",
+        "HUD layouts",
+        "Gauge colors",
+        "Pressed button text",
+        "Hotbutton text",
+        "Ornate window borders",
+        "Attack On label",
+        "Spell bar",
+        "Buff window layouts",
+        "Group window",
+        "AA window panel",
+        "Cursors",
+        "Target ring",
+        "Liquid gauge bars",
+        "Toolbar icons",
+        "Slider bars",
     ];
     let mut steps: Vec<Step> = full_pipeline(r).into_iter().filter(|s| !SKIP.contains(&s.label)).collect();
     if r.gauges.liquid {
@@ -279,5 +309,21 @@ fn common(r: &Recipe, s: &mut Vec<Step>) {
 /// Recipe options the engine can build today (the app greys out the rest
 /// while features are being ported).
 pub fn implemented() -> Vec<&'static str> {
-    vec!["style", "palette", "background", "gauges.colors", "parts", "frames", "gauges.liquid", "cursors", "targetRing", "bags", "compass", "playerWindow", "spellbook", "hudLayouts", "windows"]
+    vec![
+        "style",
+        "palette",
+        "background",
+        "gauges.colors",
+        "parts",
+        "frames",
+        "gauges.liquid",
+        "cursors",
+        "targetRing",
+        "bags",
+        "compass",
+        "playerWindow",
+        "spellbook",
+        "hudLayouts",
+        "windows",
+    ]
 }

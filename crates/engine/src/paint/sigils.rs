@@ -7,19 +7,43 @@ use std::f32::consts::PI;
 
 /// Sigil ids with display names.
 pub const SIGILS: [(&str, &str); 16] = [
-    ("swords", "Crossed swords"), ("sun", "Sun"), ("shield", "Shield"), ("bow", "Bow"),
-    ("helm", "Horned helm"), ("leaf", "Leaf"), ("fist", "Fist"), ("lute", "Lute"),
-    ("daggers", "Daggers"), ("totem", "Totem"), ("skull", "Skull"), ("star", "Star"),
-    ("elements", "Elements"), ("eye", "Eye"), ("claws", "Claws"), ("axes", "Axes"),
+    ("swords", "Crossed swords"),
+    ("sun", "Sun"),
+    ("shield", "Shield"),
+    ("bow", "Bow"),
+    ("helm", "Horned helm"),
+    ("leaf", "Leaf"),
+    ("fist", "Fist"),
+    ("lute", "Lute"),
+    ("daggers", "Daggers"),
+    ("totem", "Totem"),
+    ("skull", "Skull"),
+    ("star", "Star"),
+    ("elements", "Elements"),
+    ("eye", "Eye"),
+    ("claws", "Claws"),
+    ("axes", "Axes"),
 ];
 
 /// The sigil each Heraldry class used.
 pub fn class_sigil(class: &str) -> Option<&'static str> {
     let m = [
-        ("warrior", "swords"), ("cleric", "sun"), ("paladin", "shield"), ("ranger", "bow"),
-        ("shadowknight", "helm"), ("druid", "leaf"), ("monk", "fist"), ("bard", "lute"),
-        ("rogue", "daggers"), ("shaman", "totem"), ("necromancer", "skull"), ("wizard", "star"),
-        ("magician", "elements"), ("enchanter", "eye"), ("beastlord", "claws"), ("berserker", "axes"),
+        ("warrior", "swords"),
+        ("cleric", "sun"),
+        ("paladin", "shield"),
+        ("ranger", "bow"),
+        ("shadowknight", "helm"),
+        ("druid", "leaf"),
+        ("monk", "fist"),
+        ("bard", "lute"),
+        ("rogue", "daggers"),
+        ("shaman", "totem"),
+        ("necromancer", "skull"),
+        ("wizard", "star"),
+        ("magician", "elements"),
+        ("enchanter", "eye"),
+        ("beastlord", "claws"),
+        ("berserker", "axes"),
     ];
     m.iter().find(|(k, _)| *k == class).map(|(_, v)| *v)
 }
@@ -75,7 +99,14 @@ fn draw(d: &mut D, name: &str) {
             for i in 0..16 {
                 let a = i as f32 * PI / 8.0;
                 let (l, w) = if i % 2 == 0 { (0.46, 0.07) } else { (0.36, 0.05) };
-                d.poly(&[(0.5 + 0.2 * (a - w * 2.0).cos(), 0.5 + 0.2 * (a - w * 2.0).sin()), (0.5 + l * a.cos(), 0.5 + l * a.sin()), (0.5 + 0.2 * (a + w * 2.0).cos(), 0.5 + 0.2 * (a + w * 2.0).sin())], true);
+                d.poly(
+                    &[
+                        (0.5 + 0.2 * (a - w * 2.0).cos(), 0.5 + 0.2 * (a - w * 2.0).sin()),
+                        (0.5 + l * a.cos(), 0.5 + l * a.sin()),
+                        (0.5 + 0.2 * (a + w * 2.0).cos(), 0.5 + 0.2 * (a + w * 2.0).sin()),
+                    ],
+                    true,
+                );
             }
             d.ell(0.5, 0.5, 0.22, 0.22, true);
             d.ell(0.5, 0.5, 0.15, 0.15, false);
@@ -181,7 +212,14 @@ fn draw(d: &mut D, name: &str) {
             for i in 0..8 {
                 let a = i as f32 * PI / 4.0 - PI / 2.0;
                 let l = if i % 2 == 0 { 0.46 } else { 0.30 };
-                d.poly(&[(0.5 + 0.10 * (a - 0.6).cos(), 0.5 + 0.10 * (a - 0.6).sin()), (0.5 + l * a.cos(), 0.5 + l * a.sin()), (0.5 + 0.10 * (a + 0.6).cos(), 0.5 + 0.10 * (a + 0.6).sin())], true);
+                d.poly(
+                    &[
+                        (0.5 + 0.10 * (a - 0.6).cos(), 0.5 + 0.10 * (a - 0.6).sin()),
+                        (0.5 + l * a.cos(), 0.5 + l * a.sin()),
+                        (0.5 + 0.10 * (a + 0.6).cos(), 0.5 + 0.10 * (a + 0.6).sin()),
+                    ],
+                    true,
+                );
             }
             d.ell(0.5, 0.5, 0.12, 0.12, true);
             d.ring(0.5, 0.5, 0.40, 0.02);

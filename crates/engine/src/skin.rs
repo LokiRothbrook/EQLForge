@@ -65,14 +65,7 @@ impl SkinFs {
             }
             files.insert(name.to_ascii_lowercase(), name);
         }
-        Ok(SkinFs {
-            src: src.to_path_buf(),
-            files,
-            xml: HashMap::new(),
-            tex: HashMap::new(),
-            new_files: BTreeMap::new(),
-            removed: vec![],
-        })
+        Ok(SkinFs { src: src.to_path_buf(), files, xml: HashMap::new(), tex: HashMap::new(), new_files: BTreeMap::new(), removed: vec![] })
     }
 
     pub fn exists(&self, name: &str) -> bool {
@@ -263,10 +256,7 @@ pub fn check_target(dst: &Path) -> Result<()> {
     if dst.exists() {
         let empty = std::fs::read_dir(dst)?.next().is_none();
         if !empty && !dst.join(MARKER).exists() {
-            bail!(
-                "'{}' already exists and was not made by EQL Forge; pick another name so it isn't overwritten",
-                name
-            );
+            bail!("'{}' already exists and was not made by EQL Forge; pick another name so it isn't overwritten", name);
         }
     }
     Ok(())

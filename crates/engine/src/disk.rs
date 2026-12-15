@@ -25,7 +25,11 @@ static MOUNT: RwLock<Option<Mount>> = RwLock::new(None);
 
 fn key(p: &Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
-    if s.len() > 1 { s.trim_end_matches('/').to_string() } else { s }
+    if s.len() > 1 {
+        s.trim_end_matches('/').to_string()
+    } else {
+        s
+    }
 }
 
 impl Mount {

@@ -15,11 +15,21 @@ use image::{Rgba, RgbaImage};
 use std::path::Path;
 
 pub const DEFAULT_COLORS: [Rgb; 12] = [
-    (168, 85, 255), (255, 70, 214), (40, 200, 255), (52, 232, 178),
-    (255, 184, 48), (255, 46, 110), (70, 110, 255), (160, 255, 60),
-    (255, 128, 48), (206, 150, 255), (40, 230, 230), (255, 120, 170),
+    (168, 85, 255),
+    (255, 70, 214),
+    (40, 200, 255),
+    (52, 232, 178),
+    (255, 184, 48),
+    (255, 46, 110),
+    (70, 110, 255),
+    (160, 255, 60),
+    (255, 128, 48),
+    (206, 150, 255),
+    (40, 230, 230),
+    (255, 120, 170),
 ];
-const PARTS: [&str; 12] = ["TopLeft", "Top", "TopRight", "RightTop", "Right", "RightBottom", "BottomRight", "Bottom", "BottomLeft", "LeftTop", "Left", "LeftBottom"];
+const PARTS: [&str; 12] =
+    ["TopLeft", "Top", "TopRight", "RightTop", "Right", "RightBottom", "BottomRight", "Bottom", "BottomLeft", "LeftTop", "Left", "LeftBottom"];
 const BAGTEX: &str = "eqlf_bagcols.tga";
 const S: i64 = 36;
 const INV_W: i64 = 4 * 2 + 11 * (S + 5) + S + 4 + 115 + 10 + 8;
@@ -132,7 +142,16 @@ type FlowBag = (usize, Box<dyn Fn(usize) -> String>, usize);
 
 /// A bordered frame with all bags' slots in one continuous, color-tinted flow.
 #[allow(clippy::too_many_arguments)]
-fn framed_flow(name: &str, bags: &[FlowBag], nl: &str, s: i64, loc: (i64, i64), size: (i64, i64), prefix: &str, sets: (usize, usize)) -> (String, Vec<String>, usize) {
+fn framed_flow(
+    name: &str,
+    bags: &[FlowBag],
+    nl: &str,
+    s: i64,
+    loc: (i64, i64),
+    size: (i64, i64),
+    prefix: &str,
+    sets: (usize, usize),
+) -> (String, Vec<String>, usize) {
     let (scrollbar, border) = (18, 2);
     let (fx, fy) = loc;
     let (fw, fh) = size;
@@ -198,7 +217,11 @@ fn readable(c: Rgb) -> Rgb {
         return c;
     }
     let l = (0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32) / 255.0;
-    if l < 0.5 { ops::lerp_rgb(c, (255, 255, 255), ((0.5 - l) / 0.5 * 0.6).min(0.45)) } else { c }
+    if l < 0.5 {
+        ops::lerp_rgb(c, (255, 255, 255), ((0.5 - l) / 0.5 * 0.6).min(0.45))
+    } else {
+        c
+    }
 }
 
 fn scale(c: Rgb, k: f32) -> Rgb {
@@ -223,13 +246,21 @@ pub fn assets(b: &mut Builder) -> Result<()> {
             ops::blit(&mut tex, &frame_part(part, c, dim), x0 + p as i64 * 3, y0);
         }
         let d = scale(c, 0.5);
-        let bg = Sq { fill: Some([10, 5, 18, 150]), border: Some([d.0, d.1, d.2, 230]), bw: 1.6, brackets: Some([c.0, c.1, c.2, 255]), blen: 4.0, ..Default::default() };
+        let bg = Sq {
+            fill: Some([10, 5, 18, 150]),
+            border: Some([d.0, d.1, d.2, 230]),
+            bw: 1.6,
+            brackets: Some([c.0, c.1, c.2, 255]),
+            blen: 4.0,
+            ..Default::default()
+        };
         ops::blit(&mut tex, &frame_square(36, 36, &bg), x0, y0 + 4);
         let f = scale(c, 0.30);
         let e = scale(c, 0.75);
         // border only: the bag's color on the edge, a plain dark inside
         let inside = if border_only { [10, 8, 12, 190] } else { [f.0, f.1, f.2, 200] };
-        let fill = Sq { fill: Some(inside), border: Some([e.0, e.1, e.2, 255]), bw: 1.6, brackets: Some([c.0, c.1, c.2, 255]), blen: 4.0, ..Default::default() };
+        let fill =
+            Sq { fill: Some(inside), border: Some([e.0, e.1, e.2, 255]), bw: 1.6, brackets: Some([c.0, c.1, c.2, 255]), blen: 4.0, ..Default::default() };
         ops::blit(&mut tex, &frame_square(36, 36, &fill), x0, y0 + 44);
     }
     b.register_texture(BAGTEX, tex, false)?;
@@ -344,7 +375,9 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
     let bar: Vec<(String, usize)> = (0..12).map(|i| (format!("inventory/Equip {}", 23 + i), i + 1)).collect();
     let (bar_defs, bar_cols) = bag_columns("EF_WIB", &bar, nl, &cols, 0, bar_s + 5, 4, 4, bar_s);
     let top = 4 + col_height(bar_s, 0) + 6;
-    let bags: Vec<FlowBag> = (0..12).map(|i| (i + 1, Box::new(move |k| inv_bag_eq(23 + i, k)) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
+    let bags: Vec<FlowBag> = (0..12)
+        .map(|i| (i + 1, Box::new(move |k| inv_bag_eq(23 + i, k)) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize))
+        .collect();
     let gs = grid_slot_for(bar_w, 1);
     let (grid, gpieces, nslots) = framed_flow("EF_WIGrid", &bags, nl, gs, (4, top), (bar_w, used_h - top), "EF_WIG", (0, 12));
     let mut pieces: Vec<String> = bar_cols.iter().map(|c| format!("Screen:{c}")).collect();
@@ -381,7 +414,11 @@ pub fn inventory(b: &mut Builder) -> Result<()> {
         let nb = body.replacen("<Pages>Page:IW_InvPage</Pages>", &pages, 1);
         x.put_body("IW_Subwindows", &nb);
     }
-    b.say(format!("inventory: {} with a Bags tab ({nslots} slots){}", if legacy { "the game's own window" } else { "default layout" }, if preview { " and a Bank preview tab" } else { "" }));
+    b.say(format!(
+        "inventory: {} with a Bags tab ({nslots} slots){}",
+        if legacy { "the game's own window" } else { "default layout" },
+        if preview { " and a Bank preview tab" } else { "" }
+    ));
     Ok(())
 }
 
@@ -391,7 +428,17 @@ fn default_layout(x: &mut XFile) {
     x.set_size("InventoryWindow", INV_W, 495);
     x.set("IW_Subwindows", "BottomAnchorOffset", 4);
     x.set_size("InvSlot23", 0, 0);
-    for tag in ["AutoStretch", "TopAnchorToTop", "BottomAnchorToTop", "LeftAnchorToLeft", "RightAnchorToLeft", "TopAnchorOffset", "BottomAnchorOffset", "LeftAnchorOffset", "RightAnchorOffset"] {
+    for tag in [
+        "AutoStretch",
+        "TopAnchorToTop",
+        "BottomAnchorToTop",
+        "LeftAnchorToLeft",
+        "RightAnchorToLeft",
+        "TopAnchorOffset",
+        "BottomAnchorOffset",
+        "LeftAnchorOffset",
+        "RightAnchorOffset",
+    ] {
         x.remove("IW_Slots", tag);
     }
     x.set_loc("IW_Slots", 0, 0);
@@ -403,7 +450,14 @@ fn default_layout(x: &mut XFile) {
     // full names, Done on its own at the right
     x.set_size("InventoryWindow", INV_W, 495 + BTN_ROW);
     x.set("IW_Subwindows", "BottomAnchorOffset", 4 + BTN_ROW);
-    let buttons = [("IW_FacePick", "Appearance", 78), ("IW_Skills", "Skills", 52), ("IW_AltAdvBtn", "Alternate Advancement", 136), ("IW_Achievements", "Achievements", 90), ("IW_Collections", "Collections", 80), ("IW_FindItemButton", "Find Items", 74)];
+    let buttons = [
+        ("IW_FacePick", "Appearance", 78),
+        ("IW_Skills", "Skills", 52),
+        ("IW_AltAdvBtn", "Alternate Advancement", 136),
+        ("IW_Achievements", "Achievements", 90),
+        ("IW_Collections", "Collections", 80),
+        ("IW_FindItemButton", "Find Items", 74),
+    ];
     let mut left = 2;
     for (it, text, w) in buttons {
         if !x.has(it) {
@@ -419,7 +473,8 @@ fn default_layout(x: &mut XFile) {
     let dx = ((INV_W - 10 - 115) - (STOCK_INV_W - 10 - 115)) / 2;
     for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage"] {
         let Some(body) = x.body(pg) else { continue };
-        let items: Vec<String> = regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
+        let items: Vec<String> =
+            regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
         for it in items {
             if it.starts_with("NN_") || it.starts_with("EF_") || !x.has(&it) {
                 continue;
@@ -457,7 +512,8 @@ fn legacy_wider(x: &mut XFile, tabs: i64) -> i64 {
             let (pw, ph): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
             x.set_size(pg, pw + dw, ph);
         }
-        let items: Vec<String> = regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
+        let items: Vec<String> =
+            regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
         for it in items {
             if it.starts_with("EF_") || !x.has(&it) {
                 continue;
@@ -483,7 +539,12 @@ fn bank_controls(x: &mut XFile, p: &str, client_w: i64, y1: i64) {
             x.set(&it, "TextOffsetX", 24);
         }
     }
-    let row2 = [(format!("{p}_AltStorageButton"), 100), (format!("{p}_FindItemButton"), 100), (format!("{p}_DragonHoard"), 130), (format!("{p}_TradeskillDepot"), 140)];
+    let row2 = [
+        (format!("{p}_AltStorageButton"), 100),
+        (format!("{p}_FindItemButton"), 100),
+        (format!("{p}_DragonHoard"), 130),
+        (format!("{p}_TradeskillDepot"), 140),
+    ];
     let row2_end = 6 + row2.iter().map(|r| r.1).sum::<i64>() + 6 * (row2.len() as i64 - 1);
     let change_x = 6 + 3 * 96 + 92 + 6;
     for (it, xx, w) in [(format!("{p}_ChangeButton"), change_x, row2_end - change_x), (format!("{p}_AutoButton"), right - 100, 100)] {
@@ -508,7 +569,17 @@ fn bank_controls(x: &mut XFile, p: &str, client_w: i64, y1: i64) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn bank_window(b: &mut Builder, file: &str, screen: &str, pfx: &str, n_bags: usize, grid: Option<(i64, i64)>, banker: &str, ctl: &str, hidden: &[String]) -> Result<()> {
+fn bank_window(
+    b: &mut Builder,
+    file: &str,
+    screen: &str,
+    pfx: &str,
+    n_bags: usize,
+    grid: Option<(i64, i64)>,
+    banker: &str,
+    ctl: &str,
+    hidden: &[String],
+) -> Result<()> {
     let cols = bank_colors(b);
     let sizes = b.recipe.bags.bank.clone();
     let x = b.fs.xml(file)?;
@@ -538,8 +609,11 @@ fn bank_window(b: &mut Builder, file: &str, screen: &str, pfx: &str, n_bags: usi
     bank_controls(x, ctl, w - 10, y1);
     let bar: Vec<(String, usize)> = (0..n_bags).map(|i| (format!("inventory/Bank {i}"), i + 1)).collect();
     let (bar_defs, bar_cols) = bag_columns(&format!("{pfx}B"), &bar, nl, &cols, BANK_BASE, pitch, x0, cy, S);
-    let bags: Vec<FlowBag> = (0..n_bags).map(|i| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize)).collect();
-    let (g, gp, n) = framed_flow(&format!("{pfx}Grid"), &bags, nl, grid_s, (x0, scroll_y), (w - 2 * x0 - 12, scroll_h), &format!("{pfx}G"), (BANK_BASE, BANK_SLOTS));
+    let bags: Vec<FlowBag> = (0..n_bags)
+        .map(|i| (i + 1, Box::new(move |k| format!("inventory/Bank {i}/{k}")) as Box<dyn Fn(usize) -> String>, sizes.get(i).copied().unwrap_or(0) as usize))
+        .collect();
+    let (g, gp, n) =
+        framed_flow(&format!("{pfx}Grid"), &bags, nl, grid_s, (x0, scroll_y), (w - 2 * x0 - 12, scroll_h), &format!("{pfx}G"), (BANK_BASE, BANK_SLOTS));
     x.insert_before_item(screen, &(bar_defs + &g));
     for c in bar_cols {
         x.add_piece(screen, &format!("Screen:{c}"));

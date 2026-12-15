@@ -30,10 +30,22 @@ pub const METALS: [(&str, &str, [Rgb; 4]); 12] = [
 /// The metal each Heraldry class used.
 pub fn class_metal(class: &str) -> Option<&'static str> {
     let m = [
-        ("warrior", "steel"), ("cleric", "gold"), ("paladin", "silver"), ("ranger", "bronze"),
-        ("shadowknight", "darkiron"), ("druid", "verdigris"), ("monk", "brass"), ("bard", "gold"),
-        ("rogue", "gunmetal"), ("shaman", "bone"), ("necromancer", "bone"), ("wizard", "silver"),
-        ("magician", "copper"), ("enchanter", "moonsilver"), ("beastlord", "bone"), ("berserker", "rust"),
+        ("warrior", "steel"),
+        ("cleric", "gold"),
+        ("paladin", "silver"),
+        ("ranger", "bronze"),
+        ("shadowknight", "darkiron"),
+        ("druid", "verdigris"),
+        ("monk", "brass"),
+        ("bard", "gold"),
+        ("rogue", "gunmetal"),
+        ("shaman", "bone"),
+        ("necromancer", "bone"),
+        ("wizard", "silver"),
+        ("magician", "copper"),
+        ("enchanter", "moonsilver"),
+        ("beastlord", "bone"),
+        ("berserker", "rust"),
     ];
     m.iter().find(|(k, _)| *k == class).map(|(_, v)| *v)
 }
@@ -189,7 +201,13 @@ pub fn gem(size: u32, color: C3, glow: f32, m: &Metal, bezel: bool) -> RgbaImage
             }
         }
     }
-    let dome: Vec<f32> = r.iter().map(|&r| { let rr = r / rg; (1.0 - rr * rr).clamp(0.0, 1.0).sqrt() * s as f32 * 0.25 }).collect();
+    let dome: Vec<f32> = r
+        .iter()
+        .map(|&r| {
+            let rr = r / rg;
+            (1.0 - rr * rr).clamp(0.0, 1.0).sqrt() * s as f32 * 0.25
+        })
+        .collect();
     let (diff, spec) = shade(&dome, s, s, 1.0);
     let deep = [color[0] * 0.28, color[1] * 0.28, color[2] * 0.28];
     for y in 0..s {
@@ -528,7 +546,15 @@ pub fn glyph_layer(w: u32, h: u32, mask: &[f32], ink: Ink, t: &Trim) -> RgbaImag
         Ink::Color(c, g) => {
             let hl = ops::blur_plane(mask, bw, bh, kf * 0.6, false);
             let (diff, spec) = shade(&hl, bw, bh, 3.0);
-            ((0..bw * bh).map(|i| { let s = 180.0 * spec[i].powi(30); c.map(|v| v * (0.7 + 0.35 * diff[i]) + s) }).collect(), g)
+            (
+                (0..bw * bh)
+                    .map(|i| {
+                        let s = 180.0 * spec[i].powi(30);
+                        c.map(|v| v * (0.7 + 0.35 * diff[i]) + s)
+                    })
+                    .collect(),
+                g,
+            )
         }
     };
     let mut out = vec![[0f32; 4]; bw * bh];

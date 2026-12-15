@@ -480,7 +480,12 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
     let styled = b.recipe.spellbook.style != "stock";
     if styled {
         let mut book = RgbaImage::new(512, 363);
-        for (f, cx, cy, ww, hh, tx, ty) in [("default_spellbook01.tga", 0, 0, 256, 256, 0, 0), ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0), ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1), ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1)] {
+        for (f, cx, cy, ww, hh, tx, ty) in [
+            ("default_spellbook01.tga", 0, 0, 256, 256, 0, 0),
+            ("default_spellbook02.tga", 256, 0, 256, 256, 0, 0),
+            ("default_spellbook03.tga", 0, 256, 256, 107, 0, 1),
+            ("default_spellbook04.tga", 256, 256, 255, 107, 1, 1),
+        ] {
             if let Some(t) = b.fs.texture(f) {
                 let p = ops::crop(&t.img, tx, ty, ww, hh);
                 ops::blit(&mut book, &p, cx, cy);
@@ -491,14 +496,35 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
     }
     // sample spells where the spell buttons and names sit
     let rects = b.fs.xml("EQUI_SpellBookWnd.xml").map(|x| crate::features::spellbook::layout_of(&x.t)).unwrap_or_default();
-    let names = ["Minor Healing", "Flame Lick", "Gate", "Root", "Spirit of Wolf", "Shielding", "Lull", "Invisibility", "Bind Affinity", "Levitate", "Fear", "Snare", "Clarity", "Sense Heading", "Courage", "Strengthen"];
+    let names = [
+        "Minor Healing",
+        "Flame Lick",
+        "Gate",
+        "Root",
+        "Spirit of Wolf",
+        "Shielding",
+        "Lull",
+        "Invisibility",
+        "Bind Affinity",
+        "Levitate",
+        "Fear",
+        "Snare",
+        "Clarity",
+        "Sense Heading",
+        "Courage",
+        "Strengthen",
+    ];
     let tints: [Rgb; 6] = [(200, 60, 50), (60, 120, 220), (90, 180, 80), (200, 160, 50), (150, 80, 200), (60, 180, 180)];
-    let text_c = b.fs.xml("EQUI_SpellBookWnd.xml").ok().and_then(|x| {
-        let body = x.body("SBW_SpellName0")?;
-        let r = regex::Regex::new(r"<R>(\d+)</R>\s*<G>(\d+)</G>\s*<B>(\d+)</B>").unwrap();
-        let c = r.captures(&body)?;
-        Some((c[1].parse().ok()?, c[2].parse().ok()?, c[3].parse().ok()?))
-    }).unwrap_or((240, 240, 240));
+    let text_c =
+        b.fs.xml("EQUI_SpellBookWnd.xml")
+            .ok()
+            .and_then(|x| {
+                let body = x.body("SBW_SpellName0")?;
+                let r = regex::Regex::new(r"<R>(\d+)</R>\s*<G>(\d+)</G>\s*<B>(\d+)</B>").unwrap();
+                let c = r.captures(&body)?;
+                Some((c[1].parse().ok()?, c[2].parse().ok()?, c[3].parse().ok()?))
+            })
+            .unwrap_or((240, 240, 240));
     let mut i = 0;
     for (name, &(x, y, ww, hh)) in &rects {
         let Some(n) = name.strip_prefix("SBW_Spell").and_then(|v| v.parse::<usize>().ok()) else { continue };
@@ -544,7 +570,24 @@ fn og_book_scene(b: &mut Builder) -> RgbaImage {
         }
     }
     let rects = b.fs.xml("EQUI_SpellBookWnd.xml").map(|x| crate::features::spellbook::layout_of(&x.t)).unwrap_or_default();
-    let names = ["Minor Healing", "Flame Lick", "Gate", "Root", "Spirit of Wolf", "Shielding", "Lull", "Invisibility", "Bind Affinity", "Levitate", "Fear", "Snare", "Clarity", "Sense Heading", "Courage", "Strengthen"];
+    let names = [
+        "Minor Healing",
+        "Flame Lick",
+        "Gate",
+        "Root",
+        "Spirit of Wolf",
+        "Shielding",
+        "Lull",
+        "Invisibility",
+        "Bind Affinity",
+        "Levitate",
+        "Fear",
+        "Snare",
+        "Clarity",
+        "Sense Heading",
+        "Courage",
+        "Strengthen",
+    ];
     let tints: [Rgb; 6] = [(200, 60, 50), (60, 120, 220), (90, 180, 80), (200, 160, 50), (150, 80, 200), (60, 180, 180)];
     let slot = piece(b, "A_RecessedBox", 0);
     let mut i = 0;
@@ -577,7 +620,9 @@ fn og_book_scene(b: &mut Builder) -> RgbaImage {
         }
     }
     // the controls under the book
-    for (k, anim) in [("SBW_PageDown_Button", "EQLF_OGArrowLeftNormal"), ("SBW_PageUp_Button", "EQLF_OGArrowRightNormal"), ("SBW_ActionsButton", "A_EQActionsBtnNormal")] {
+    for (k, anim) in
+        [("SBW_PageDown_Button", "EQLF_OGArrowLeftNormal"), ("SBW_PageUp_Button", "EQLF_OGArrowRightNormal"), ("SBW_ActionsButton", "A_EQActionsBtnNormal")]
+    {
         if let (Some(&(x, y, ww, hh)), Some(p)) = (rects.get(k), piece(b, anim, 0)) {
             ops::over_at(&mut w, &ops::resize(&p, ww as u32, hh as u32), x, y);
         }

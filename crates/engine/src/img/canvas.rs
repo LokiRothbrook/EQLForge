@@ -84,9 +84,7 @@ impl Canvas {
 
     pub fn ellipse(&mut self, b: [f32; 4], fill: Option<[u8; 4]>, outline: Option<[u8; 4]>, width: f32) {
         let (x0, y0, x1, y1) = (b[0], b[1], b[2] + 1.0, b[3] + 1.0);
-        let oval = |x0: f32, y0: f32, x1: f32, y1: f32| {
-            tiny_skia::Rect::from_ltrb(x0, y0, x1, y1).and_then(|r| PathBuilder::from_oval(r))
-        };
+        let oval = |x0: f32, y0: f32, x1: f32, y1: f32| tiny_skia::Rect::from_ltrb(x0, y0, x1, y1).and_then(|r| PathBuilder::from_oval(r));
         if let Some(f) = fill {
             if let Some(p) = oval(x0, y0, x1, y1) {
                 self.pm.fill_path(&p, &paint(f), FillRule::Winding, Transform::identity(), None);
@@ -186,8 +184,7 @@ impl Canvas {
         let w = self.pm.width();
         let px = self.pm.pixels_mut();
         for (x, y, p) in img.enumerate_pixels() {
-            px[(y * w + x) as usize] =
-                tiny_skia::ColorU8::from_rgba(p[0], p[1], p[2], p[3]).premultiply();
+            px[(y * w + x) as usize] = tiny_skia::ColorU8::from_rgba(p[0], p[1], p[2], p[3]).premultiply();
         }
     }
 
@@ -203,12 +200,7 @@ impl Canvas {
         let (w, h) = (self.pm.width() as usize, self.pm.height() as usize);
         let mut pm = Vec::with_capacity(w * h * 4);
         for p in self.pm.pixels() {
-            pm.extend_from_slice(&[
-                p.red() as f32 / 255.0,
-                p.green() as f32 / 255.0,
-                p.blue() as f32 / 255.0,
-                p.alpha() as f32 / 255.0,
-            ]);
+            pm.extend_from_slice(&[p.red() as f32 / 255.0, p.green() as f32 / 255.0, p.blue() as f32 / 255.0, p.alpha() as f32 / 255.0]);
         }
         ops::box_down_premul(&pm, w, h, self.k as usize)
     }

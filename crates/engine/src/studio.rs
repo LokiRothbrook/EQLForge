@@ -99,10 +99,7 @@ pub fn bar_defaults(recipe: &Recipe) -> Vec<String> {
 
 /// The four tones (dark to highlight) of each metal choice, for swatches.
 pub fn metal_tones(recipe: &Recipe, choices: &[String]) -> Vec<Vec<String>> {
-    choices
-        .iter()
-        .map(|c| recipe.metal_tones(c).iter().map(|t| to_hex((t[0].round() as u8, t[1].round() as u8, t[2].round() as u8))).collect())
-        .collect()
+    choices.iter().map(|c| recipe.metal_tones(c).iter().map(|t| to_hex((t[0].round() as u8, t[1].round() as u8, t[2].round() as u8))).collect()).collect()
 }
 
 #[derive(Serialize)]
@@ -125,7 +122,13 @@ pub fn background_tiles(recipe: &Recipe) -> Vec<BackgroundTile> {
         remap.remap_image(&mut img, |_, _| true);
         thumb(&img)
     };
-    let mut v = vec![BackgroundTile { id: "plain".into(), label: "Plain".into(), desc: "A flat color that matches your palette".into(), seed: 0, thumb: tile(N::paint_plain(0, bright)) }];
+    let mut v = vec![BackgroundTile {
+        id: "plain".into(),
+        label: "Plain".into(),
+        desc: "A flat color that matches your palette".into(),
+        seed: 0,
+        thumb: tile(N::paint_plain(0, bright)),
+    }];
     let presets = N::nebula_presets();
     let imgs: Vec<RgbaImage> = presets.par_iter().map(|p| N::paint_background(1024, 0, p.seed, bright, &p.look)).collect();
     for (p, img) in presets.iter().zip(imgs) {
@@ -147,7 +150,11 @@ pub struct RingInfo {
 }
 
 pub fn ring_list() -> Vec<RingInfo> {
-    let mut v = vec![RingInfo { id: "stock".into(), label: "Game's own".into() }, RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() }, RingInfo { id: "halo".into(), label: "Halo (con-colored disc, beaded rim)".into() }];
+    let mut v = vec![
+        RingInfo { id: "stock".into(), label: "Game's own".into() },
+        RingInfo { id: "plasma".into(), label: "Neon plasma (con colored)".into() },
+        RingInfo { id: "halo".into(), label: "Halo (con-colored disc, beaded rim)".into() },
+    ];
     for (k, l, _, _) in crate::features::ring::CLASS_RINGS {
         v.push(RingInfo { id: format!("class:{k}"), label: l.into() });
     }

@@ -189,7 +189,9 @@ fn valid_snapshot_id(id: &str) -> bool {
 /// A settings file EQL Forge backs up, given relative to the game folder.
 fn known_config_file(game: &Path, rel: &str) -> bool {
     crate::skin::safe_rel(rel)
-        && config_files(game).iter().any(|f| f.strip_prefix(game).map(|r| r.to_string_lossy().replace('\\', "/").eq_ignore_ascii_case(&rel.replace('\\', "/"))).unwrap_or(false))
+        && config_files(game)
+            .iter()
+            .any(|f| f.strip_prefix(game).map(|r| r.to_string_lossy().replace('\\', "/").eq_ignore_ascii_case(&rel.replace('\\', "/"))).unwrap_or(false))
 }
 
 pub fn delete_snapshot(game: &Path, id: &str) -> Result<()> {
@@ -389,7 +391,9 @@ pub fn skin_users(game: &Path, skin: &str) -> Vec<(String, String)> {
         .filter(|(_, f)| {
             let Ok(raw) = std::fs::read(game.join(f)) else { return false };
             let text: String = raw.iter().map(|&c| c as char).collect();
-            parse_ini(&text).iter().any(|e| e.section.eq_ignore_ascii_case("Main") && e.key.eq_ignore_ascii_case("UISkin") && e.value.trim().eq_ignore_ascii_case(skin))
+            parse_ini(&text)
+                .iter()
+                .any(|e| e.section.eq_ignore_ascii_case("Main") && e.key.eq_ignore_ascii_case("UISkin") && e.value.trim().eq_ignore_ascii_case(skin))
         })
         .collect()
 }
@@ -425,7 +429,8 @@ pub fn switch_skin(game: &Path, files: &[String], to: &str) -> Result<usize> {
 }
 
 /// The windows whose layouts EQL Forge replaces, with their layout count.
-pub const LAYOUT_WINDOWS: [(&str, usize); 5] = [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3), ("BuffWindow", 18), ("ShortDurationBuffWindow", 18)];
+pub const LAYOUT_WINDOWS: [(&str, usize); 5] =
+    [("PlayerWindow", 7), ("TargetWindow", 7), ("PetInfoWindow", 3), ("BuffWindow", 18), ("ShortDurationBuffWindow", 18)];
 
 /// For the given UI files: forget the saved sizes of the player, target,
 /// pet, buff and song windows (every layout), so they open at the size the skin gives them,
@@ -444,10 +449,8 @@ pub fn reset_window_layouts(game: &Path, skin: &str, files: &[String]) -> Result
         return Ok(0);
     }
     create_snapshot(game, &format!("Before resetting window sizes for {skin}"), true)?;
-    let sections: Vec<String> = LAYOUT_WINDOWS
-        .iter()
-        .flat_map(|(w, n)| (0..*n).map(move |i| if i == 0 { w.to_string() } else { format!("{w}_{i}") }))
-        .collect();
+    let sections: Vec<String> =
+        LAYOUT_WINDOWS.iter().flat_map(|(w, n)| (0..*n).map(move |i| if i == 0 { w.to_string() } else { format!("{w}_{i}") })).collect();
     let picks: Vec<IniEntry> = LAYOUT_WINDOWS.iter().map(|(w, _)| IniEntry { section: skin.to_string(), key: w.to_string(), value: "0".into() }).collect();
     let mut changed = 0;
     for f in files {
@@ -525,11 +528,7 @@ pub fn game_running() -> bool {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("pgrep")
-            .args(["-if", "eqgame.exe"])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
+        std::process::Command::new("pgrep").args(["-if", "eqgame.exe"]).output().map(|o| o.status.success()).unwrap_or(false)
     }
     #[cfg(target_arch = "wasm32")]
     false
@@ -559,11 +558,14 @@ mod tests {
     #[test]
     fn ini_edit_keeps_formatting() {
         let t = "[Defaults]\r\nSound=1\r\n; note\r\nUIScale=0\r\n\r\n[Other]\r\nA=1\r\n";
-        let n = set_ini_values(t, &[
-            IniEntry { section: "Defaults".into(), key: "uiscale".into(), value: "2".into() },
-            IniEntry { section: "Defaults".into(), key: "New".into(), value: "x".into() },
-            IniEntry { section: "Fresh".into(), key: "K".into(), value: "v".into() },
-        ]);
+        let n = set_ini_values(
+            t,
+            &[
+                IniEntry { section: "Defaults".into(), key: "uiscale".into(), value: "2".into() },
+                IniEntry { section: "Defaults".into(), key: "New".into(), value: "x".into() },
+                IniEntry { section: "Fresh".into(), key: "K".into(), value: "v".into() },
+            ],
+        );
         assert_eq!(n, "[Defaults]\r\nSound=1\r\n; note\r\nUIScale=2\r\nNew=x\r\n\r\n[Other]\r\nA=1\r\n[Fresh]\r\nK=v\r\n");
         let e = parse_ini(&n);
         assert!(e.contains(&IniEntry { section: "Other".into(), key: "A".into(), value: "1".into() }));

@@ -116,7 +116,16 @@ pub struct CursorColors {
 }
 
 pub fn neon_colors() -> CursorColors {
-    CursorColors { arrow_fill: (30, 11, 56), line: N::NEON_LT, glow: N::NEON, attack_fill: (120, 18, 92), attack_line: N::HOT_LT, attack_glow: N::HOT, dark: (14, 5, 28), glow_amount: 0.9 }
+    CursorColors {
+        arrow_fill: (30, 11, 56),
+        line: N::NEON_LT,
+        glow: N::NEON,
+        attack_fill: (120, 18, 92),
+        attack_line: N::HOT_LT,
+        attack_glow: N::HOT,
+        dark: (14, 5, 28),
+        glow_amount: 0.9,
+    }
 }
 
 /// Every cursor the game uses: (file stem, hotspot, image).
@@ -167,15 +176,40 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
 
 /// The weapon each class's attack cursor carried in Heraldry.
 pub const WEAPONS: [(&str, &str); 14] = [
-    ("sword", "Sword"), ("rapier", "Rapier"), ("greatsword", "Greatsword"), ("dagger", "Dagger"), ("mace", "Mace"), ("axe", "Axe"), ("staff", "Staff"),
-    ("wand", "Wand"), ("arrow", "Arrow"), ("scimitar", "Scimitar"), ("scythe", "Scythe"), ("spear", "Spear"), ("fist", "Fist"), ("claw", "Claws"),
+    ("sword", "Sword"),
+    ("rapier", "Rapier"),
+    ("greatsword", "Greatsword"),
+    ("dagger", "Dagger"),
+    ("mace", "Mace"),
+    ("axe", "Axe"),
+    ("staff", "Staff"),
+    ("wand", "Wand"),
+    ("arrow", "Arrow"),
+    ("scimitar", "Scimitar"),
+    ("scythe", "Scythe"),
+    ("spear", "Spear"),
+    ("fist", "Fist"),
+    ("claw", "Claws"),
 ];
 
 pub fn class_weapon(class: &str) -> Option<&'static str> {
     let m = [
-        ("warrior", "sword"), ("cleric", "mace"), ("paladin", "sword"), ("ranger", "arrow"), ("shadowknight", "greatsword"), ("druid", "scimitar"),
-        ("monk", "fist"), ("bard", "rapier"), ("rogue", "dagger"), ("shaman", "spear"), ("necromancer", "scythe"), ("wizard", "staff"),
-        ("magician", "staff"), ("enchanter", "wand"), ("beastlord", "claw"), ("berserker", "axe"),
+        ("warrior", "sword"),
+        ("cleric", "mace"),
+        ("paladin", "sword"),
+        ("ranger", "arrow"),
+        ("shadowknight", "greatsword"),
+        ("druid", "scimitar"),
+        ("monk", "fist"),
+        ("bard", "rapier"),
+        ("rogue", "dagger"),
+        ("shaman", "spear"),
+        ("necromancer", "scythe"),
+        ("wizard", "staff"),
+        ("magician", "staff"),
+        ("enchanter", "wand"),
+        ("beastlord", "claw"),
+        ("berserker", "axe"),
     ];
     m.iter().find(|(c, _)| *c == class).map(|(_, w)| *w)
 }
@@ -201,7 +235,11 @@ fn weapon(c: &mut Canvas, k: f32, name: &str, fill: [u8; 4], dark: [u8; 4], gem:
     let ts = |n: usize| (0..n).map(move |i| i as f32 / (n - 1) as f32);
     match name {
         "rapier" | "greatsword" | "sword" => {
-            let thick = match name { "rapier" => 1.1, "greatsword" => 2.6, _ => 1.8 };
+            let thick = match name {
+                "rapier" => 1.1,
+                "greatsword" => 2.6,
+                _ => 1.8,
+            };
             stick(c, (1.0, 15.0), (14.0, 2.0), thick + 1.8, thick);
             stick(c, (2.0, 9.5), (6.5, 14.0), 3.4, 1.6);
             ell(c, -0.5, 14.5, 2.5, 17.5, gem);
@@ -311,7 +349,16 @@ pub fn fantasy_set(m: &crate::paint::heraldry::Metal, gem: Rgb, weapon_name: &st
             c.line(&[(p0.0 * kf, p0.1 * kf), (p1.0 * kf, p1.1 * kf)], white, 2.4 * kf, false);
             let l = 4.6;
             for (xt, yt, a) in [(p1.0, p1.1, ang), (p0.0, p0.1, ang + std::f32::consts::PI)] {
-                c.polygon(&[(xt * kf, yt * kf), ((xt - l * (a - 0.6).cos()) * kf, (yt - l * (a - 0.6).sin()) * kf), ((xt - l * (a + 0.6).cos()) * kf, (yt - l * (a + 0.6).sin()) * kf)], Some(white), None, 1.0);
+                c.polygon(
+                    &[
+                        (xt * kf, yt * kf),
+                        ((xt - l * (a - 0.6).cos()) * kf, (yt - l * (a - 0.6).sin()) * kf),
+                        ((xt - l * (a + 0.6).cos()) * kf, (yt - l * (a + 0.6).sin()) * kf),
+                    ],
+                    Some(white),
+                    None,
+                    1.0,
+                );
             }
         }
     };
@@ -345,7 +392,14 @@ pub fn fantasy_set(m: &crate::paint::heraldry::Metal, gem: Rgb, weapon_name: &st
         out.push((name, hot, shape(&dbl(p0, p1))));
     }
     let (h, v) = (dbl((1.5, 10.0), (18.5, 10.0)), dbl((10.0, 1.5), (10.0, 18.5)));
-    out.push(("move", (10, 10), shape(&|c: &mut Canvas| { h(c); v(c); })));
+    out.push((
+        "move",
+        (10, 10),
+        shape(&|c: &mut Canvas| {
+            h(c);
+            v(c);
+        }),
+    ));
     out.push((
         "ibeam",
         (4, 10),

@@ -18,19 +18,36 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const GROUPS: [(&str, &str, &str, &[&str]); 5] = [
     ("chat", "Chat windows", "Every chat window and its tabs", &[r"EQUI_ChatWindow\d*\.xml"]),
     ("hotbars", "Hotbars", "All hotbutton bars", &[r"EQUI_HotButtonWnd\d*\.xml"]),
-    ("player", "Player, target and group", "Player, target, target of target, group, pet and extended target windows", &[r"EQUI_PlayerWindow\d*\.xml", r"EQUI_TargetWindow\d*\.xml", r"EQUI_TargetOfTargetWindow\d*\.xml", r"EQUI_GroupWindow\d*\.xml", r"EQUI_PetInfoWindow\d*\.xml", r"EQUI_ExtendedTargetWnd\d*\.xml"]),
-    ("inventory", "Inventory and bank", "Inventory, bank and shared bank windows", &[r"EQUI_InventoryWindow\d*\.xml", r"EQUI_BankWnd\d*\.xml", r"EQUI_BigBankWnd\d*\.xml"]),
-    ("spells", "Spells and buffs", "Spell gem bar, buff and song windows", &[r"EQUI_CastSpellWnd\d*\.xml", r"EQUI_BuffWindow\d*\.xml", r"EQUI_ShortDurationBuffWindow\d*\.xml"]),
+    (
+        "player",
+        "Player, target and group",
+        "Player, target, target of target, group, pet and extended target windows",
+        &[
+            r"EQUI_PlayerWindow\d*\.xml",
+            r"EQUI_TargetWindow\d*\.xml",
+            r"EQUI_TargetOfTargetWindow\d*\.xml",
+            r"EQUI_GroupWindow\d*\.xml",
+            r"EQUI_PetInfoWindow\d*\.xml",
+            r"EQUI_ExtendedTargetWnd\d*\.xml",
+        ],
+    ),
+    (
+        "inventory",
+        "Inventory and bank",
+        "Inventory, bank and shared bank windows",
+        &[r"EQUI_InventoryWindow\d*\.xml", r"EQUI_BankWnd\d*\.xml", r"EQUI_BigBankWnd\d*\.xml"],
+    ),
+    (
+        "spells",
+        "Spells and buffs",
+        "Spell gem bar, buff and song windows",
+        &[r"EQUI_CastSpellWnd\d*\.xml", r"EQUI_BuffWindow\d*\.xml", r"EQUI_ShortDurationBuffWindow\d*\.xml"],
+    ),
 ];
 
 /// The shared backgrounds and the shade each stands for (0 light .. 2 dark).
-const BACKGROUNDS: [(&str, u8); 5] = [
-    ("wnd_bg_light_rock.tga", 0),
-    ("wnd_bg_mid_rock.tga", 1),
-    ("wnd_bg_dark_rock.tga", 2),
-    ("wnd_bg_light_rock_inner.tga", 1),
-    ("wnd_fg_dark_rock.tga", 2),
-];
+const BACKGROUNDS: [(&str, u8); 5] =
+    [("wnd_bg_light_rock.tga", 0), ("wnd_bg_mid_rock.tga", 1), ("wnd_bg_dark_rock.tga", 2), ("wnd_bg_light_rock_inner.tga", 1), ("wnd_fg_dark_rock.tga", 2)];
 
 const SIZE: usize = 512;
 
@@ -124,11 +141,7 @@ pub fn window_looks(b: &mut Builder) -> Result<()> {
     let mut summary = vec![];
     for (gid, label, _, pats) in GROUPS {
         let Some(look) = looks.get(gid) else { continue };
-        let files: Vec<String> = names
-            .iter()
-            .filter(|n| pats.iter().any(|p| Regex::new(&format!("(?i)^{p}$")).unwrap().is_match(n)))
-            .cloned()
-            .collect();
+        let files: Vec<String> = names.iter().filter(|n| pats.iter().any(|p| Regex::new(&format!("(?i)^{p}$")).unwrap().is_match(n))).cloned().collect();
         // which templates these windows use that draw a shared background
         let mut used = BTreeSet::new();
         for f in &files {
@@ -153,11 +166,10 @@ pub fn window_looks(b: &mut Builder) -> Result<()> {
             }
             let name = format!("eqlf_bg_{gid}_{var}.tga");
             let mut img = paint(look, var);
-            let alpha = b
-                .fs
-                .texture(orig)
-                .map(|t| (t.orig.pixels().map(|p| p[3] as f64).sum::<f64>() / (t.orig.width() * t.orig.height()).max(1) as f64).round() as u8)
-                .unwrap_or(255);
+            let alpha =
+                b.fs.texture(orig)
+                    .map(|t| (t.orig.pixels().map(|p| p[3] as f64).sum::<f64>() / (t.orig.width() * t.orig.height()).max(1) as f64).round() as u8)
+                    .unwrap_or(255);
             for p in img.pixels_mut() {
                 p[3] = alpha;
             }
@@ -167,9 +179,11 @@ pub fn window_looks(b: &mut Builder) -> Result<()> {
         for t in &used {
             let (bg, def) = &tpls[t];
             let var = BACKGROUNDS.iter().find(|(n, _)| n.eq_ignore_ascii_case(bg)).unwrap().1;
-            let copy = def
-                .replacen(&format!("item=\"{t}\""), &format!("item=\"{t}_EF{gid}\""), 1)
-                .replacen(&format!("<Background>{bg}</Background>"), &format!("<Background>{}</Background>", painted[&var]), 1);
+            let copy = def.replacen(&format!("item=\"{t}\""), &format!("item=\"{t}_EF{gid}\""), 1).replacen(
+                &format!("<Background>{bg}</Background>"),
+                &format!("<Background>{}</Background>", painted[&var]),
+                1,
+            );
             new_defs += &format!("\t{copy}\r\n");
         }
         let mut n = 0;

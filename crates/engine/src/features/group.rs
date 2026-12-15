@@ -145,7 +145,9 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     let mut added: Vec<String> = vec![];
     let mut p = 0i64;
     if g.you {
-        for (src, new, eq) in [("GW_Gauge1", "EF_GWYouHP", 1), ("GW_ManaGauge1", "EF_GWYouMana", 2), ("GW_STAGauge1", "EF_GWYouEnd", 3), ("GW_HPLabel1", "EF_GWYouHPPct", 19)] {
+        for (src, new, eq) in
+            [("GW_Gauge1", "EF_GWYouHP", 1), ("GW_ManaGauge1", "EF_GWYouMana", 2), ("GW_STAGauge1", "EF_GWYouEnd", 3), ("GW_HPLabel1", "EF_GWYouHPPct", 19)]
+        {
             if let Some(d) = copy_as(x, src, new, eq) {
                 defs += &d;
                 added.push(new.to_string());
@@ -380,7 +382,16 @@ impl Block {
 
     fn stat(&mut self, id: &str, caption: &str, eq: &[u32]) {
         let (y, w, r) = (self.h, COL_W, format!("EF_GWP_{id}"));
-        let lab = |item: String, eq: Option<u32>, text: &str, x: i64, x1: i64, align: char, color| Piece::Label { item, eq, text: text.into(), x, y, w: x1 - x, align, color };
+        let lab = |item: String, eq: Option<u32>, text: &str, x: i64, x1: i64, align: char, color| Piece::Label {
+            item,
+            eq,
+            text: text.into(),
+            x,
+            y,
+            w: x1 - x,
+            align,
+            color,
+        };
         if eq.len() == 2 {
             let capw = 40;
             let mid = capw + (w - capw) / 2;
@@ -415,12 +426,36 @@ type Section = (&'static str, &'static str, &'static [(&'static str, &'static st
 /// The inventory window's stats, in its sections, with its captions.
 const SECTIONS: [Section; 7] = [
     ("Vitals", "Vitals", &[("hp", "HP"), ("mana", "Mana"), ("endurance", "End")]),
-    ("Combat", "Combat", &[("ac", "Armor Class"), ("atk", "Attack"), ("haste", "Haste"), ("speed", "Velocity"), ("avoidance", "Avoidance"), ("accuracy", "Accuracy")]),
+    (
+        "Combat",
+        "Combat",
+        &[("ac", "Armor Class"), ("atk", "Attack"), ("haste", "Haste"), ("speed", "Velocity"), ("avoidance", "Avoidance"), ("accuracy", "Accuracy")],
+    ),
     ("Regen", "Regeneration", &[("hpRegen", "Health"), ("manaRegen", "Mana"), ("endRegen", "Endurance")]),
     ("Progress", "Progress", &[("weight", "Weight"), ("exp", "Experience"), ("aaExp", "AA Exp"), ("aaUnspent", "AA Points")]),
-    ("Stats", "Stats", &[("str", "Strength"), ("sta", "Stamina"), ("agi", "Agility"), ("dex", "Dexterity"), ("wis", "Wisdom"), ("int", "Intelligence"), ("cha", "Charisma")]),
-    ("Resists", "Resists", &[("magic", "Magic"), ("fire", "Fire"), ("cold", "Cold"), ("disease", "Disease"), ("poison", "Poison"), ("corruption", "Corruption")]),
-    ("Mods", "Modifiers", &[("heal", "Heal Amount"), ("spellDamage", "Spell Damage"), ("spellShield", "Spell Shield"), ("shielding", "Shielding"), ("damageShield", "Dmg Shield"), ("strikethrough", "Strikethrough"), ("luck", "Luck")]),
+    (
+        "Stats",
+        "Stats",
+        &[("str", "Strength"), ("sta", "Stamina"), ("agi", "Agility"), ("dex", "Dexterity"), ("wis", "Wisdom"), ("int", "Intelligence"), ("cha", "Charisma")],
+    ),
+    (
+        "Resists",
+        "Resists",
+        &[("magic", "Magic"), ("fire", "Fire"), ("cold", "Cold"), ("disease", "Disease"), ("poison", "Poison"), ("corruption", "Corruption")],
+    ),
+    (
+        "Mods",
+        "Modifiers",
+        &[
+            ("heal", "Heal Amount"),
+            ("spellDamage", "Spell Damage"),
+            ("spellShield", "Spell Shield"),
+            ("shielding", "Shielding"),
+            ("damageShield", "Dmg Shield"),
+            ("strikethrough", "Strikethrough"),
+            ("luck", "Luck"),
+        ],
+    ),
 ];
 
 /// The equipment slots in paper-doll order (in rows of 4: ears and head,
@@ -434,7 +469,11 @@ fn eq_of(id: &str) -> Option<&'static [u32]> {
 }
 
 fn caption_of(id: &str) -> String {
-    SECTIONS.iter().flat_map(|s| s.2.iter()).find(|r| r.0 == id).map(|r| r.1.to_string())
+    SECTIONS
+        .iter()
+        .flat_map(|s| s.2.iter())
+        .find(|r| r.0 == id)
+        .map(|r| r.1.to_string())
         .or_else(|| crate::recipe::STAT_ROWS.iter().find(|r| r.0 == id).map(|r| r.1.to_string()))
         .unwrap_or_default()
 }
@@ -446,7 +485,16 @@ fn stat_blocks(g: &crate::recipe::Group, pw: &crate::recipe::PlayerWindow) -> Ve
     }
     // who you are: name, then level and class
     let mut who = Block { w: COL_W, ..Block::default() };
-    who.pieces.push(Piece::Label { item: "EF_GWP_Name".into(), eq: Some(1), text: String::new(), x: 2, y: 0, w: COL_W - 2, align: 'L', color: (240, 225, 170) });
+    who.pieces.push(Piece::Label {
+        item: "EF_GWP_Name".into(),
+        eq: Some(1),
+        text: String::new(),
+        x: 2,
+        y: 0,
+        w: COL_W - 2,
+        align: 'L',
+        color: (240, 225, 170),
+    });
     who.pieces.push(Piece::Label { item: "EF_GWP_Level".into(), eq: Some(2), text: String::new(), x: 2, y: RH, w: 22, align: 'L', color: VALUE });
     who.pieces.push(Piece::Label { item: "EF_GWP_Class".into(), eq: Some(3), text: String::new(), x: 24, y: RH, w: COL_W - 24, align: 'L', color: CAPTION });
     who.h = 2 * RH;
@@ -486,7 +534,9 @@ fn slot_rows(order: &[u32], picked: &Option<Vec<u32>>) -> Vec<Vec<u32>> {
 fn item_blocks(g: &crate::recipe::Group) -> Vec<Block> {
     let s = (g.slot_size.clamp(20, 40)) as i64;
     let mut out = vec![];
-    for (on, id, head, order, picked) in [(g.equipment, "Equip", "Equipment", &EQUIP_ORDER[..], &g.equip_slots), (g.bags, "Bag", "Bags", &BAG_ORDER[..], &g.bag_slots)] {
+    for (on, id, head, order, picked) in
+        [(g.equipment, "Equip", "Equipment", &EQUIP_ORDER[..], &g.equip_slots), (g.bags, "Bag", "Bags", &BAG_ORDER[..], &g.bag_slots)]
+    {
         let rows = slot_rows(order, picked);
         if on && !rows.is_empty() {
             let rr: Vec<&[u32]> = rows.iter().map(|r| r.as_slice()).collect();
@@ -750,11 +800,14 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
                             Some(n) => format!("{}", 40 + (n * 37) % 260),
                         };
                         let tw = text_width(&s, 10.0, false) as i64;
-                        let tx = px0 + bx + x + match align {
-                            'R' => lw - tw,
-                            'C' => (lw - tw) / 2,
-                            _ => 0,
-                        };
+                        let tx = px0
+                            + bx
+                            + x
+                            + match align {
+                                'R' => lw - tw,
+                                'C' => (lw - tw) / 2,
+                                _ => 0,
+                            };
                         text(&mut im, &s, tx as f32, (title_h + byy + y) as f32, 10.0, *color, false);
                     }
                     Piece::Slot { x, y, s, .. } => {

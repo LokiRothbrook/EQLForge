@@ -1,0 +1,3 @@
+# Wide lines suit the XML and pixel code; 160 keeps them readable.
+max_width = 160
+use_small_heuristics = "Max"

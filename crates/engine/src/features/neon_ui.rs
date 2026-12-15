@@ -47,7 +47,9 @@ pub fn text_colors(b: &mut Builder) -> Result<()> {
     let tabs = add_to_blocks(b, "Page", |body| !body.contains("<TabTextActiveColor>"), |nl| color_block(nl, "TabTextActiveColor", CHECK_TEXT));
     for name in b.fs.xml_names() {
         if let Ok(x) = b.fs.xml(&name) {
-            x.replace_all(r"(<TabTextActiveColor>\s*<R>)255(</R>\s*<G>)255(</G>\s*<B>)0(</B>)", |c| Some(format!("{}255{}150{}236{}", cap(c, 1), cap(c, 2), cap(c, 3), cap(c, 4))));
+            x.replace_all(r"(<TabTextActiveColor>\s*<R>)255(</R>\s*<G>)255(</G>\s*<B>)0(</B>)", |c| {
+                Some(format!("{}255{}150{}236{}", cap(c, 1), cap(c, 2), cap(c, 3), cap(c, 4)))
+            });
         }
     }
     let checks = add_to_blocks(
@@ -106,7 +108,11 @@ pub fn pressed_like_hover(b: &mut Builder) -> Result<()> {
             let mut text = None;
             for m in block_rgb.captures_iter(body.as_bytes()) {
                 let rgb = (cap(&m, 2).parse().unwrap_or(255), cap(&m, 3).parse().unwrap_or(255), cap(&m, 4).parse().unwrap_or(255));
-                if cap(&m, 1) == "MouseoverColor" { hover = Some(rgb) } else { text = Some(rgb) }
+                if cap(&m, 1) == "MouseoverColor" {
+                    hover = Some(rgb)
+                } else {
+                    text = Some(rgb)
+                }
             }
             let custom_hover = body.contains("<UseCustomMouseoverColor>true");
             let c_ = match (custom_hover, hover) {
@@ -152,11 +158,16 @@ pub fn checkboxes(b: &mut Builder) -> Result<()> {
     let mut n = 0;
     b.in_part("buttons", |b| {
         for (nm, checked, dis) in [
-            ("A_CheckBoxNormal", false, false), ("A_CheckBoxPressed", true, false),
-            ("A_CheckBoxNormalDisabled", false, true), ("A_CheckBoxPressedDisabled", true, true),
-            ("A_CheckBoxNormal_Double", false, false), ("A_CheckBoxPressed_Double", true, false),
-            ("A_CheckBoxNormalDisabled_Double", false, true), ("A_CheckBoxPressedDisabled_Double", true, true),
-            ("A_TransparentCheckBoxNormal", false, false), ("A_TransparentCheckBoxPressed", true, false),
+            ("A_CheckBoxNormal", false, false),
+            ("A_CheckBoxPressed", true, false),
+            ("A_CheckBoxNormalDisabled", false, true),
+            ("A_CheckBoxPressedDisabled", true, true),
+            ("A_CheckBoxNormal_Double", false, false),
+            ("A_CheckBoxPressed_Double", true, false),
+            ("A_CheckBoxNormalDisabled_Double", false, true),
+            ("A_CheckBoxPressedDisabled_Double", true, true),
+            ("A_TransparentCheckBoxNormal", false, false),
+            ("A_TransparentCheckBoxPressed", true, false),
         ] {
             if let Some(q) = b.rect(nm) {
                 if q.w > 0 && b.put_anim(nm, &checkbox(q.w, q.h, checked, dis)) {
@@ -292,7 +303,13 @@ fn icon_bag(c: &mut Canvas, ww: f32, colr: [u8; 4], accent: [u8; 4], lw: f32, sa
 pub fn menu_buttons(b: &mut Builder) -> Result<()> {
     let mut n = 0;
     b.in_part("buttons", |b| {
-        for (nm, st) in [("A_EQBtnNormal", St::Normal), ("A_EQBtnFlyby", St::Flyby), ("A_EQBtnPressed", St::Pressed), ("A_EQBtnPressedFlyby", St::PFlyby), ("A_EQBtnDisabled", St::Disabled)] {
+        for (nm, st) in [
+            ("A_EQBtnNormal", St::Normal),
+            ("A_EQBtnFlyby", St::Flyby),
+            ("A_EQBtnPressed", St::Pressed),
+            ("A_EQBtnPressedFlyby", St::PFlyby),
+            ("A_EQBtnDisabled", St::Disabled),
+        ] {
             if let Some(q) = b.rect(nm) {
                 if q.w > 0 && b.put_anim(nm, &icon_button(q.w, q.h, st, &icon_eql)) {
                     n += 1;

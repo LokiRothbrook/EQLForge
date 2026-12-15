@@ -14,9 +14,17 @@ use regex::Regex;
 /// Untapped Potential...) are pictures with lettering, and recoloring them
 /// turned the light lettering dark.
 const RECOLOR: &[&str] = &[
-    "window_pieces*.tga", "window_pieces*.dds", "window_br_pieces*.tga", "window_fg_pieces*.tga",
-    "wnd_bg_*.tga", "rounded_br_tooltip.tga", "border-rounded-tooltip.tga", "scrollbar_*.tga",
-    "stoneui_*.tga", "TargetRole.dds", "grouprole.dds",
+    "window_pieces*.tga",
+    "window_pieces*.dds",
+    "window_br_pieces*.tga",
+    "window_fg_pieces*.tga",
+    "wnd_bg_*.tga",
+    "rounded_br_tooltip.tga",
+    "border-rounded-tooltip.tga",
+    "scrollbar_*.tga",
+    "stoneui_*.tga",
+    "TargetRole.dds",
+    "grouprole.dds",
 ];
 const HUESHIFT: &[&str] = &["default_spellbook*.tga"];
 
@@ -50,7 +58,12 @@ pub fn chrome_atlases(b: &Builder) -> Vec<(String, Vec<crate::anims::Frame>)> {
     // GaugeFill: the white bar art the game multiplies by each bar's color
     // with the game's own icons, the menu bar's EQL sign and shop bag stay clean too
     let clean_icons = b.recipe.look.icons == "stock";
-    let protect = Regex::new(if clean_icons { r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station|GaugeFill|^A_EQBtn|^A_SCBtn" } else { r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station|GaugeFill" }).unwrap();
+    let protect = Regex::new(if clean_icons {
+        r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station|GaugeFill|^A_EQBtn|^A_SCBtn"
+    } else {
+        r"(?i)Coin|Crystal|Logo|Portrait|BookBtn|Krono|Station|GaugeFill"
+    })
+    .unwrap();
     let mut prot: std::collections::HashMap<String, Vec<crate::anims::Frame>> = Default::default();
     if clean_icons {
         // the difficulty selector's level icons
@@ -461,7 +474,13 @@ pub fn buttons(b: &mut Builder) -> Result<()> {
             }
         }
         for (nm, g) in [("Close", Glyph::Close), ("Minimize", Glyph::Minimize), ("Maximize", Glyph::Maximize)] {
-            for (st, s) in [("Normal", BtnState::Normal), ("Flyby", BtnState::Flyby), ("Pressed", BtnState::Pressed), ("PressedFlyby", BtnState::Pressed), ("Disabled", BtnState::Disabled)] {
+            for (st, s) in [
+                ("Normal", BtnState::Normal),
+                ("Flyby", BtnState::Flyby),
+                ("Pressed", BtnState::Pressed),
+                ("PressedFlyby", BtnState::Pressed),
+                ("Disabled", BtnState::Disabled),
+            ] {
                 let n = format!("A_{nm}Btn{st}");
                 if let Some(q) = b.rect(&n) {
                     if q.w > 0 {
@@ -477,7 +496,13 @@ pub fn buttons(b: &mut Builder) -> Result<()> {
 pub fn scrollbars(b: &mut Builder) -> Result<()> {
     b.in_part("scrollbars", |b| {
         for (base, d) in [("A_VSBUp", Dir::Up), ("A_VSBDown", Dir::Down), ("A_HSBLeft", Dir::Left), ("A_HSBRight", Dir::Right)] {
-            for (st, s) in [("Normal", BtnState::Normal), ("Flyby", BtnState::Flyby), ("Pressed", BtnState::Pressed), ("PressedFlyby", BtnState::Pressed), ("Disabled", BtnState::Disabled)] {
+            for (st, s) in [
+                ("Normal", BtnState::Normal),
+                ("Flyby", BtnState::Flyby),
+                ("Pressed", BtnState::Pressed),
+                ("PressedFlyby", BtnState::Pressed),
+                ("Disabled", BtnState::Disabled),
+            ] {
                 let n = format!("{base}{st}");
                 if let Some(q) = b.rect(&n) {
                     if q.w > 0 {
@@ -564,13 +589,10 @@ mod tests {
 /// colors (metal) or in a part the player colored keeps its colors.
 pub fn accent_controls(b: &mut Builder) -> Result<()> {
     let Some(ctl) = b.part_ids.iter().position(|p| p == "controls") else { return Ok(()) };
-    let prefixes = ["A_CloseBtn", "A_MinimizeBtn", "A_TileBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_ChatClose", "A_VSBUp", "A_VSBDown", "A_HSBLeft", "A_HSBRight"];
-    let rects: Vec<crate::anims::Frame> = b
-        .anims
-        .iter()
-        .filter(|(k, _)| prefixes.iter().any(|p| k.starts_with(p)))
-        .flat_map(|(_, a)| a.frames.clone())
-        .collect();
+    let prefixes =
+        ["A_CloseBtn", "A_MinimizeBtn", "A_TileBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_ChatClose", "A_VSBUp", "A_VSBDown", "A_HSBLeft", "A_HSBRight"];
+    let rects: Vec<crate::anims::Frame> =
+        b.anims.iter().filter(|(k, _)| prefixes.iter().any(|p| k.starts_with(p))).flat_map(|(_, a)| a.frames.clone()).collect();
     let mut n = 0;
     for r in rects {
         let Some(t) = b.fs.texture(&r.tex) else { continue };
@@ -592,7 +614,8 @@ pub fn accent_controls(b: &mut Builder) -> Result<()> {
     // Title button glyphs in one flat color: the stock art mixes grays, so after
     // the remap an anti-aliased X came out lighter than a solid "?".
     for base in ["A_CloseBtn", "A_MinimizeBtn", "A_QMarkBtn", "A_MaximizeBtn", "A_TileBtn"] {
-        let frames: Vec<crate::anims::Frame> = ["Normal", "Disabled"].iter().filter_map(|st| b.anims.get(&format!("{base}{st}"))).flat_map(|a| a.frames.clone()).collect();
+        let frames: Vec<crate::anims::Frame> =
+            ["Normal", "Disabled"].iter().filter_map(|st| b.anims.get(&format!("{base}{st}"))).flat_map(|a| a.frames.clone()).collect();
         for r in frames {
             let Some(t) = b.fs.texture(&r.tex) else { continue };
             if !t.dirty {
@@ -638,9 +661,7 @@ fn title_seams(b: &mut Builder) -> usize {
     let mut padded: std::collections::HashSet<(String, u32, u32, u32)> = std::collections::HashSet::new();
     for d in 1..=2i64 {
         for r in &pieces {
-            let taken = |x: u32, y: u32| {
-                all.iter().any(|o| o.tex.eq_ignore_ascii_case(&r.tex) && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)
-            };
+            let taken = |x: u32, y: u32| all.iter().any(|o| o.tex.eq_ignore_ascii_case(&r.tex) && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
             let Some(t) = b.fs.texture(&r.tex) else { continue };
             if !t.dirty || r.w == 0 {
                 continue;
@@ -682,7 +703,13 @@ mod recolor_tests {
 
     #[test]
     fn achievement_art_is_never_recolored() {
-        for f in ["Achievement_subcat_base.tga", "Achievement_subcat_selected02.tga", "Achievement_Titlebar.tga", "Achievement_TitleBorders.tga", "Achievement_hunter_collect_base.tga"] {
+        for f in [
+            "Achievement_subcat_base.tga",
+            "Achievement_subcat_selected02.tga",
+            "Achievement_Titlebar.tga",
+            "Achievement_TitleBorders.tga",
+            "Achievement_hunter_collect_base.tga",
+        ] {
             assert!(!RECOLOR.iter().any(|p| glob_match(p, f)), "{f}");
         }
         assert!(RECOLOR.iter().any(|p| glob_match(p, "window_pieces01.tga")));

@@ -174,8 +174,16 @@ impl XFile {
 
     #[allow(clippy::too_many_arguments)]
     pub fn anchors(
-        &mut self, item: &str, top: i64, bottom: i64, left: i64, right: i64,
-        top_to_top: bool, bottom_to_top: bool, left_to_left: bool, right_to_left: bool,
+        &mut self,
+        item: &str,
+        top: i64,
+        bottom: i64,
+        left: i64,
+        right: i64,
+        top_to_top: bool,
+        bottom_to_top: bool,
+        left_to_left: bool,
+        right_to_left: bool,
     ) {
         self.set(item, "AutoStretch", "true");
         self.set(item, "TopAnchorToTop", top_to_top);

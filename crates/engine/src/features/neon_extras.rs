@@ -16,7 +16,8 @@ use rand::{Rng, SeedableRng};
 const OUT: Rgb = (150, 72, 250);
 const IN: Rgb = (54, 24, 98);
 
-const SIDES: [&str; 12] = ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "LeftTop", "LeftBottom", "RightTop", "RightBottom", "Top", "Bottom", "Left", "Right"];
+const SIDES: [&str; 12] =
+    ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "LeftTop", "LeftBottom", "RightTop", "RightBottom", "Top", "Bottom", "Left", "Right"];
 
 fn side_of(name: &str) -> Option<&'static str> {
     let core = name.replace("A_RoundedFrame", "").replace("WithTitle", "").replace("Tooltip", "");
@@ -356,13 +357,28 @@ pub(crate) fn frame_square(w: u32, h: u32, s: &Sq) -> RgbaImage {
 }
 
 const SLOT_LABELS: [(&str, &str); 22] = [
-    ("A_InvEar", "EAR"), ("A_InvNeck", "NECK"), ("A_InvHead", "HEAD"), ("A_InvFace", "FACE"),
-    ("A_InvChest", "CHEST"), ("A_InvSecondary", "OFF"), ("A_InvAboutBody", "BACK"),
-    ("A_InvArms", "ARMS"), ("A_InvShoulders", "SHLD"), ("A_InvWrist", "WRIST"),
-    ("A_InvWaist", "WAIST"), ("A_InvRange", "RANGE"), ("A_InvHands", "HANDS"),
-    ("A_InvRing", "RING"), ("A_InvLegs", "LEGS"), ("A_InvFeet", "FEET"),
-    ("A_InvPrimary", "MAIN"), ("A_InvAmmo", "AMMO"), ("A_InvCharm", "CHARM"),
-    ("A_InvPowerSource", "POWER"), ("", ""), ("", ""),
+    ("A_InvEar", "EAR"),
+    ("A_InvNeck", "NECK"),
+    ("A_InvHead", "HEAD"),
+    ("A_InvFace", "FACE"),
+    ("A_InvChest", "CHEST"),
+    ("A_InvSecondary", "OFF"),
+    ("A_InvAboutBody", "BACK"),
+    ("A_InvArms", "ARMS"),
+    ("A_InvShoulders", "SHLD"),
+    ("A_InvWrist", "WRIST"),
+    ("A_InvWaist", "WAIST"),
+    ("A_InvRange", "RANGE"),
+    ("A_InvHands", "HANDS"),
+    ("A_InvRing", "RING"),
+    ("A_InvLegs", "LEGS"),
+    ("A_InvFeet", "FEET"),
+    ("A_InvPrimary", "MAIN"),
+    ("A_InvAmmo", "AMMO"),
+    ("A_InvCharm", "CHARM"),
+    ("A_InvPowerSource", "POWER"),
+    ("", ""),
+    ("", ""),
 ];
 
 pub fn slots(b: &mut Builder) -> Result<()> {
@@ -371,7 +387,16 @@ pub fn slots(b: &mut Builder) -> Result<()> {
         for (nm, lab) in SLOT_LABELS.iter().filter(|(n, _)| !n.is_empty()) {
             if let Some(q) = b.rect(nm) {
                 if q.w > 0 {
-                    let s = Sq { fill: Some(slot_fill), border: Some([58, 28, 104, 255]), bw: 1.0, brackets: Some([150, 82, 250, 255]), blen: 5.0, label: Some(lab), label_c: [176, 132, 255, 235], ..Default::default() };
+                    let s = Sq {
+                        fill: Some(slot_fill),
+                        border: Some([58, 28, 104, 255]),
+                        bw: 1.0,
+                        brackets: Some([150, 82, 250, 255]),
+                        blen: 5.0,
+                        label: Some(lab),
+                        label_c: [176, 132, 255, 235],
+                        ..Default::default()
+                    };
                     b.put_anim(nm, &frame_square(q.w, q.h, &s));
                 }
             }
@@ -379,13 +404,28 @@ pub fn slots(b: &mut Builder) -> Result<()> {
         for nm in ["A_RecessedBox", "A_RecessedBox_merge"] {
             if let Some(q) = b.rect(nm) {
                 if q.w > 0 {
-                    let s = Sq { fill: Some(slot_fill), border: Some([64, 30, 112, 255]), bw: 1.0, brackets: Some([150, 82, 250, 255]), blen: 5.0, ..Default::default() };
+                    let s = Sq {
+                        fill: Some(slot_fill),
+                        border: Some([64, 30, 112, 255]),
+                        bw: 1.0,
+                        brackets: Some([150, 82, 250, 255]),
+                        blen: 5.0,
+                        ..Default::default()
+                    };
                     b.put_anim(nm, &frame_square(q.w, q.h, &s));
                 }
             }
         }
         if let Some(q) = b.rect("A_SpellGemBackground") {
-            let s = Sq { border: Some([110, 56, 200, 255]), bw: 1.0, brackets: Some([206, 150, 255, 255]), blen: 6.0, glow_c: Some(N::NEON), glow_s: 0.5, ..Default::default() };
+            let s = Sq {
+                border: Some([110, 56, 200, 255]),
+                bw: 1.0,
+                brackets: Some([206, 150, 255, 255]),
+                blen: 6.0,
+                glow_c: Some(N::NEON),
+                glow_s: 0.5,
+                ..Default::default()
+            };
             b.put_anim("A_SpellGemBackground", &frame_square(q.w, q.h, &s));
         }
         if let Some(q) = b.rect("A_SpellGemHolder") {
@@ -394,8 +434,18 @@ pub fn slots(b: &mut Builder) -> Result<()> {
         }
         // the game draws EMPTY hotbuttons with the Pressed art
         let gem = Sq { border: Some([70, 34, 124, 255]), bw: 1.0, brackets: Some([130, 70, 230, 255]), blen: 5.0, ..Default::default() };
-        let hover = Sq { fill: Some([30, 13, 56, 215]), border: Some([160, 90, 255, 255]), bw: 1.0, brackets: Some(cola(N::NEON_LT, 255)), blen: 5.0, glow_c: Some(N::NEON), glow_s: 0.7, ..Default::default() };
-        let disabled = Sq { fill: Some([9, 5, 13, 225]), border: Some([40, 32, 52, 255]), bw: 1.0, x_mark: Some([170, 30, 70, 230]), blen: 5.0, ..Default::default() };
+        let hover = Sq {
+            fill: Some([30, 13, 56, 215]),
+            border: Some([160, 90, 255, 255]),
+            bw: 1.0,
+            brackets: Some(cola(N::NEON_LT, 255)),
+            blen: 5.0,
+            glow_c: Some(N::NEON),
+            glow_s: 0.7,
+            ..Default::default()
+        };
+        let disabled =
+            Sq { fill: Some([9, 5, 13, 225]), border: Some([40, 32, 52, 255]), bw: 1.0, x_mark: Some([170, 30, 70, 230]), blen: 5.0, ..Default::default() };
         for i in 1..=12 {
             for (st, s) in [("Normal", &gem), ("Pressed", &gem), ("Flyby", &hover), ("PressedFlyby", &hover), ("Disabled", &disabled)] {
                 let nm = format!("A_HotButton{i}{st}");
