@@ -22,5 +22,8 @@ opt-level = 3
 opt-level = 2
 
 [profile.release]
-lto = "thin"
-codegen-units = 4
+# smallest program: about a third smaller than thin LTO with debug symbols,
+# same speed (it only makes release builds take longer to compile)
+lto = true
+codegen-units = 1
+strip = true
