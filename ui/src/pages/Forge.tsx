@@ -2900,6 +2900,8 @@ function BarColors(p: Props) {
     return () => {
       live = false;
     };
+    // only when the look changes: `look` covers every part of `r` the defaults depend on
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look]);
   const reset = async () => {
     const d = (await api.defaultRecipe()).gauges;

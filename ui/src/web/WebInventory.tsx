@@ -14,7 +14,7 @@ export default function WebInventory({ onPick }: { onPick: (inv: number[], bank:
       .then(setFiles)
       .catch(() => {});
   }, []);
-  const use = (o: OutputFile) => {
+  const choose = (o: OutputFile) => {
     onPick(o.inventory, o.bank);
     setUsed(o.file);
   };
@@ -25,7 +25,7 @@ export default function WebInventory({ onPick }: { onPick: (inv: number[], bank:
     try {
       const o = await readOutputFile(f);
       setFiles((all) => [o, ...all.filter((x) => x.file !== o.file)]);
-      use(o);
+      choose(o);
     } catch (e) {
       setError(errText(e));
     }
@@ -56,7 +56,7 @@ export default function WebInventory({ onPick }: { onPick: (inv: number[], bank:
                   Saved {f.modified} · bags {f.inventory.filter((n) => n > 0).length} · bank bags {f.bank.filter((n) => n > 0).length}
                 </div>
               </div>
-              <button className="btn small" onClick={() => use(f)}>
+              <button className="btn small" onClick={() => choose(f)}>
                 {used === f.file ? "Used ✓" : "Use these sizes"}
               </button>
             </div>

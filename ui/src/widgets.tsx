@@ -130,7 +130,7 @@ export function TooltipHost() {
   useEffect(() => {
     if (!tip || !box.current) return setPos(null);
     const b = box.current.getBoundingClientRect();
-    let left = Math.min(Math.max(8, tip.x - b.width / 2), window.innerWidth - b.width - 8);
+    const left = Math.min(Math.max(8, tip.x - b.width / 2), window.innerWidth - b.width - 8);
     let top = tip.y;
     if (top + b.height > window.innerHeight - 8) top = tip.y - b.height - 16 - (el.current?.getBoundingClientRect().height ?? 0);
     setPos({ left, top: Math.max(8, top) });
