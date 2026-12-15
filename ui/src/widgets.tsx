@@ -60,7 +60,7 @@ export function DialogHost() {
     setQ(null);
   };
   return (
-    <div className="modal-back" onClick={() => done(false)}>
+    <div className="modal-back question" onClick={() => done(false)}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>{q.title}</h3>
         {q.message.split("\n\n").map((para, i) => (

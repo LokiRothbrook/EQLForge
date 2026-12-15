@@ -1089,6 +1089,10 @@ table.ini tr.changed td {
   justify-content: center;
   z-index: 50;
 }
+/* questions can be asked from inside another window (the Trash): keep them on top */
+.modal-back.question {
+  z-index: 60;
+}
 .modal {
   max-width: 520px;
   width: calc(100% - 40px);

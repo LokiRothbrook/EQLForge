@@ -260,8 +260,15 @@ fn ui_name_problem(app: tauri::AppHandle, id: Option<String>, recipe: Recipe) ->
 /// Delete a saved UI: into the Trash with its built folder from the game,
 /// or gone for good when the Trash is set to delete right away (then None).
 #[tauri::command]
-fn delete_ui(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<Option<eqlforge_engine::trash::TrashItem>> {
-    eqlforge_engine::trash::delete_ui(&uis_dir(&app)?, &id, game.as_deref()).map_err(err)
+async fn delete_ui(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<Option<eqlforge_engine::trash::TrashItem>> {
+    let root = uis_dir(&app)?;
+    blocking(move || eqlforge_engine::trash::delete_ui(&root, &id, game.as_deref()).map_err(err)).await
+}
+
+/// Run file work off the main thread, so the window keeps drawing while a
+/// big UI folder is moved or deleted.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -425,23 +432,24 @@ fn mark_found(app: tauri::AppHandle, names: Vec<String>, hidden: Option<bool>) -
 // ------------------------------------------------------------ Trash
 
 #[tauri::command]
-fn trash_list() -> Vec<eqlforge_engine::trash::TrashItem> {
-    eqlforge_engine::trash::list()
+async fn trash_list() -> Res<Vec<eqlforge_engine::trash::TrashItem>> {
+    blocking(|| Ok(eqlforge_engine::trash::list())).await
 }
 
 #[tauri::command]
-fn trash_restore(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<String> {
-    eqlforge_engine::trash::restore(&uis_dir(&app)?, &library(&app)?, &id, game.as_deref()).map(|u| u.recipe.name).map_err(err)
+async fn trash_restore(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<String> {
+    let (root, images) = (uis_dir(&app)?, library(&app)?);
+    blocking(move || eqlforge_engine::trash::restore(&root, &images, &id, game.as_deref()).map(|u| u.recipe.name).map_err(err)).await
 }
 
 #[tauri::command]
-fn trash_delete(id: String) -> Res<()> {
-    eqlforge_engine::trash::delete_forever(&id).map_err(err)
+async fn trash_delete(id: String) -> Res<()> {
+    blocking(move || eqlforge_engine::trash::delete_forever(&id).map_err(err)).await
 }
 
 #[tauri::command]
-fn trash_empty() -> Res<usize> {
-    eqlforge_engine::trash::empty().map_err(err)
+async fn trash_empty() -> Res<usize> {
+    blocking(|| eqlforge_engine::trash::empty().map_err(err)).await
 }
 
 /// Older removed UIs move in, and items past the keep time go. Returns how many went.
@@ -457,15 +465,18 @@ fn trash_keep_days() -> Option<u32> {
 }
 
 #[tauri::command]
-fn set_trash_keep_days(days: Option<u32>) -> Res<usize> {
-    eqlforge_engine::trash::set_keep_days(days).map_err(err)?;
-    Ok(eqlforge_engine::trash::cleanup())
+async fn set_trash_keep_days(days: Option<u32>) -> Res<usize> {
+    blocking(move || {
+        eqlforge_engine::trash::set_keep_days(days).map_err(err)?;
+        Ok(eqlforge_engine::trash::cleanup())
+    })
+    .await
 }
 
 /// The items a keep time would delete now (to ask before shortening it).
 #[tauri::command]
-fn trash_expired(days: Option<u32>) -> Vec<eqlforge_engine::trash::TrashItem> {
-    eqlforge_engine::trash::expired(days)
+async fn trash_expired(days: Option<u32>) -> Res<Vec<eqlforge_engine::trash::TrashItem>> {
+    blocking(move || Ok(eqlforge_engine::trash::expired(days))).await
 }
 
 /// Copy a picked image into the app's library; returns the library path.
