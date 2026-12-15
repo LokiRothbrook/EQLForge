@@ -137,14 +137,17 @@ pub fn metal_titles(b: &mut Builder) -> Result<()> {
     let tr = trim(b);
     let pan = tr.patch(37, 211, 256, 16, 0.55);
     let st = TitleStyle { metal: tr.metal, gem: tr.gem, panel: &pan };
-    // the middle is stretched across the bar; the plain end pieces sit under
-    // the game's minimize, help and close buttons
+    // the middle goes across the bar; the ends are cut from it, so the
+    // scrollwork runs edge to edge (windows without buttons showed plain
+    // ends): the left end is the middle's last columns, which lead into its
+    // first (the pattern repeats every 64 px), the right end its first
     let mut tex = RgbaImage::new(256, 64);
-    ops::blit(&mut tex, &H::title_band(256, Cap::Middle, &st), 0, 0);
-    ops::blit(&mut tex, &H::title_band(14, Cap::Left, &st), 0, 16);
-    ops::blit(&mut tex, &H::title_band(13, Cap::Left, &st), 16, 16);
-    ops::blit(&mut tex, &H::title_band(14, Cap::Right, &st), 32, 16);
-    ops::blit(&mut tex, &H::title_band(13, Cap::Right, &st), 48, 16);
+    let mid = H::title_band(256, Cap::Middle, &st);
+    ops::blit(&mut tex, &mid, 0, 0);
+    for (w, x, right) in [(14, 0, false), (13, 16, false), (14, 32, true), (13, 48, true)] {
+        let from = if right { 0 } else { 256 - w };
+        ops::blit(&mut tex, &ops::crop(&mid, from, 0, w, 16), x as i64, 16);
+    }
     // exact colors: the metal is already what you picked
     b.in_part("titles", |b| b.register_texture(T, tex, false))?;
     let t = T.to_string();
