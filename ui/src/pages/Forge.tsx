@@ -1974,6 +1974,7 @@ const BUFF_OPTS: [string, string][] = [["top", "On top"], ["bottom", "On the bot
 const BUFF_SIZE_OPTS: [string, string][] = [["0", "Regular"], ["30", "Large"], ["36", "Extra large"]];
 /** Like the game's own layouts and their "Large ... Indicator" versions. */
 const BORDER_OPTS: [string, string][] = [["regular", "Regular"], ["large", "Large"]];
+const ATTACK_STYLE_OPTS: [string, string][] = [["text", "Text"], ["swords", "Swords, gold hilts"], ["swords_red", "Swords, all red"]];
 
 /** Buff placements that work with a stats panel: below needs them on top, above needs them below. */
 function buffAllowed(panel: string, buffs: string) {
@@ -2007,6 +2008,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" 
     largeConBorder: r.playerWindow.largeConBorder ?? (r.playerWindow.conBorderSize ?? 3) > 3,
     largeAttackBorder: r.playerWindow.largeAttackBorder ?? (r.playerWindow.attackBorderSize ?? 3) > 3,
     attackLabel: r.playerWindow.attackLabel ?? false,
+    attackStyle: r.playerWindow.attackStyle ?? "text",
     forgeTarget: r.playerWindow.targetLayout ?? r.playerWindow.statsLayout,
     forgePet: r.playerWindow.petLayout ?? r.playerWindow.statsLayout,
     pctTarget: r.playerWindow.targetPercent ?? r.playerWindow.percentLabels,
@@ -2063,8 +2065,16 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" 
         <p className="small faint" style={{ marginTop: 0 }}>The thin bar between your health and mana that shows your pet's health.</p>
         {pw.statsLayout && (
           <>
-            <Check label={'"Attack On" in red next to your class while auto attack is on'} checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
-            {pw.attackLabel && <p className="hint">If "Attack On" shows in the wrong spot in game, resize your player window a little (drag an edge) and it moves into place.</p>}
+            <Check label="A red sign next to your class while auto attack is on" checked={pw.attackLabel} onChange={(v) => setPw({ attackLabel: v })} />
+            {pw.attackLabel && (
+              <>
+                <div className="row">
+                  <span className="lbl2">Show as</span>
+                  {radios(pw.attackStyle, ATTACK_STYLE_OPTS, (v) => setPw({ attackStyle: v }))}
+                </div>
+                <p className="hint">{pw.attackStyle === "text" ? '"Attack On" in red text.' : "Crossed swords about the size of the mail icon."} It sits right after the mail and parcel icons. If it shows in the wrong spot in game, resize your player window a little (drag an edge) and it moves into place.</p>
+              </>
+            )}
             <p className="hint">While auto attack is on, a red border shows around the health, mana and endurance bars.</p>
             <span className="lbl2">Attack border</span>
             {radios(pw.largeAttackBorder ? "large" : "regular", BORDER_OPTS, (v) => setPw({ largeAttackBorder: v === "large" }))}
