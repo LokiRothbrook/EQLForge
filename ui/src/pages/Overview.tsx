@@ -141,7 +141,8 @@ export default function Overview(p: Props) {
     for (const [i, u] of list.entries()) {
       setBusy(`Rebuilding ${i + 1} of ${list.length}: ${u.name}…`);
       try {
-        if ((await buildOne(p.game, u)).length) skippedIn.push(u.name);
+        const skipped = await buildOne(p.game, u);
+        if (skipped.length) skippedIn.push(`${u.name} (${listText(skipped)})`);
       } catch (e) {
         failed.push(`${u.name} (${errText(e)})`);
       }
@@ -153,7 +154,7 @@ export default function Overview(p: Props) {
     const done = list.length - failed.length;
     const parts = [`Rebuilt ${done} of ${list.length} UI${list.length === 1 ? "" : "s"}.`];
     if (failed.length) parts.push(`Not built: ${failed.join("; ")}.`);
-    if (skippedIn.length) parts.push(`Some parts were skipped in ${listText(skippedIn)}: rebuild ${skippedIn.length === 1 ? "it" : "each one"} on its own to see which.`);
+    if (skippedIn.length) parts.push(`Some parts couldn't be applied this time in ${listText(skippedIn)}, most likely because the game update changed those parts of the game's UI. Everything else was built. An EQL Forge update will bring them back.`);
     parts.push("In game, type /loadskin followed by your UI's name and 1 to load the new build.");
     setMsg({ kind: failed.length ? "bad" : skippedIn.length ? "warn" : "ok", text: parts.join(" ") });
   };
