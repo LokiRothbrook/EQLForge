@@ -7,6 +7,7 @@ import { skippedText } from "../../buildNotes";
 import { buffWinsChanged } from "./Buffs";
 import { WindowSizes } from "./Experimental";
 import type { Props } from "./types";
+import { ErrorNotice, Notice } from "../../widgets";
 
 export function BuildStep(p: Props & { autoBuild: number }) {
   const r = p.recipe;
@@ -142,7 +143,7 @@ export function BuildStep(p: Props & { autoBuild: number }) {
             </div>
           </div>
         )}
-        {error && <div className="notice bad">{error}</div>}
+        {error && <ErrorNotice text={error} />}
       </div>
 
       {(r.playerWindow.statsLayout || buffWinsChanged(r.playerWindow)) && p.game && <WindowSizes game={p.game} skin={r.name} />}
@@ -179,7 +180,7 @@ export function BuildStep(p: Props & { autoBuild: number }) {
             </div>
           </div>
         )}
-        {shareMsg && <div className={`notice small ${shareMsg.kind}`}>{shareMsg.text}</div>}
+        {shareMsg && <Notice kind={shareMsg.kind} text={shareMsg.text} small />}
       </div>
 
       {report && (

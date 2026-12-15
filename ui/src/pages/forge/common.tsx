@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, Recipe, errText } from "../../api";
-import { Check, ColorInput } from "../../widgets";
+import { Check, ColorInput, ErrorNotice } from "../../widgets";
 import type { Props } from "./types";
 
 export const METALS: [string, string, string, string][] = [
@@ -268,7 +268,7 @@ export function Preview({ game, recipe }: { game: string | null; recipe: Recipe 
         {img ? <img src={img} alt="Preview of your UI" /> : <div className="preview-empty">Building preview…</div>}
         {busy && img && <span className="busy">Updating…</span>}
       </div>
-      {error && <div className="notice bad small">{error}</div>}
+      {error && <ErrorNotice text={error} small />}
     </>
   );
 }

@@ -12,7 +12,7 @@ import UpdateDialog from "./UpdateDialog";
 import BugIcon from "./BugIcon";
 import CoffeeIcon from "./CoffeeIcon";
 import ContextMenu from "./ContextMenu";
-import { askUser, DialogHost, TooltipHost } from "./widgets";
+import { askUser, DialogHost, TooltipHost, ErrorNotice } from "./widgets";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -407,7 +407,7 @@ function LeaveDialog(p: {
           {p.mode === "close" ? "close EQL Forge" : "go back to My UIs"} without saving, the changes will be lost.
         </p>
         {busy && <div className="notice small">{busy}</div>}
-        {error && <div className="notice bad small">{error}</div>}
+        {error && <ErrorNotice text={error} small />}
         {skipped && (
           <>
             <div className="notice warn small">

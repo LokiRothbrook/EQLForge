@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, InstallInfo, errText } from "../api";
+import { ErrorNotice } from "../widgets";
 
 /** Finds or asks for the EverQuest Legends folder and checks it. */
 export function GameChooser(p: { game: string | null; install: InstallInfo | null; chooseGame: (path: string) => Promise<InstallInfo> }) {
@@ -77,7 +78,7 @@ export function GameChooser(p: { game: string | null; install: InstallInfo | nul
         </span>
       </div>
       {checking && <div className="notice small">Checking the folder…</div>}
-      {problem && <div className="notice bad">{problem}</div>}
+      {problem && <ErrorNotice text={problem} />}
     </div>
   );
 }

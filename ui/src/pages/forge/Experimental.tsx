@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, WindowLook, errText } from "../../api";
-import { Check, ColorInput } from "../../widgets";
+import { Check, ColorInput, Notice } from "../../widgets";
 import { NEBULAS, TEXTURES } from "./Background";
 import { SB_DEFAULT, EXPERIMENTAL_SHAPES } from "./SpellBar";
 import { Closeup } from "./common";
@@ -246,7 +246,7 @@ export function WindowSizes(p: { game: string; skin: string }) {
           {busy ? "Resetting…" : "Reset window sizes"}
         </button>
       </div>
-      {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
+      {msg && <Notice kind={msg.kind} text={msg.text} small />}
     </div>
   );
 }

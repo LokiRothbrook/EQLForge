@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, errText } from "../../api";
-import { askUser } from "../../widgets";
+import { askUser, Notice } from "../../widgets";
 import { pickColors } from "./LookStep";
 import type { Props } from "./types";
 
@@ -39,7 +39,7 @@ export function SavePreset(p: Props) {
           A preset with this name exists; saving replaces it.
         </div>
       )}
-      {msg && <div className={`notice small ${msg.kind}`}>{msg.text}</div>}
+      {msg && <Notice kind={msg.kind} text={msg.text} small />}
       {mine.length > 0 ? (
         <div className="presets" style={{ marginTop: 10 }}>
           {mine.map((pr) => (

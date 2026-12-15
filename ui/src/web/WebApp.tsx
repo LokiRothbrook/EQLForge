@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, AppInfo, errText, InstallInfo, PalettePreset, Recipe } from "../api";
 import icon from "../icon.png";
 import Forge from "../pages/Forge";
-import { DialogHost, TooltipHost } from "../widgets";
+import { DialogHost, TooltipHost, ErrorNotice } from "../widgets";
 import { askForFile, openGame, readRecipeFile } from "./backend";
 import { askForFolder, canPickFolders, findGame } from "./folder";
 
@@ -216,7 +216,7 @@ function Start(p: {
           )}
         </div>
         <p className="small faint">Picking the whole game folder works too, but takes longer to read.</p>
-        {problem && <div className="notice bad">{problem}</div>}
+        {problem && <ErrorNotice text={problem} />}
       </div>
 
       <div className={`card ${ok ? "" : "off"}`} ref={next}>
@@ -238,7 +238,7 @@ function Start(p: {
           </button>
         </div>
         {!ok && <p className="hint">Choose your folder first.</p>}
-        {importProblem && <div className="notice bad">{importProblem}</div>}
+        {importProblem && <ErrorNotice text={importProblem} />}
       </div>
     </div>
   );

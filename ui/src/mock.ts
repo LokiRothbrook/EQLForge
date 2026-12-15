@@ -116,6 +116,9 @@ const realShot = (key?: string, group: "closeup" | "tiles" | "bg" = "closeup"): 
 };
 
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
+  // ?fail=build_skin (comma-separated) makes those commands fail, to test error messages
+  const fail = new URLSearchParams(location.search).get("fail");
+  if (fail?.split(",").includes(cmd)) throw `mock: ${cmd} failed (forced with ?fail=)`;
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
     case "get_config": {

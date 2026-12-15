@@ -3,6 +3,7 @@ import { api, BuildReport, errText, Recipe } from "../api";
 import { skippedText } from "../buildNotes";
 import { listen } from "../platform";
 import { buildZip, download, recipeFile } from "./backend";
+import { ErrorNotice } from "../widgets";
 
 const size = (b: Blob) => (b.size < 1 << 20 ? `${Math.max(1, Math.round(b.size / 1024))} KB` : `${(b.size / (1 << 20)).toFixed(1)} MB`);
 
@@ -107,7 +108,7 @@ export default function WebBuild({ recipe: r, autoBuild, nameProblems }: { recip
             </div>
           </div>
         )}
-        {error && <div className="notice bad">{error}</div>}
+        {error && <ErrorNotice text={error} />}
       </div>
 
       {done && (

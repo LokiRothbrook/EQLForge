@@ -26,7 +26,8 @@ function editableField(t: EventTarget | null): Field | null {
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
 
-async function copy(text: string) {
+/** Copy text to the clipboard (the app's own clipboard in the desktop app). */
+export async function copy(text: string) {
   if (!text) return;
   try {
     if (inTauri()) await writeText(text);

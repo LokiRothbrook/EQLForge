@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api, InstallInfo, Recipe, SharedFile, ThemePack, UiSummary, errText } from "../api";
-import { Check } from "../widgets";
+import { Check, Notice } from "../widgets";
 import { listText, skippedText } from "../buildNotes";
 
 /** "Name", "Name2", "Name3"... whichever isn't taken. */
@@ -257,7 +257,7 @@ export default function Overview(p: Props) {
           </div>
         </div>
       )}
-      {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
+      {msg && <Notice kind={msg.kind} text={msg.text} />}
       {busy && <div className="notice small">{busy}</div>}
 
       {p.uis.length === 0 ? (

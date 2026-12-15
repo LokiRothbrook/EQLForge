@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { api } from "./api";
+import { copy } from "./ContextMenu";
 // Small shared controls.
 
 export function Check(p: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -141,4 +143,41 @@ export function TooltipHost() {
       {tip.text}
     </div>
   );
+}
+
+/** What a bug report needs: the app version, the system and the error itself. */
+async function errorDetails(text: string): Promise<string> {
+  let version = "unknown";
+  try {
+    version = (await api.appInfo()).version;
+  } catch {
+    /* still worth copying the rest */
+  }
+  return [`EQL Forge ${version}`, `System: ${navigator.userAgent}`, `Error: ${text}`].join("\n");
+}
+
+/** An error message with a button that copies the details for a bug report. */
+export function ErrorNotice(p: { text: string; small?: boolean; style?: CSSProperties }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className={`notice bad${p.small ? " small" : ""}`} style={p.style}>
+      {p.text}{" "}
+      <button
+        className="btn link small"
+        title="Copies the app version, your system and this message, to paste into a bug report"
+        onClick={async () => {
+          await copy(await errorDetails(p.text));
+          setCopied(true);
+        }}
+      >
+        {copied ? "Copied" : "Copy details"}
+      </button>
+    </div>
+  );
+}
+
+/** A message from an action: errors get the Copy details button. */
+export function Notice(p: { kind: string; text: string; small?: boolean }) {
+  if (p.kind === "bad") return <ErrorNotice text={p.text} small={p.small} />;
+  return <div className={`notice ${p.kind}${p.small ? " small" : ""}`}>{p.text}</div>;
 }

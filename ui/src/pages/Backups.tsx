@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { askUser } from "../widgets";
+import { askUser, ErrorNotice, Notice } from "../widgets";
 import { api, IniEntry, Snapshot, errText } from "../api";
 import About from "./About";
 
@@ -184,7 +184,7 @@ export default function Backups({ version, game, goForge }: Props) {
         <p className="small muted">
           Restoring and changing settings need the game closed: it rewrites its settings files when it exits. EQL Forge checks when you press the button.
         </p>
-        {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
+        {msg && <Notice kind={msg.kind} text={msg.text} />}
 
         {view === "backups" ? (
           <>
@@ -378,7 +378,7 @@ function SettingsEditor({ game, onSaved }: { game: string; onSaved: (t: string) 
         Change a value and press Save. EQL Forge backs up the file first, so a wrong value is one click to undo in Backups. The game only reads these files when
         it starts.
       </div>
-      {error && <div className="notice bad">{error}</div>}
+      {error && <ErrorNotice text={error} />}
       <div style={{ maxHeight: 460, overflow: "auto", marginTop: 8 }}>
         <table className="ini">
           <thead>
