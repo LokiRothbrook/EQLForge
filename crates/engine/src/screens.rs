@@ -7,7 +7,7 @@
 
 use crate::build::Builder;
 use crate::img::ops::{self, Rgb};
-use crate::preview::{at, dim, piece, stretch, text, text_width, window_ex};
+use crate::preview::{at, dim, piece, stretch, text, text_width, window_built};
 use crate::xml::{find, latin1, mask_comments, rx};
 use image::RgbaImage;
 use std::collections::{HashMap, HashSet};
@@ -198,7 +198,25 @@ fn label_sample(eq: i64, class: &str) -> Option<String> {
         1023 => "4",
         1024 => "9:42 PM",
         1025 => "6:00 AM",
-        1401..=1411 => "92",
+        1401..=1411 => return Some(format!("{}", (gauge_fill(eq - 400) * 100.0).round())),
+        // the stats panel's rows
+        71 => "12",
+        211 => "40%",
+        212 => "48",
+        213 => "62",
+        214 => "104",
+        215 => "10",
+        217 => "8",
+        218 => "25",
+        224 => "30",
+        225 => "120",
+        226 => "150",
+        238..=244 => ["185", "210", "175", "162", "140", "248", "120"][(eq - 238) as usize],
+        245..=250 => ["60", "75", "90", "80", "70", "55"][(eq - 245) as usize],
+        401 => "40",
+        402 => "95",
+        403 => "120",
+        416 => "25",
         137 | 304 | 306 | 308 | 1015 | 1017 | 1026 | 1027 | 1301..=1311 => "",
         _ => return None,
     };
@@ -236,7 +254,7 @@ fn gauge_name(eq: i64) -> Option<&'static str> {
         1 | 27 => Some(GROUP[0]),
         6 => Some(TARGET),
         16 | 1301..=1311 => Some(PET),
-        1001..=1011 => Some(GROUP[(eq as usize - 1001) % 6]),
+        1001..=1011 => Some(GROUP[1 + (eq as usize - 1001) % 5]),
         _ => None,
     }
 }
@@ -247,6 +265,8 @@ struct Ctx {
     hidden: HashSet<String>,
     pages: HashMap<String, String>,
     class: String,
+    /// The sample character has a pet out (the player window shows none).
+    pet: bool,
     /// Bars drawn so far: (gauge, box).
     seen: std::cell::RefCell<Vec<(String, Rect)>>,
 }
@@ -312,11 +332,12 @@ impl Ctx {
             "Label" => self.label(name, &body, dst, r),
             "Gauge" => {
                 self.seen.borrow_mut().push((body.clone(), r));
-                // the bar is cut to the gauge's own box; its name can sit outside it
+                // the bar and its name are cut to the gauge's own box (skins
+                // hide a name with a far-off text offset)
                 let mut im = RgbaImage::new(w as u32, h as u32);
                 self.gauge(b, &body, &mut im, (0, 0, w, h));
+                self.gauge_text(&body, &mut im, (0, 0, w, h));
                 ops::over_at(dst, &im, r.0, r.1);
-                self.gauge_text(&body, dst, r);
             }
             "Button" => self.button(b, &body, dst, r),
             "InvSlot" => {
@@ -344,7 +365,9 @@ impl Ctx {
         let (mut win, client) = match leaf(&body, "DrawTemplate") {
             Some(t) => {
                 let title = leaf(&body, "Text").unwrap_or_default();
-                window_ex(b, &t, w, h, flag(&body, "Style_Titlebar", false), &title, flag(&body, "Style_Border", false))
+                // a transparent window shows its border but no background
+                let fill = !flag(&body, "Style_Transparent", false);
+                window_built(b, &t, w, h, (flag(&body, "Style_Titlebar", false), &title), flag(&body, "Style_Border", false), fill)
             }
             None => (RgbaImage::new(w, h), (0, 0, w as i64, h as i64)),
         };
@@ -423,7 +446,7 @@ impl Ctx {
         let (cl, cr) = (get(b, "EndCapLeft"), get(b, "EndCapRight"));
         let gy = r.1 + int(body, "GaugeOffsetY", 0);
         let w = r.2 - r.0;
-        let fw = (w as f32 * gauge_fill(eq)) as i64;
+        let fw = if eq == 16 && !self.pet { 0 } else { (w as f32 * gauge_fill(eq)) as i64 };
         stretch(dst, &bg, r.0, gy, r.2, gy + dim(&bg).1);
         if let Some(f) = &fill {
             if fw > 0 {
@@ -443,7 +466,8 @@ impl Ctx {
     }
 
     fn gauge_text(&self, body: &str, dst: &mut RgbaImage, r: Rect) {
-        if let Some(n) = gauge_name(int(body, "EQType", 0)) {
+        let eq = int(body, "EQType", 0);
+        if let Some(n) = gauge_name(eq).filter(|_| eq != 16 || self.pet) {
             let (x, y) = ((r.0 + int(body, "TextOffsetX", 0)) as f32, (r.1 + int(body, "TextOffsetY", 0)) as f32);
             let px = font_px(int(body, "Font", 2));
             text(dst, n, x + 1.0, y + 1.0, px, (0, 0, 0), false);
@@ -484,26 +508,36 @@ impl Ctx {
         let scroll = flag(body, "Style_VScroll", false);
         let mut im = RgbaImage::new(w as u32, h as u32);
         let (mut x, mut y, mut line) = (0, 0, 0);
+        // a buff box holds one template button that the game repeats for
+        // each buff: show a few sample buffs (other templates stay hidden)
+        let mut items = vec![];
         for p in list(body, "Pieces") {
             let Some((k, cb)) = self.find(&p) else { continue };
-            // a buff box's template button: an empty buff, which the game doesn't show
             if k == "Button" && p.ends_with("_Template") {
+                if p.contains("Buff") {
+                    for i in 0..SAMPLE_BUFFS.len() {
+                        items.push((p.clone(), k.clone(), cb.clone(), Some(i)));
+                    }
+                }
                 continue;
             }
+            items.push((p, k, cb, None));
+        }
+        for (p, k, cb, buff) in items {
             let c = self.rect(&k, &cb, (0, 0, w, h));
             let (cw, ch) = (c.2 - c.0, c.3 - c.1);
             if across {
                 if wrap && x + cw > w && x > 0 {
                     (x, y, line) = (0, y + line + sp2, 0);
                 }
-                self.element(b, &p, &mut im, (x, y, x + cw, y + ch));
+                self.flow_item(b, &p, &cb, buff, &mut im, (x, y, x + cw, y + ch));
                 x += cw + sp;
                 line = line.max(ch);
             } else {
                 if wrap && y + ch > h && y > 0 {
                     (x, y, line) = (x + line + sp2, 0, 0);
                 }
-                self.element(b, &p, &mut im, (x, y, x + cw, y + ch));
+                self.flow_item(b, &p, &cb, buff, &mut im, (x, y, x + cw, y + ch));
                 y += ch + sp;
                 line = line.max(cw);
             }
@@ -514,6 +548,30 @@ impl Ctx {
         }
         ops::over_at(dst, &im, r.0, r.1);
     }
+}
+
+impl Ctx {
+    /// One piece of a layout box; `buff`: a sample buff drawn with the buff template `body`.
+    fn flow_item(&self, b: &mut Builder, name: &str, body: &str, buff: Option<usize>, dst: &mut RgbaImage, r: Rect) {
+        let Some(i) = buff else { return self.element(b, name, dst, r) };
+        self.button(b, body, dst, r);
+        let off = pair(body, "DecalOffset", "X", "Y").unwrap_or((0, 0));
+        let size = pair(body, "DecalSize", "CX", "CY").unwrap_or((r.2 - r.0, r.3 - r.1));
+        if let Some(icon) = spell_icon(b, SAMPLE_BUFFS[i]) {
+            stretch(dst, &Some(icon), r.0 + off.0, r.1 + off.1, r.0 + off.0 + size.0, r.1 + off.1 + size.1);
+        }
+    }
+}
+
+/// Spell icons shown as sample buffs (cells of the game's spell icon sheets).
+const SAMPLE_BUFFS: [usize; 6] = [3, 10, 17, 25, 31, 44];
+
+/// Spell icon `n` from the game's own icon sheets (A_SpellIcons: 36 icons of
+/// 40 x 40 per sheet).
+fn spell_icon(b: &mut Builder, n: usize) -> Option<RgbaImage> {
+    let t = b.fs.texture(&format!("Spells{:02}.tga", n / 36 + 1))?;
+    let (x, y) = ((n % 36 % 6) as u32 * 40, (n % 36 / 6) as u32 * 40);
+    (x + 40 <= t.img.width() && y + 40 <= t.img.height()).then(|| ops::crop(&t.img, x, y, 40, 40))
 }
 
 /// The game's vertical scrollbar along the right edge of `im`.
@@ -569,31 +627,6 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// What the bar shows, for a caption.
-    pub fn name(&self) -> &'static str {
-        match self.eq {
-            1 => "Health",
-            2 => "Mana",
-            3 => "Endurance",
-            4 => "Experience",
-            5 => "AA experience",
-            6 => "Target health",
-            7 => "Casting",
-            8 => "Breath",
-            16 => "Pet health",
-            27 => "Target of target",
-            186 => "Target mana",
-            187 => "Target casting",
-            188 => "Target endurance",
-            _ => "",
-        }
-    }
-
-    /// The sample value drawn (0..1).
-    pub fn value(&self) -> f32 {
-        gauge_fill(self.eq)
-    }
-
     /// The same bar drawn `w` wide.
     pub fn widened(self, w: u32) -> Bar {
         Bar { w, ..self }
@@ -617,8 +650,23 @@ impl Sheet {
                 }
             }
         }
+        // shown only with a group invite waiting (Invite and Disband sit under them)
+        hidden.extend(["GW_FollowButton".to_string(), "GW_DeclineButton".to_string()]);
+        // the sample group: five others, no roles given out, no pets
+        for n in doc.0.keys() {
+            let slot: i64 = n.trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(0);
+            if n.contains("GroupRole") || (n.starts_with("GW_") && (slot > 5 || n.contains("PetGauge"))) {
+                hidden.insert(n.clone());
+            }
+        }
         let pages = pages.iter().map(|(a, p)| (a.to_string(), p.to_string())).collect();
-        Sheet(Ctx { doc, tpl, hidden, pages, class: sample_class(b), seen: Default::default() })
+        Sheet(Ctx { doc, tpl, hidden, pages, class: sample_class(b), pet: true, seen: Default::default() })
+    }
+
+    /// Draw the pet's bar empty and nameless (as with no pet out).
+    pub fn without_pet(mut self) -> Sheet {
+        self.0.pet = false;
+        self
     }
 
     pub fn has(&self, item: &str) -> bool {
@@ -628,7 +676,8 @@ impl Sheet {
     /// Top-level window `screen` at its own size.
     pub fn draw(&self, b: &mut Builder, screen: &str) -> Option<RgbaImage> {
         let (_, body) = self.0.doc.0.get(screen)?.clone();
-        let (w, h) = pair(&body, "Size", "CX", "CY")?;
+        // the group window: the size the game gives it with a full group
+        let (w, h) = pair(&body, "GroupSize5", "CX", "CY").or_else(|| pair(&body, "Size", "CX", "CY"))?;
         if w <= 0 || h <= 0 {
             return None;
         }

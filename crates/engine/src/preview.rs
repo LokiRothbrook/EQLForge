@@ -144,10 +144,31 @@ pub fn window(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title: &
 /// A window from its draw template, with or without its border pieces
 /// (`Style_Border` in the window's XML).
 pub fn window_ex(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title: &str, border: bool) -> (RgbaImage, (i64, i64, i64, i64)) {
+    frame(b, tpl, w, h, (titled, title), border, true, true)
+}
+
+/// A window of a finished build: its template's own pieces (ornate frames
+/// are in it already). `fill`: the background is drawn (not `Style_Transparent`).
+pub fn window_built(b: &mut Builder, tpl: &str, w: u32, h: u32, title: (bool, &str), border: bool, fill: bool) -> (RgbaImage, (i64, i64, i64, i64)) {
+    frame(b, tpl, w, h, title, border, fill, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn frame(
+    b: &mut Builder,
+    tpl: &str,
+    w: u32,
+    h: u32,
+    (titled, title): (bool, &str),
+    border: bool,
+    fill: bool,
+    paint_ornate: bool,
+) -> (RgbaImage, (i64, i64, i64, i64)) {
     let mut im = RgbaImage::new(w, h);
     let Some(t) = template(b, tpl) else { return (im, (0, 0, w as i64, h as i64)) };
-    // ornate borders: each window gets its own frame pieces at build time
-    let ornate = (border && b.recipe.look.frames == "ornate").then(|| {
+    // ornate borders: each window gets its own frame pieces at build time,
+    // painted here for windows the preview build doesn't have
+    let ornate = (paint_ornate && border && b.recipe.look.frames == "ornate").then(|| {
         let th = if titled { t.title.get("Middle").and_then(|n| piece(b, n, 0)).map(|m| m.height()).unwrap_or(16) } else { 0 };
         crate::features::ornate::preview_pieces(b, w, h, titled, th)
     });
@@ -172,7 +193,7 @@ pub fn window_ex(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title
     };
     let title_h = tbar.as_ref().map(|(_, m, _)| dim(m).1).unwrap_or(0);
     let client = (dim(&left).0, dim(&top).1 + title_h, w - dim(&right).0, h - dim(&bottom).1);
-    if let Some(bg) = &t.background {
+    if let Some(bg) = t.background.as_ref().filter(|_| fill) {
         if let Some(tex) = b.fs.texture(bg) {
             let img = tex.img.clone();
             tile(&mut im, &img, client.0, client.1, client.2, client.3);
@@ -704,41 +725,18 @@ fn built<'a>(b: &mut Builder, file: &str, screen: &str, pages: &[(&str, &str)], 
     crate::screens::draw(b, file, screen, pages).ok_or(missing)
 }
 
-/// Bars of a window one under the other at their own size, each with its
-/// name and sample value above it.
-fn bars_panel(b: &mut Builder, sheet: &crate::screens::Sheet, bars: &[crate::screens::Bar]) -> RgbaImage {
-    let w = bars.iter().map(|x| x.w).max().unwrap_or(100).max(240);
-    let h: u32 = bars.iter().map(|x| x.h + 18).sum::<u32>() + 4 * bars.len().saturating_sub(1) as u32;
-    let mut im = RgbaImage::new(w, h);
-    let mut y = 0i64;
-    for bar in bars {
-        let name = bar.name();
-        if !name.is_empty() {
-            text(&mut im, name, 1.0, y as f32 + 1.0, 12.0, (0, 0, 0), false);
-            text(&mut im, name, 0.0, y as f32, 12.0, (226, 220, 206), false);
-        }
-        let pct = format!("{}%", (bar.value() * 100.0).round());
-        let tw = text_width(&pct, 11.0, false);
-        text(&mut im, &pct, bar.w as f32 - tw, y as f32 + 1.0, 11.0, (190, 186, 176), false);
-        ops::over_at(&mut im, &sheet.bar(b, bar), 0, y + 16);
-        y += bar.h as i64 + 22;
-    }
-    im
-}
-
-/// The bars a window shows, animated like the game.
-fn bars_png(b: &mut Builder, file: &str, screen: &str, missing: &str, extra: Option<(&str, &str)>) -> Vec<u8> {
-    let sheet = crate::screens::Sheet::load(b, file, &[]);
-    // (the pet's bar is on the pet page)
-    let bars: Vec<_> = sheet.bars(b, screen).into_iter().filter(|x| x.eq != 16).collect();
-    let other = extra.map(|(f, s)| (crate::screens::Sheet::load(b, f, &[]), s.to_string()));
-    animated_png(b, |b| {
-        let mut parts = vec![if bars.is_empty() { Err(missing) } else { Ok(bars_panel(b, &sheet, &bars)) }];
-        if let Some(w) = other.as_ref().and_then(|(sh, s)| sh.draw(b, s)) {
-            parts.push(Ok(w));
-        }
-        backdrop(parts)
-    })
+/// Windows as built, one under the other, animated like the game: (file,
+/// window, note when the file has no such window).
+fn windows_png(b: &mut Builder, list: &[(&str, &str, &str)]) -> Vec<u8> {
+    // the player window shows no pet: the sample character is alone
+    let sheets: Vec<_> = list
+        .iter()
+        .map(|(f, w, note)| {
+            let sh = crate::screens::Sheet::load(b, f, &[]);
+            (if *w == "PlayerWindow" { sh.without_pet() } else { sh }, *w, *note)
+        })
+        .collect();
+    animated_png(b, |b| backdrop(sheets.iter().map(|(sh, w, note)| sh.draw(b, w).ok_or(*note)).collect()))
 }
 
 /// The pet window: name, health bar and two rows of command buttons, with
@@ -938,11 +936,17 @@ pub fn apng(frames: &[RgbaImage], ms: u32) -> Vec<u8> {
 
 pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
     match kind {
-        "player" => return bars_png(b, "EQUI_PlayerWindow.xml", "PlayerWindow", "No player window in your game files.", None),
+        "player" => return windows_png(b, &[("EQUI_PlayerWindow.xml", "PlayerWindow", "No player window in your game files.")]),
         "target" => {
-            let tot = Some(("EQUI_TargetOfTargetWindow.xml", "TargetOfTargetWindow"));
-            return bars_png(b, "EQUI_TargetWindow.xml", "TargetWindow", "No target window in your game files.", tot);
+            return windows_png(
+                b,
+                &[
+                    ("EQUI_TargetWindow.xml", "TargetWindow", "No target window in your game files."),
+                    ("EQUI_TargetOfTargetWindow.xml", "TargetOfTargetWindow", "No target of target window in your game files."),
+                ],
+            )
         }
+        "group" => return windows_png(b, &[("EQUI_GroupWindow.xml", "GroupWindow", "No group window in your game files.")]),
         "pet" => return pet_png(b),
         "spellbar" | "titles" => {
             let kind = kind.to_string();
@@ -966,7 +970,6 @@ fn still(b: &mut Builder, kind: &str) -> RgbaImage {
         "slots" => slots_scene(b),
         "spellbar" => crate::features::spellbar::scene(b),
         "buffs" => crate::features::buff_layouts::scene(b),
-        "group" => crate::features::group::scene(b),
         "art" => art_scene(b),
         _ => icons_scene(b),
     }

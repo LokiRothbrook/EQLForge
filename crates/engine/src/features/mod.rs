@@ -99,7 +99,7 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     }
     // windows drawn from the built files: the whole build but the art no
     // window here shows
-    if ["player", "target", "pet", "bags", "compass"].contains(&kind) {
+    if ["player", "target", "pet", "group", "bags", "compass"].contains(&kind) {
         const OTHER: &[&str] =
             &["Galaxy spellbook", "Grimoire spellbook", "OG spellbook", "Spell bar", "Cursors", "Target ring", "HUD layouts", "AA window panel"];
         return full_pipeline(r).into_iter().filter(|s| !OTHER.contains(&s.label)).collect();
@@ -122,7 +122,7 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
         return full_pipeline(r).into_iter().filter(|s| ICONS.contains(&s.label)).collect();
     }
     let mut keep: Vec<Step> = preview_pipeline(r);
-    if kind == "buffs" || kind == "group" {
+    if kind == "buffs" {
         return vec![];
     }
     if kind == "spellbar" {
