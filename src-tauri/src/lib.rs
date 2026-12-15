@@ -7,7 +7,7 @@ mod desktop_id;
 use eqlforge_engine::studio::{self, png_data_url};
 use eqlforge_engine::{features, install, recipe, settings, Recipe};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
 
 type Res<T> = Result<T, String>;
@@ -311,18 +311,75 @@ async fn found_uis(game: PathBuf) -> Vec<eqlforge_engine::library::FoundUi> {
 /// Add a UI from the game folder to My UIs, as it is (it shows as needing a rebuild).
 #[tauri::command]
 fn adopt_found_ui(app: tauri::AppHandle, game: PathBuf, skin: String, name: String) -> Res<eqlforge_engine::library::SavedUi> {
-    check_skin(&skin)?;
-    let mut r = Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &library(&app)?).map_err(err)?;
-    r.name = name;
-    let root = uis_dir(&app)?;
-    let ui = eqlforge_engine::library::adopt(&root, &r).map_err(err)?;
-    let (root2, id) = (root.clone(), ui.id.clone());
+    adopt_found(&app, &game, &skin, &name, false)
+}
+
+fn adopt_found(app: &tauri::AppHandle, game: &Path, skin: &str, name: &str, hidden: bool) -> Res<eqlforge_engine::library::SavedUi> {
+    check_skin(skin)?;
+    let mut r = Recipe::from_skin_folder(&install::uifiles(game).join(skin), &library(app)?).map_err(err)?;
+    r.name = name.to_string();
+    let root = uis_dir(app)?;
+    let mut ui = eqlforge_engine::library::adopt(&root, &r).map_err(err)?;
+    if hidden {
+        ui = eqlforge_engine::library::set_hidden(&root, &ui.id, true).map_err(err)?;
+    }
+    let (root2, id, game) = (root.clone(), ui.id.clone(), game.to_path_buf());
     std::thread::spawn(move || {
         if let (Ok(png), Ok(p)) = (eqlforge_engine::preview_png(&game, &r), eqlforge_engine::library::preview_path(&root2, &id)) {
             let _ = std::fs::write(p, png);
         }
     });
     Ok(ui)
+}
+
+/// Hide UIs found in the game folder: they join My UIs as hidden UIs (left
+/// out of Rebuild all and the patch notice), so every hidden UI is in one
+/// place. Damaged ones can't join, so they're only hidden in the found list.
+/// Returns how many joined My UIs.
+#[tauri::command]
+fn hide_found_uis(app: tauri::AppHandle, game: PathBuf, names: Vec<String>) -> Res<usize> {
+    hide_found(&app, &game, &names)
+}
+
+fn hide_found(app: &tauri::AppHandle, game: &Path, names: &[String]) -> Res<usize> {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let root = uis_dir(app)?;
+    let mine: Vec<String> =
+        eqlforge_engine::library::list(&root).iter().flat_map(|u| [u.recipe.name.to_ascii_lowercase(), u.folder_name().to_ascii_lowercase()]).collect();
+    let (mut joined, mut damaged) = (Vec::new(), Vec::new());
+    for n in names {
+        if mine.contains(&n.to_ascii_lowercase()) {
+            continue;
+        }
+        match adopt_found(app, game, n, n, true) {
+            Ok(_) => joined.push(n.clone()),
+            Err(_) => damaged.push(n.clone()),
+        }
+    }
+    mark_found(app.clone(), joined.clone(), Some(false))?;
+    mark_found(app.clone(), damaged, Some(true))?;
+    Ok(joined.len())
+}
+
+/// UIs hidden from the found list by version 1.3.x before hidden found UIs
+/// joined My UIs: add them to My UIs as hidden UIs. Returns how many.
+#[tauri::command]
+async fn adopt_hidden_found(app: tauri::AppHandle, game: PathBuf) -> Res<usize> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = found_state(app.clone())?;
+        let names: Vec<String> = eqlforge_engine::library::found_uis(&game)
+            .into_iter()
+            .filter(|f| f.problem.is_none() && st.hidden.contains(&f.name.to_ascii_lowercase()))
+            .map(|f| f.name)
+            .collect();
+        if names.is_empty() {
+            return Ok(0);
+        }
+        hide_found(&app, &game, &names)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Found UIs the app already told the player about (`seen`) or that they
@@ -822,6 +879,8 @@ pub fn run() {
             keep_old_folder,
             found_uis,
             adopt_found_ui,
+            hide_found_uis,
+            adopt_hidden_found,
             found_state,
             mark_found,
             trash_list,

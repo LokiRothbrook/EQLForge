@@ -71,6 +71,15 @@ export default function Overview(p: Props) {
       .catch(() => 0)
       .then(reloadTrash);
   }, []);
+  // UIs hidden from the found list before hidden found UIs joined My UIs
+  useEffect(() => {
+    if (!p.game) return;
+    api
+      .adoptHiddenFound(p.game)
+      .then((n) => (n > 0 ? p.reloadUis() : undefined))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.game]);
   // EQL Forge UIs in the game folder, and which ones the player has seen or hidden
   useEffect(() => {
     if (!p.game) return setFound([]);
@@ -217,6 +226,27 @@ export default function Overview(p: Props) {
           hidden,
         ),
       );
+    } catch (e) {
+      setMsg({ kind: "bad", text: errText(e) });
+    }
+  };
+  // valid found UIs join My UIs as hidden UIs; damaged ones are only hidden in the found list
+  const hideFound = async (list: FoundUi[]) => {
+    if (!p.game || !list.length) return;
+    setMsg(null);
+    try {
+      const n = await api.hideFoundUis(
+        p.game,
+        list.map((f) => f.name),
+      );
+      setFoundState(await api.foundState());
+      await p.reloadUis();
+      const joined = list.filter((f) => !f.problem);
+      if (n > 0)
+        setMsg({
+          kind: "ok",
+          text: `Hid ${listText(joined.map((f) => f.name))}. ${joined.length === 1 ? "It's" : "They're"} in My UIs as hidden: tick Show hidden to see ${joined.length === 1 ? "it" : "them"}. ${joined.length === 1 ? "It stays" : "They stay"} in the game, and Rebuild all leaves ${joined.length === 1 ? "it" : "them"} alone.`,
+        });
     } catch (e) {
       setMsg({ kind: "bad", text: errText(e) });
     }
@@ -424,7 +454,12 @@ export default function Overview(p: Props) {
             <button className="btn small" onClick={() => markFound(foundNew, null)}>
               Not now
             </button>
-            <button className="btn small" onClick={() => markFound(foundNew, true)} title="Hide them. Tick Show hidden on My UIs to see them again.">
+            <button
+              className="btn small"
+              disabled={!!building || !!busy}
+              onClick={() => hideFound(foundNew)}
+              title="Add them to My UIs as hidden UIs: they stay in the game, and Rebuild all leaves them alone. Tick Show hidden to see them."
+            >
               Don&apos;t ask again
             </button>
           </div>
@@ -616,9 +651,20 @@ export default function Overview(p: Props) {
                     {newer(f.madeWith) ? "Add to My UIs" : "Add only"}
                   </button>
                 )}
-                <button className="btn small" onClick={() => markFound([f], !isHiddenFound(f))}>
-                  {isHiddenFound(f) ? "Unhide" : "Hide"}
-                </button>
+                {f.problem ? (
+                  <button className="btn small" onClick={() => markFound([f], !isHiddenFound(f))}>
+                    {isHiddenFound(f) ? "Unhide" : "Hide"}
+                  </button>
+                ) : (
+                  <button
+                    className="btn small"
+                    disabled={!!building || !!busy}
+                    onClick={() => hideFound([f])}
+                    title="Add it to My UIs as a hidden UI: it stays in the game, and Rebuild all leaves it alone"
+                  >
+                    Hide
+                  </button>
+                )}
               </div>
             ))}
           </div>

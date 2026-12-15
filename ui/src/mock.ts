@@ -129,7 +129,10 @@ const trash: any[] = [
   },
 ];
 let trashKeep: number | null = 30;
-const foundState: { seen: string[]; hidden: string[] } = { seen: [], hidden: [] };
+// ?oldhidden: FriendUI was hidden from the found list by an older version
+const foundState: { seen: string[]; hidden: string[] } = location.search.includes("oldhidden")
+  ? { seen: ["friendui"], hidden: ["friendui"] }
+  : { seen: [], hidden: [] };
 
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   // ?fail=build_skin (comma-separated) makes those commands fail, to test error messages
@@ -222,6 +225,35 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
         problem: name === "BrokenUI" ? "This recipe is damaged or wasn't made by EQL Forge (EOF while parsing an object at line 1 column 31)." : null,
         madeWith: name === "FutureUI" ? "9.0.0" : null,
       }));
+    case "hide_found_uis":
+    case "adopt_hidden_found": {
+      const names: string[] =
+        cmd === "hide_found_uis" ? _args.names : install.forged.filter((f) => f !== "BrokenUI" && foundState.hidden.includes(f.toLowerCase()));
+      let n = 0;
+      for (const name of names) {
+        const key = name.toLowerCase();
+        if (uis.some((u) => u.recipe.name.toLowerCase() === key || (u.built?.name ?? "").toLowerCase() === key)) continue;
+        if (!foundState.seen.includes(key)) foundState.seen.push(key);
+        if (name === "BrokenUI") {
+          if (!foundState.hidden.includes(key)) foundState.hidden.push(key);
+          continue;
+        }
+        foundState.hidden = foundState.hidden.filter((h) => h !== key);
+        const r = { ...structuredClone(recipe), name };
+        uis.unshift({
+          id: "ui" + Math.random().toString(16).slice(2, 8),
+          created: stamp(),
+          modified: stamp(),
+          recipe: r,
+          built: structuredClone(r),
+          builtAt: stamp(),
+          builtGameUi: "elsewhere",
+          hidden: true,
+        });
+        n++;
+      }
+      return n;
+    }
     case "adopt_found_ui": {
       const u = {
         id: "ui" + Math.random().toString(16).slice(2, 8),
