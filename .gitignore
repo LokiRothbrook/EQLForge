@@ -8,3 +8,5 @@ node_modules/
 .DS_Store
 # game files are never committed (Daybreak's)
 /reference/
+# local backups (game UI snapshots etc.), never committed
+/backup/
