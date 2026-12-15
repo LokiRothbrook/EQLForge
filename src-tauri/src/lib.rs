@@ -77,7 +77,17 @@ async fn detect_installs() -> Vec<install::InstallInfo> {
 
 #[tauri::command]
 async fn inspect_install(path: PathBuf) -> install::InstallInfo {
-    tauri::async_runtime::spawn_blocking(move || install::inspect(&path)).await.unwrap()
+    let p = path.clone();
+    tauri::async_runtime::spawn_blocking(move || install::inspect(&p)).await.unwrap_or_else(|e| install::InstallInfo {
+        path,
+        ok: false,
+        problem: Some(format!("EQL Forge couldn't check that folder ({e}). Try picking it again.")),
+        has_default_modern: false,
+        has_eqgame: false,
+        skins: vec![],
+        forged: vec![],
+        characters: vec![],
+    })
 }
 
 #[tauri::command]
@@ -580,7 +590,7 @@ async fn zip_existing_ui(app: tauri::AppHandle, game: PathBuf, skin: String, pat
 /// A .eqlforge file the app was started with (double-click), if any.
 #[tauri::command]
 fn startup_file(state: tauri::State<'_, StartupFile>) -> Option<String> {
-    state.0.lock().unwrap().take()
+    state.0.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 struct StartupFile(std::sync::Mutex<Option<String>>);
@@ -714,7 +724,7 @@ pub fn run() {
                     if let Ok(p) = u.to_file_path() {
                         let f = p.to_string_lossy().to_string();
                         if let Some(st) = _app.try_state::<StartupFile>() {
-                            *st.0.lock().unwrap() = Some(f.clone());
+                            *st.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(f.clone());
                         }
                         let _ = _app.emit("open-file", f);
                     }
