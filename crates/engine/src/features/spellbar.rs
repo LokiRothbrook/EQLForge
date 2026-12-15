@@ -273,10 +273,10 @@ fn shape_art(shape: &str, lay: &Layout, g: i64, metal: &H::Metal, leaf: (u8, u8,
                 c.line(&pts, [255, 255, 255, 255], (gf * 0.13).max(3.5) * kf, true);
             });
             let leaves = H::mask_of(w * k, h * k, |c: &mut Canvas| {
-                for i in 0..SLOTS {
+                for (i, gem) in lay.gems.iter().enumerate().take(SLOTS) {
                     // a leaf off the stem on the side away from the gem,
                     // tilted up, and a smaller one tilted down
-                    let y = lay.gems[i].1 as f32 + gf / 2.0;
+                    let y = gem.1 as f32 + gf / 2.0;
                     let sx = stem_x(y);
                     let dir = if i % 2 == 0 { 1.0 } else { -1.0 };
                     for (len, ang, dy) in [(gf * 0.46, 38f32, -2.0), (gf * 0.32, -30f32, 3.0)] {
