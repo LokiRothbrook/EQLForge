@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
@@ -731,7 +732,7 @@ function ThemeDialog(p: { onCancel: () => void; onPick: (id: string) => void }) 
     Neon: "Glowing frames, nebula backgrounds and liquid gauges.",
     Classic: "Close to the game's own look, in calmer colors.",
   };
-  return (
+  return createPortal(
     <div className="modal-back" onClick={p.onCancel}>
       <div className="modal card themes" onClick={(e) => e.stopPropagation()}>
         <h3>Add a prebuilt theme</h3>
@@ -762,7 +763,8 @@ function ThemeDialog(p: { onCancel: () => void; onPick: (id: string) => void }) 
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -830,7 +832,7 @@ function DeleteDialog(p: {
     p.onDelete();
   };
   const where = p.inGame ? "from My UIs and your game folder" : "from My UIs";
-  return (
+  return createPortal(
     <div className="modal-back" onClick={busy ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Delete {p.ui.name}?</h3>
@@ -875,7 +877,8 @@ function DeleteDialog(p: {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -933,7 +936,7 @@ function TrashDialog(p: {
       : it.folder
         ? "with its build from the game folder"
         : "from My UIs (it wasn't in the game)";
-  return (
+  return createPortal(
     <div className="modal-back" onClick={busy ? undefined : p.onClose}>
       <div className="modal card" style={{ width: 640 }} onClick={(e) => e.stopPropagation()}>
         <h3>Trash</h3>
@@ -1017,6 +1020,7 @@ function TrashDialog(p: {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { api, AppInfo, InstallInfo, PalettePreset, Recipe, UiSummary, errText } from "./api";
 import { skippedText } from "./buildNotes";
@@ -442,7 +443,7 @@ function LeaveDialog(p: {
       setBusy(null);
     }
   };
-  return (
+  return createPortal(
     <div className="modal-back" onClick={busy || skipped ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Unsaved changes to {p.name}</h3>
@@ -483,7 +484,8 @@ function LeaveDialog(p: {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -509,7 +511,7 @@ function RenameDialog({ ask }: { ask: RenameAsk }) {
     }
     ask.resolve("rename");
   };
-  return (
+  return createPortal(
     <div className="modal-back">
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>
@@ -540,7 +542,8 @@ function RenameDialog({ ask }: { ask: RenameAsk }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

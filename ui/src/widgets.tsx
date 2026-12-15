@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api";
 import { copy } from "./ContextMenu";
@@ -59,7 +60,7 @@ export function DialogHost() {
     q.resolve(v);
     setQ(null);
   };
-  return (
+  return createPortal(
     <div className="modal-back question" onClick={() => done(false)}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>{q.title}</h3>
@@ -79,7 +80,8 @@ export function DialogHost() {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

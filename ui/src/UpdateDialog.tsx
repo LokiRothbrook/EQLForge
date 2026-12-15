@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -42,7 +43,7 @@ export default function UpdateDialog(p: { release: Release; current: string; onC
       setStage({ kind: "failed", why: String(e) });
     }
   };
-  return (
+  return createPortal(
     <div className="modal-back" onClick={busy ? undefined : p.onClose}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>A new version of EQL Forge is available</h3>
@@ -97,6 +98,7 @@ export default function UpdateDialog(p: { release: Release; current: string; onC
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
