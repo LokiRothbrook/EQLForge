@@ -661,7 +661,8 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
 
     // pack the pieces into texture pages (shelves, tallest first)
     let mut items = std::mem::take(&mut bank.items);
-    items.sort_by(|a, b| b.1.height().cmp(&a.1.height()).then(b.1.width().cmp(&a.1.width())));
+    // ties by name: pieces are added in hash map order, and the same input must pack the same way
+    items.sort_by(|a, b| b.1.height().cmp(&a.1.height()).then(b.1.width().cmp(&a.1.width())).then(a.0.cmp(&b.0)));
     let mut pages: Vec<RgbaImage> = vec![];
     let mut placed: Vec<(String, usize, u32, u32, u32, u32)> = vec![];
     let (mut x, mut y, mut row) = (0u32, 0u32, 0u32);
