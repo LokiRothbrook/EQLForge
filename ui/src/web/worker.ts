@@ -87,7 +87,9 @@ onmessage = (e: MessageEvent<Job>) => {
       ? `Couldn't read ${(unreadable as string).replace("/game/", "")}. If the game was updated or moved since you picked its folder, pick the folder again.`
       : fatal
         ? "That ran into a problem and stopped. Try again, or change the last option you picked."
-        : typeof err === "string" ? err : String((err as Error)?.message ?? err);
+        : typeof err === "string"
+          ? err
+          : String((err as Error)?.message ?? err);
     postMessage({ id, error, fatal });
   }
 };

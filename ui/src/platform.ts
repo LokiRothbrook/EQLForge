@@ -19,7 +19,9 @@ export interface WebPlatform {
 
 let web: WebPlatform | null = null;
 /** Called once before the browser version draws anything. */
-export const setWebPlatform = (w: WebPlatform) => { web = w; };
+export const setWebPlatform = (w: WebPlatform) => {
+  web = w;
+};
 /** Running in the browser version? */
 export const isWeb = () => web !== null;
 export const webPlatform = () => web;

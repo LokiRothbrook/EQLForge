@@ -40,24 +40,41 @@ export function DialogHost() {
   const [q, setQ] = useState<Question | null>(null);
   useEffect(() => {
     showQuestion = setQ;
-    return () => { showQuestion = null; };
+    return () => {
+      showQuestion = null;
+    };
   }, []);
   useEffect(() => {
     if (!q) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") done(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") done(false);
+    };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
   if (!q) return null;
-  const done = (v: boolean) => { q.resolve(v); setQ(null); };
+  const done = (v: boolean) => {
+    q.resolve(v);
+    setQ(null);
+  };
   return (
     <div className="modal-back" onClick={() => done(false)}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>{q.title}</h3>
-        {q.message.split("\n\n").map((para, i) => <p key={i} className="small" style={{ whiteSpace: "pre-line" }}>{para}</p>)}
+        {q.message.split("\n\n").map((para, i) => (
+          <p key={i} className="small" style={{ whiteSpace: "pre-line" }}>
+            {para}
+          </p>
+        ))}
         <div className="row" style={{ marginTop: 12 }}>
-          <button className={`btn ${/delete|remove/i.test(q.okLabel) ? "danger" : "primary"}`} autoFocus onClick={() => done(true)}>{q.okLabel}</button>
-          {q.cancelLabel && <button className="btn" onClick={() => done(false)}>{q.cancelLabel}</button>}
+          <button className={`btn ${/delete|remove/i.test(q.okLabel) ? "danger" : "primary"}`} autoFocus onClick={() => done(true)}>
+            {q.okLabel}
+          </button>
+          {q.cancelLabel && (
+            <button className="btn" onClick={() => done(false)}>
+              {q.cancelLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -120,6 +137,8 @@ export function TooltipHost() {
   }, [tip]);
   if (!tip) return null;
   return (
-    <div ref={box} className="tooltip" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}>{tip.text}</div>
+    <div ref={box} className="tooltip" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}>
+      {tip.text}
+    </div>
   );
 }

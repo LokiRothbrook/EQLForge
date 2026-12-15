@@ -10,7 +10,11 @@ const DRAFT = "eqlforge.web.draft";
 /** The website around this page (the page lives in its /create/ folder). */
 const HOME = import.meta.env.DEV ? "/" : "../";
 
-interface Session { recipe: Recipe; opened: boolean; key: number }
+interface Session {
+  recipe: Recipe;
+  opened: boolean;
+  key: number;
+}
 
 function readDraft(): Recipe | null {
   try {
@@ -33,7 +37,11 @@ export default function WebApp() {
 
   useEffect(() => {
     Promise.all([api.appInfo(), api.palettePresets(), api.defaultRecipe()])
-      .then(([i, p, d]) => { def.current = d; setPresets(p); setInfo(i); })
+      .then(([i, p, d]) => {
+        def.current = d;
+        setPresets(p);
+        setInfo(i);
+      })
       .catch((e) => setLoadError(errText(e)));
   }, []);
 
@@ -42,7 +50,11 @@ export default function WebApp() {
   useEffect(() => {
     if (!recipe) return;
     const t = setTimeout(() => {
-      try { localStorage.setItem(DRAFT, JSON.stringify(recipe)); } catch { /* storage is full or off */ }
+      try {
+        localStorage.setItem(DRAFT, JSON.stringify(recipe));
+      } catch {
+        /* storage is full or off */
+      }
     }, 300);
     return () => clearTimeout(t);
   }, [recipe]);
@@ -66,7 +78,9 @@ export default function WebApp() {
           </div>
         </a>
         <div className="spacer" />
-        <a className="chip chipbtn" href={`${HOME}#download`} title="The app also installs your UI for you, backs up your settings and rebuilds after patches">Get the app</a>
+        <a className="chip chipbtn" href={`${HOME}#download`} title="The app also installs your UI for you, backs up your settings and rebuilds after patches">
+          Get the app
+        </a>
         {session && install?.ok && (
           <button className="chip chipbtn" title="Pick another folder" onClick={backToStart}>
             <span className="dot ok" />
@@ -76,9 +90,13 @@ export default function WebApp() {
       </header>
       <main className="main">
         {loadError ? (
-          <div className="welcome"><div className="notice bad">{loadError}</div></div>
+          <div className="welcome">
+            <div className="notice bad">{loadError}</div>
+          </div>
         ) : !info ? (
-          <div className="welcome"><p className="muted">Getting the forge ready…</p></div>
+          <div className="welcome">
+            <p className="muted">Getting the forge ready…</p>
+          </div>
         ) : session && install?.ok ? (
           <Forge
             key={session.key}
@@ -102,7 +120,10 @@ export default function WebApp() {
           <Start
             install={install}
             label={label}
-            onInstall={(i, l) => { setInstall(i); setLabel(l); }}
+            onInstall={(i, l) => {
+              setInstall(i);
+              setLabel(l);
+            }}
             draft={draft}
             onFresh={() => open({ ...def.current!, name: "MyUI" }, false)}
             onOpen={(r) => open(r, true)}
@@ -114,8 +135,12 @@ export default function WebApp() {
 }
 
 function Start(p: {
-  install: InstallInfo | null; label: string; onInstall: (i: InstallInfo, label: string) => void;
-  draft: Recipe | null; onFresh: () => void; onOpen: (r: Recipe) => void;
+  install: InstallInfo | null;
+  label: string;
+  onInstall: (i: InstallInfo, label: string) => void;
+  draft: Recipe | null;
+  onFresh: () => void;
+  onOpen: (r: Recipe) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -168,15 +193,27 @@ function Start(p: {
       <div className="card">
         <h2>Make your own EverQuest Legends UI</h2>
         <p className="lead">Right here in your browser, with nothing to install. At the end you download your finished UI and a recipe file to keep.</p>
-        <div className="notice ok"><b>Your game files stay on your computer.</b> Your browser may ask whether to "upload" the folder. That's just its wording for letting this page read it: nothing is sent anywhere.</div>
+        <div className="notice ok">
+          <b>Your game files stay on your computer.</b> Your browser may ask whether to "upload" the folder. That's just its wording for letting this page read
+          it: nothing is sent anywhere.
+        </div>
       </div>
 
       <div className="card">
         <h3>1. Choose your uifiles folder</h3>
-        <p className="small muted">Your UI is made from the game's own files. Pick the <code>uifiles</code> folder inside your EverQuest Legends folder. If you're not sure where that is, right-click the game's shortcut and choose <b>Open file location</b>.</p>
+        <p className="small muted">
+          Your UI is made from the game's own files. Pick the <code>uifiles</code> folder inside your EverQuest Legends folder. If you're not sure where that
+          is, right-click the game's shortcut and choose <b>Open file location</b>.
+        </p>
         <div className="row" style={{ marginTop: 10 }}>
-          <button className={`btn big ${ok ? "" : "primary"}`} disabled={busy} onClick={pickFolder}>{busy ? "Reading the folder…" : ok ? "Choose another folder…" : "Choose folder…"}</button>
-          {ok && !busy && <span className="okc">✓ Found the game's UI in <b>{p.label}</b></span>}
+          <button className={`btn big ${ok ? "" : "primary"}`} disabled={busy} onClick={pickFolder}>
+            {busy ? "Reading the folder…" : ok ? "Choose another folder…" : "Choose folder…"}
+          </button>
+          {ok && !busy && (
+            <span className="okc">
+              ✓ Found the game's UI in <b>{p.label}</b>
+            </span>
+          )}
         </div>
         <p className="small faint">Picking the whole game folder works too, but takes longer to read.</p>
         {problem && <div className="notice bad">{problem}</div>}

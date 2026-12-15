@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -p ui && vite build",
     "build:web": "scripts/build-web.sh",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "format": "prettier --write \"ui/src/**/*.{ts,tsx,css}\" && cargo fmt --all",
+    "lint": "eslint ui/src && tsc --noEmit -p ui",
+    "check": "pnpm lint && prettier --check \"ui/src/**/*.{ts,tsx,css}\" && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.1.0",
@@ -21,11 +24,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.75.0",
     "vite": "^8.0.0"
   }
 }

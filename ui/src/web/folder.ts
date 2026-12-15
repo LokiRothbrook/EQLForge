@@ -22,7 +22,10 @@ export function askForFolder(): Promise<File[] | null> {
     i.type = "file";
     i.webkitdirectory = true;
     i.style.display = "none";
-    const done = (f: File[] | null) => { i.remove(); resolve(f); };
+    const done = (f: File[] | null) => {
+      i.remove();
+      resolve(f);
+    };
     i.onchange = () => done(i.files ? Array.from(i.files) : null);
     i.addEventListener("cancel", () => done(null));
     document.body.append(i);
@@ -30,7 +33,8 @@ export function askForFolder(): Promise<File[] | null> {
   });
 }
 
-const NOT_HERE = "That folder doesn't have the game's UI files in it. Pick the uifiles folder inside your EverQuest Legends folder (the one that has default_modern in it).";
+const NOT_HERE =
+  "That folder doesn't have the game's UI files in it. Pick the uifiles folder inside your EverQuest Legends folder (the one that has default_modern in it).";
 
 /** Sort the picked files out, or say what's wrong in plain words (throws a string). */
 export function findGame(list: File[]): GameFiles {
@@ -45,7 +49,8 @@ export function findGame(list: File[]): GameFiles {
     if (n >= 2 && p[n - 1] === "equi.xml" && p[n - 2] === "default_modern") found.push({ uifiles: n - 2, path: p.slice(0, n - 2) });
   });
   if (!found.length) {
-    if (lower.some((p) => p.includes("eqgame.exe")) && !lower.some((p) => p.includes("default_modern"))) throw "This game folder has no default_modern UI, which EQL Forge builds from. Run the game's patcher and try again.";
+    if (lower.some((p) => p.includes("eqgame.exe")) && !lower.some((p) => p.includes("default_modern")))
+      throw "This game folder has no default_modern UI, which EQL Forge builds from. Run the game's patcher and try again.";
     throw NOT_HERE;
   }
   // a parent folder can hold more than one game: take Legends, then the closest
@@ -59,9 +64,11 @@ export function findGame(list: File[]): GameFiles {
   const root = uifiles - 1; // how deep the game folder itself is (-1 = not picked)
   all.forEach(({ f, path }, i) => {
     const low = lower[i];
-    if (uifiles > 0 && path.length === uifiles && root >= 1 && low.slice(0, root).every((s, k) => base[k] === s) && /-Inventory\.txt$/.test(f.name)) inventories.push(f);
+    if (uifiles > 0 && path.length === uifiles && root >= 1 && low.slice(0, root).every((s, k) => base[k] === s) && /-Inventory\.txt$/.test(f.name))
+      inventories.push(f);
     if (!inside(low) || path.length !== uifiles + 2) return;
-    const skin = path[uifiles], name = path[uifiles + 1];
+    const skin = path[uifiles],
+      name = path[uifiles + 1];
     const stock = STOCK.includes(low[uifiles]);
     // of other UIs only the name matters (and whether EQL Forge made it)
     if (stock ? name.includes(":") : seen.has(low[uifiles]) && name.toLowerCase() !== MARKER) return;

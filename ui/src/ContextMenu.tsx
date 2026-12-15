@@ -9,7 +9,12 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
  */
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-interface Menu { x: number; y: number; field: Field | null; selection: string }
+interface Menu {
+  x: number;
+  y: number;
+  field: Field | null;
+  selection: string;
+}
 
 const TEXT_TYPES = new Set(["text", "search", "url", "email", "number", "tel", ""]);
 
@@ -57,7 +62,8 @@ function insert(field: Field, text: string) {
 
 function selectedIn(field: Field): string {
   try {
-    const s = field.selectionStart ?? 0, e = field.selectionEnd ?? 0;
+    const s = field.selectionStart ?? 0,
+      e = field.selectionEnd ?? 0;
     return field.value.slice(s, e);
   } catch {
     return "";
@@ -137,10 +143,31 @@ export default function ContextMenu() {
   };
   const items: [string, boolean, () => void | Promise<void>][] = f
     ? [
-        ["Cut", editable && !!menu.selection, async () => { await copy(menu.selection); insert(f, ""); }],
+        [
+          "Cut",
+          editable && !!menu.selection,
+          async () => {
+            await copy(menu.selection);
+            insert(f, "");
+          },
+        ],
         ["Copy", !!menu.selection, () => copy(menu.selection)],
-        ["Paste", editable, async () => { const t = await paste(); if (t) insert(f, t); }],
-        ["Select all", !!f.value, () => { f.focus(); f.select(); }],
+        [
+          "Paste",
+          editable,
+          async () => {
+            const t = await paste();
+            if (t) insert(f, t);
+          },
+        ],
+        [
+          "Select all",
+          !!f.value,
+          () => {
+            f.focus();
+            f.select();
+          },
+        ],
       ]
     : [["Copy", true, () => copy(menu.selection)]];
 

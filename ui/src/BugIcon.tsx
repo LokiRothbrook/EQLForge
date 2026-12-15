@@ -1,7 +1,17 @@
 /** A small bug, for "report a problem" (same stroke style as CoffeeIcon). */
 export default function BugIcon({ size = 15 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0V9Z" />
       <path d="M9.5 5.5 8 3.5M14.5 5.5 16 3.5" />
       <path d="M12 9v9" />

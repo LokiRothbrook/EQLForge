@@ -186,7 +186,10 @@ export default function App() {
   };
   const createNew = () => {
     const d = def.current!;
-    const name = uniqueName("MyUI", uis.map((u) => u.name));
+    const name = uniqueName(
+      "MyUI",
+      uis.map((u) => u.name),
+    );
     const r = { ...structuredClone(d), name };
     openSession({ id: null, recipe: r, baseline: r, built: null });
   };
@@ -216,19 +219,31 @@ export default function App() {
         </div>
         {!welcome && (
           <nav className="tabs">
-            <button className={`tab ${screen === "overview" ? "active" : ""}`} onClick={() => requestScreen("overview")}>My UIs</button>
+            <button className={`tab ${screen === "overview" ? "active" : ""}`} onClick={() => requestScreen("overview")}>
+              My UIs
+            </button>
             {session && (
               <button className={`tab ${screen === "forge" ? "active" : ""}`} onClick={() => setScreen("forge")}>
-                Forge: {session.recipe.name}{dirty ? " ●" : ""}
+                Forge: {session.recipe.name}
+                {dirty ? " ●" : ""}
               </button>
             )}
-            <button className={`tab ${screen === "backups" ? "active" : ""}`} onClick={() => requestScreen("backups")}>Settings &amp; Backups</button>
-            <button className={`tab ${screen === "help" ? "active" : ""}`} onClick={() => requestScreen("help")}>Help</button>
+            <button className={`tab ${screen === "backups" ? "active" : ""}`} onClick={() => requestScreen("backups")}>
+              Settings &amp; Backups
+            </button>
+            <button className={`tab ${screen === "help" ? "active" : ""}`} onClick={() => requestScreen("help")}>
+              Help
+            </button>
           </nav>
         )}
         <div className="spacer" />
         {!welcome && (
-          <button className="chip chipbtn coffee" title="Report a bug (opens the issue tracker on GitHub)" aria-label="Report a bug" onClick={() => openLink(ISSUES_URL)}>
+          <button
+            className="chip chipbtn coffee"
+            title="Report a bug (opens the issue tracker on GitHub)"
+            aria-label="Report a bug"
+            onClick={() => openLink(ISSUES_URL)}
+          >
             <BugIcon />
           </button>
         )}
@@ -247,11 +262,22 @@ export default function App() {
       </header>
       <main className="main">
         {welcome ? (
-          <Welcome game={game} install={install} chooseGame={chooseGame} onStart={() => { setStarted(true); setScreen("overview"); reloadUis(); }} />
+          <Welcome
+            game={game}
+            install={install}
+            chooseGame={chooseGame}
+            onStart={() => {
+              setStarted(true);
+              setScreen("overview");
+              reloadUis();
+            }}
+          />
         ) : screen === "game" ? (
           <div className="welcome">
             <GameChooser game={game} install={install} chooseGame={chooseGame} />
-            <button className="btn" onClick={() => setScreen(session ? "forge" : "overview")}>Done</button>
+            <button className="btn" onClick={() => setScreen(session ? "forge" : "overview")}>
+              Done
+            </button>
           </div>
         ) : screen === "forge" && session ? (
           <Forge
@@ -333,7 +359,17 @@ export default function App() {
 }
 
 /** Unsaved changes when going back to My UIs: save, save and build, or drop them. */
-function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean; canBuild: boolean; game: string | null; recipe: Recipe; save: (built?: boolean) => Promise<boolean>; onDone: () => void; onCancel: () => void }) {
+function LeaveDialog(p: {
+  mode: "leave" | "close";
+  name: string;
+  isNew: boolean;
+  canBuild: boolean;
+  game: string | null;
+  recipe: Recipe;
+  save: (built?: boolean) => Promise<boolean>;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // built, but some options couldn't be applied: say so before leaving
@@ -366,23 +402,42 @@ function LeaveDialog(p: { mode: "leave" | "close"; name: string; isNew: boolean;
     <div className="modal-back" onClick={busy || skipped ? undefined : p.onCancel}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>Unsaved changes to {p.name}</h3>
-        <p className="small">{p.isNew ? "This new UI hasn't been saved yet." : "You've changed this UI since you last saved it."} If you {p.mode === "close" ? "close EQL Forge" : "go back to My UIs"} without saving, the changes will be lost.</p>
+        <p className="small">
+          {p.isNew ? "This new UI hasn't been saved yet." : "You've changed this UI since you last saved it."} If you{" "}
+          {p.mode === "close" ? "close EQL Forge" : "go back to My UIs"} without saving, the changes will be lost.
+        </p>
         {busy && <div className="notice small">{busy}</div>}
         {error && <div className="notice bad small">{error}</div>}
         {skipped && (
           <>
-            <div className="notice warn small">Built {p.name}. {skippedText(skipped)}</div>
+            <div className="notice warn small">
+              Built {p.name}. {skippedText(skipped)}
+            </div>
             <div className="row" style={{ marginTop: 12 }}>
-              <button className="btn primary" onClick={p.onDone}>OK</button>
+              <button className="btn primary" onClick={p.onDone}>
+                OK
+              </button>
             </div>
           </>
         )}
-        {!skipped && <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={!!busy} onClick={saveOnly}>{p.mode === "close" ? "Save and exit" : "Save"}</button>
-          {p.mode === "leave" && <button className="btn" disabled={!!busy || !p.canBuild} onClick={saveBuild}>Save &amp; build</button>}
-          <button className="btn danger" disabled={!!busy} onClick={p.onDone}>{p.mode === "close" ? "Discard and exit" : "Discard changes"}</button>
-          <button className="btn" disabled={!!busy} onClick={p.onCancel}>{p.mode === "close" ? "Cancel" : "Cancel"}</button>
-        </div>}
+        {!skipped && (
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn primary" disabled={!!busy} onClick={saveOnly}>
+              {p.mode === "close" ? "Save and exit" : "Save"}
+            </button>
+            {p.mode === "leave" && (
+              <button className="btn" disabled={!!busy || !p.canBuild} onClick={saveBuild}>
+                Save &amp; build
+              </button>
+            )}
+            <button className="btn danger" disabled={!!busy} onClick={p.onDone}>
+              {p.mode === "close" ? "Discard and exit" : "Discard changes"}
+            </button>
+            <button className="btn" disabled={!!busy} onClick={p.onCancel}>
+              {p.mode === "close" ? "Cancel" : "Cancel"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -400,8 +455,15 @@ function PlayButton({ game }: { game: string }) {
   useEffect(() => {
     let live = true;
     setVia(null);
-    api.gameLauncher(game).then((v) => { if (live) setVia(v); }).catch(() => {});
-    return () => { live = false; };
+    api
+      .gameLauncher(game)
+      .then((v) => {
+        if (live) setVia(v);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [game]);
   if (!via) return null;
   const play = async () => {
@@ -417,7 +479,9 @@ function PlayButton({ game }: { game: string }) {
   };
   return (
     <button className="chip chipbtn playbtn" title={`Start EverQuest Legends (through ${via})`} disabled={starting} onClick={play}>
-      <svg viewBox="0 0 10 12" width="9" height="11" aria-hidden="true"><path d="M0 0 L10 6 L0 12 Z" fill="currentColor" /></svg>
+      <svg viewBox="0 0 10 12" width="9" height="11" aria-hidden="true">
+        <path d="M0 0 L10 6 L0 12 Z" fill="currentColor" />
+      </svg>
       {starting ? "Starting…" : "Play"}
     </button>
   );

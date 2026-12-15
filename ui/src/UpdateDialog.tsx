@@ -8,7 +8,11 @@ type Stage = { kind: "ask" } | { kind: "downloading"; pct: number | null } | { k
 /** A newer EQL Forge is out. Copies that can update themselves (Windows and macOS installers,
  *  the Linux AppImage) download, install and restart; the rest open the download page. */
 export default function UpdateDialog(p: { release: Release; current: string; onClose: () => void }) {
-  const notes = p.release.notes.trim().split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
+  const notes = p.release.notes
+    .trim()
+    .split(/\r?\n/)
+    .filter((l) => l.trim())
+    .slice(0, 8);
   const [stage, setStage] = useState<Stage>({ kind: "ask" });
   const busy = stage.kind === "downloading" || stage.kind === "installing";
   const download = () => {
@@ -42,28 +46,55 @@ export default function UpdateDialog(p: { release: Release; current: string; onC
     <div className="modal-back" onClick={busy ? undefined : p.onClose}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
         <h3>A new version of EQL Forge is available</h3>
-        <p className="small">Version <b>{p.release.version}</b> is out. You have {p.current}. Your saved UIs and settings stay as they are when you update.</p>
+        <p className="small">
+          Version <b>{p.release.version}</b> is out. You have {p.current}. Your saved UIs and settings stay as they are when you update.
+        </p>
         {notes.length > 0 && (
-          <div className="notice small" style={{ maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap" }}>{notes.join("\n")}</div>
+          <div className="notice small" style={{ maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap" }}>
+            {notes.join("\n")}
+          </div>
         )}
         {stage.kind === "downloading" && (
           <div style={{ marginTop: 10 }}>
             <div className="small muted">Downloading{stage.pct !== null ? ` ${stage.pct}%` : "…"}</div>
-            <div className="progress"><div style={{ width: `${stage.pct ?? 5}%` }} /></div>
+            <div className="progress">
+              <div style={{ width: `${stage.pct ?? 5}%` }} />
+            </div>
           </div>
         )}
-        {stage.kind === "installing" && <p className="small muted" style={{ marginTop: 10 }}>Installing. EQL Forge will restart on its own.</p>}
+        {stage.kind === "installing" && (
+          <p className="small muted" style={{ marginTop: 10 }}>
+            Installing. EQL Forge will restart on its own.
+          </p>
+        )}
         {stage.kind === "failed" && (
-          <p className="small warnc" style={{ marginTop: 10 }}>The update couldn't be installed ({stage.why}). You can download it from the release page instead.</p>
+          <p className="small warnc" style={{ marginTop: 10 }}>
+            The update couldn't be installed ({stage.why}). You can download it from the release page instead.
+          </p>
         )}
         <div className="row" style={{ marginTop: 12 }}>
           {canSelfUpdate() && stage.kind !== "failed" ? (
-            <button className="btn primary" disabled={busy} onClick={updateNow}>{busy ? "Updating…" : "Update now"}</button>
+            <button className="btn primary" disabled={busy} onClick={updateNow}>
+              {busy ? "Updating…" : "Update now"}
+            </button>
           ) : (
-            <button className="btn primary" onClick={download}>Download</button>
+            <button className="btn primary" onClick={download}>
+              Download
+            </button>
           )}
-          <button className="btn" disabled={busy} onClick={() => { skipVersion(p.release.version); p.onClose(); }}>Skip this version</button>
-          <button className="btn" disabled={busy} onClick={p.onClose}>Later</button>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              skipVersion(p.release.version);
+              p.onClose();
+            }}
+          >
+            Skip this version
+          </button>
+          <button className="btn" disabled={busy} onClick={p.onClose}>
+            Later
+          </button>
         </div>
       </div>
     </div>

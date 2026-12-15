@@ -10,13 +10,25 @@ import type { GameFiles } from "./folder";
 type Lane = "quick" | "draw" | "tiles";
 const LANES: Lane[] = ["quick", "draw", "tiles"];
 const LANE: Record<string, Lane> = {
-  preview: "draw", build: "draw", share_file: "draw",
-  closeup: "tiles", fantasy_tiles: "tiles", background_tiles: "tiles", ring_preview: "tiles", cursor_preview: "tiles",
+  preview: "draw",
+  build: "draw",
+  share_file: "draw",
+  closeup: "tiles",
+  fantasy_tiles: "tiles",
+  background_tiles: "tiles",
+  ring_preview: "tiles",
+  cursor_preview: "tiles",
 };
 /** Only the newest of these matters: while one waits its turn, a newer one takes its place. */
 const NEWEST_ONLY = new Set(["preview", "closeup", "fantasy_tiles", "background_tiles", "ring_preview", "cursor_preview"]);
 
-interface Job { op: string; args: any; key: string | null; done: { ok: (v: any) => void; fail: (e: unknown) => void }[]; transfer?: Transferable[] }
+interface Job {
+  op: string;
+  args: any;
+  key: string | null;
+  done: { ok: (v: any) => void; fail: (e: unknown) => void }[];
+  transfer?: Transferable[];
+}
 
 let engine: Promise<WebAssembly.Module> | null = null;
 /** Download the engine (once). */
@@ -25,7 +37,10 @@ export function loadEngine(): Promise<WebAssembly.Module> {
     const r = await fetch(wasmUrl);
     if (!r.ok) throw new Error(`The page couldn't load its engine (${r.status}). Check your connection and reload the page.`);
     return WebAssembly.compile(await r.arrayBuffer());
-  })().catch((e) => { engine = null; throw e; });
+  })().catch((e) => {
+    engine = null;
+    throw e;
+  });
   return engine;
 }
 
@@ -168,7 +183,10 @@ export function askForFile(accept: string[]): Promise<File | null> {
     i.type = "file";
     i.accept = accept.map((x) => `.${x}`).join(",");
     i.style.display = "none";
-    const done = (f: File | null) => { i.remove(); resolve(f); };
+    const done = (f: File | null) => {
+      i.remove();
+      resolve(f);
+    };
     i.onchange = () => done(i.files?.[0] ?? null);
     i.addEventListener("cancel", () => done(null));
     document.body.append(i);
@@ -248,6 +266,8 @@ export const webBackend: Pick<WebPlatform, "invoke" | "pickFile" | "listen"> = {
     const set = listeners.get(event) ?? new Set();
     listeners.set(event, set);
     set.add(cb);
-    return () => { set.delete(cb); };
+    return () => {
+      set.delete(cb);
+    };
   },
 };

@@ -20,7 +20,12 @@ export const setSelfUpdate = (on: boolean) => {
   selfUpdate = on;
 };
 
-export interface Release { version: string; url: string; notes: string; published: string }
+export interface Release {
+  version: string;
+  url: string;
+  notes: string;
+  published: string;
+}
 
 const KEY_CHECK = "eqlf.checkUpdates";
 const KEY_SKIP = "eqlf.skippedVersion";
@@ -33,7 +38,11 @@ export const skipVersion = (v: string) => localStorage.setItem(KEY_SKIP, v);
 
 /** "v1.2.3" / "1.2.3-beta" -> [1, 2, 3]. */
 function parts(v: string): number[] {
-  return v.replace(/^v/i, "").split(/[.+-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
+  return v
+    .replace(/^v/i, "")
+    .split(/[.+-]/)
+    .slice(0, 3)
+    .map((x) => parseInt(x, 10) || 0);
 }
 
 export function isNewer(latest: string, current: string): boolean {
@@ -52,7 +61,12 @@ export async function latestRelease(): Promise<Release | null> {
     if (!r.ok) return null;
     const j = await r.json();
     if (!j?.tag_name) return null;
-    return { version: String(j.tag_name).replace(/^v/i, ""), url: typeof j.html_url === "string" && j.html_url.startsWith(`${REPO_URL}/`) ? j.html_url : RELEASES_URL, notes: j.body ?? "", published: j.published_at ?? "" };
+    return {
+      version: String(j.tag_name).replace(/^v/i, ""),
+      url: typeof j.html_url === "string" && j.html_url.startsWith(`${REPO_URL}/`) ? j.html_url : RELEASES_URL,
+      notes: j.body ?? "",
+      published: j.published_at ?? "",
+    };
   } catch {
     return null;
   }

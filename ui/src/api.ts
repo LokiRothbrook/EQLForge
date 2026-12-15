@@ -4,36 +4,213 @@ import { mockInvoke } from "./mock";
 import { webPlatform } from "./platform";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
   inTauri ? tauriInvoke<T>(cmd, args) : ((webPlatform()?.invoke(cmd, args) ?? mockInvoke(cmd, args)) as Promise<T>);
 
 /** Art per part: "stock" = the game's own, "line" (borders only), "tinted" (window art only), "neon". */
 export interface Look {
-  frames: string; titles: string; buttons: string; scrollbars: string; icons: string;
-  slots: string; gauges: string; chrome: string; text: string; tintStrength: number;
+  frames: string;
+  titles: string;
+  buttons: string;
+  scrollbars: string;
+  icons: string;
+  slots: string;
+  gauges: string;
+  chrome: string;
+  text: string;
+  tintStrength: number;
 }
 
-export interface Palette { preset: string; main: string; accent: string; lightBackground: boolean }
-export interface TextureColors { base: string; dark: string; detail: string; detail2: string }
-export interface Background { material: string; preset: string; texture: string; colorMode?: string; colors: TextureColors | null; detailAmount: number | null; image: string | null; brightness: number; seed: number }
-export interface TitleBars { color: string | null; brightness: number; buttonColor?: string | null }
-export interface Frames { borderColor: string | null; pulse: boolean; metal: string; ornateDeco: string; ornateCorner: string }
+export interface Palette {
+  preset: string;
+  main: string;
+  accent: string;
+  lightBackground: boolean;
+}
+export interface TextureColors {
+  base: string;
+  dark: string;
+  detail: string;
+  detail2: string;
+}
+export interface Background {
+  material: string;
+  preset: string;
+  texture: string;
+  colorMode?: string;
+  colors: TextureColors | null;
+  detailAmount: number | null;
+  image: string | null;
+  brightness: number;
+  seed: number;
+}
+export interface TitleBars {
+  color: string | null;
+  brightness: number;
+  buttonColor?: string | null;
+}
+export interface Frames {
+  borderColor: string | null;
+  pulse: boolean;
+  metal: string;
+  ornateDeco: string;
+  ornateCorner: string;
+}
 /** The target window's bars: the player window's colors, or custom ones (unset = the player window's). */
-export interface TargetBars { colors: "player" | "custom"; hp?: string | null; mana?: string | null; endurance?: string | null; tot?: string | null; casting?: string | null }
-export interface GroupBars { colors: "player" | "custom"; hp?: string | null; mana?: string | null; endurance?: string | null; pet?: string | null }
-export interface Gauges { liquid: boolean; hp: string; mana: string; endurance: string; casting?: string | null; exp?: string | null; aa?: string | null; target?: TargetBars; group?: GroupBars }
-export interface Cursors { set: string; weapon?: string; fill: string | null; border: string | null; glow: string | null; glowOn: boolean; metal?: string; gem?: string }
-export interface TargetRing { style: string }
-export interface Bags { mode: string; bankMode?: string; inventory: number[]; bank: number[]; colors: string[]; bankColors: string[]; bankPreview: boolean; slotStyle?: string }
-export interface Compass { mode: string; showLocation: boolean; showZone: boolean; showNorrathTime: boolean; showLocalTime: boolean }
+export interface TargetBars {
+  colors: "player" | "custom";
+  hp?: string | null;
+  mana?: string | null;
+  endurance?: string | null;
+  tot?: string | null;
+  casting?: string | null;
+}
+export interface GroupBars {
+  colors: "player" | "custom";
+  hp?: string | null;
+  mana?: string | null;
+  endurance?: string | null;
+  pet?: string | null;
+}
+export interface Gauges {
+  liquid: boolean;
+  hp: string;
+  mana: string;
+  endurance: string;
+  casting?: string | null;
+  exp?: string | null;
+  aa?: string | null;
+  target?: TargetBars;
+  group?: GroupBars;
+}
+export interface Cursors {
+  set: string;
+  weapon?: string;
+  fill: string | null;
+  border: string | null;
+  glow: string | null;
+  glowOn: boolean;
+  metal?: string;
+  gem?: string;
+}
+export interface TargetRing {
+  style: string;
+}
+export interface Bags {
+  mode: string;
+  bankMode?: string;
+  inventory: number[];
+  bank: number[];
+  colors: string[];
+  bankColors: string[];
+  bankPreview: boolean;
+  slotStyle?: string;
+}
+export interface Compass {
+  mode: string;
+  showLocation: boolean;
+  showZone: boolean;
+  showNorrathTime: boolean;
+  showLocalTime: boolean;
+}
 /** How the buff or song window looks (see the engine's `BuffWin`). */
-export interface BuffWin { style: string; iconSide: string; direction: string; lines: number; shown: number; icon: number; gap: number; nameWidth: number; start: string; timer: string; timerFont: number; titlebar: string; frame: boolean }
-export interface PlayerWindow { percentLabels: boolean; petHpNumbers: boolean; widePetWindow: boolean; statsLayout: boolean; stats: string[]; weaponSlots: boolean; statsPanel?: string; buffs?: string; targetBuffs?: string; targetConBorder?: boolean; petBuffs?: string; slots?: number[]; slotSize?: number; slotAlign?: string; slotsAbove?: boolean; targetBuffSize?: number; playerBuffSize?: number; largeConBorder?: boolean; largeAttackBorder?: boolean; conBorderSize?: number; attackBorderSize?: number; attackLabel?: boolean; attackStyle?: string; petBuffSize?: number; buffLayout?: string; songLayout?: string; buffWindow?: Partial<BuffWin>; songWindow?: Partial<BuffWin>; orb?: boolean; hidePetBar?: boolean; petBarColor?: string | null; targetLayout?: boolean | null; petLayout?: boolean | null; targetPercent?: boolean | null; petPercent?: boolean | null; groupPercent?: boolean | null }
-export interface Spellbook { style: string; sigil: string }
-export interface Group { slots: number; fKeys: boolean; you: boolean; sidePanel?: boolean; order?: string[]; youStats: boolean; statsMode?: "all" | "picked"; style: string; stats?: string[] | null; sections?: string[] | null; equipment?: boolean; equipSlots?: number[] | null; bags?: boolean; bagSlots?: number[] | null; slotSize?: number }
-export interface SpellBar { shape: string; size: string; gems: string; colors: string; book?: string; orientation?: string; columns?: number; decor?: string }
-export interface WindowLook { material: string; preset: string; texture: string; main: string; accent: string; brightness: number; seed: number }
-export interface PartOverride { main?: string | null; accent?: string | null }
+export interface BuffWin {
+  style: string;
+  iconSide: string;
+  direction: string;
+  lines: number;
+  shown: number;
+  icon: number;
+  gap: number;
+  nameWidth: number;
+  start: string;
+  timer: string;
+  timerFont: number;
+  titlebar: string;
+  frame: boolean;
+}
+export interface PlayerWindow {
+  percentLabels: boolean;
+  petHpNumbers: boolean;
+  widePetWindow: boolean;
+  statsLayout: boolean;
+  stats: string[];
+  weaponSlots: boolean;
+  statsPanel?: string;
+  buffs?: string;
+  targetBuffs?: string;
+  targetConBorder?: boolean;
+  petBuffs?: string;
+  slots?: number[];
+  slotSize?: number;
+  slotAlign?: string;
+  slotsAbove?: boolean;
+  targetBuffSize?: number;
+  playerBuffSize?: number;
+  largeConBorder?: boolean;
+  largeAttackBorder?: boolean;
+  conBorderSize?: number;
+  attackBorderSize?: number;
+  attackLabel?: boolean;
+  attackStyle?: string;
+  petBuffSize?: number;
+  buffLayout?: string;
+  songLayout?: string;
+  buffWindow?: Partial<BuffWin>;
+  songWindow?: Partial<BuffWin>;
+  orb?: boolean;
+  hidePetBar?: boolean;
+  petBarColor?: string | null;
+  targetLayout?: boolean | null;
+  petLayout?: boolean | null;
+  targetPercent?: boolean | null;
+  petPercent?: boolean | null;
+  groupPercent?: boolean | null;
+}
+export interface Spellbook {
+  style: string;
+  sigil: string;
+}
+export interface Group {
+  slots: number;
+  fKeys: boolean;
+  you: boolean;
+  sidePanel?: boolean;
+  order?: string[];
+  youStats: boolean;
+  statsMode?: "all" | "picked";
+  style: string;
+  stats?: string[] | null;
+  sections?: string[] | null;
+  equipment?: boolean;
+  equipSlots?: number[] | null;
+  bags?: boolean;
+  bagSlots?: number[] | null;
+  slotSize?: number;
+}
+export interface SpellBar {
+  shape: string;
+  size: string;
+  gems: string;
+  colors: string;
+  book?: string;
+  orientation?: string;
+  columns?: number;
+  decor?: string;
+}
+export interface WindowLook {
+  material: string;
+  preset: string;
+  texture: string;
+  main: string;
+  accent: string;
+  brightness: number;
+  seed: number;
+}
+export interface PartOverride {
+  main?: string | null;
+  accent?: string | null;
+}
 
 export interface Recipe {
   version: number;
@@ -58,7 +235,14 @@ export interface Recipe {
   parts: Record<string, PartOverride>;
 }
 
-export interface PalettePreset { id: string; name: string; group: string; main: string; accent: string; lightBackground: boolean }
+export interface PalettePreset {
+  id: string;
+  name: string;
+  group: string;
+  main: string;
+  accent: string;
+  lightBackground: boolean;
+}
 
 export interface InstallInfo {
   path: string;
@@ -73,20 +257,109 @@ export interface InstallInfo {
 }
 
 /** `skipped`: options that couldn't be applied (the game windows they change have changed). */
-export interface BuildReport { folder: string; files: number; log: string[]; warnings: string[]; skipped: string[]; gameUi: string | null }
-export interface Snapshot { id: string; label: string; created: string; game: string; files: string[]; bytes: number; automatic: boolean }
-export interface IniEntry { section: string; key: string; value: string }
-export interface AppConfig { gamePath: string | null; recipe: Recipe | null; welcomed: boolean; baseline: Recipe | null; editingId: string | null; migrated: boolean }
-export interface SavedUi { id: string; recipe: Recipe; created: string; modified: string; built: Recipe | null; builtAt: string | null }
-export interface UiSummary extends SavedUi { name: string; needsBuild: boolean; preview: string | null }
-export interface AppInfo { version: string; implemented: string[]; backupFolder: string; selfUpdate: boolean }
-export interface OutputFile { file: string; character: string; modified: string; inventory: number[]; bank: number[]; inventoryBags: string[]; bankBags: string[] }
-export interface TextureTile { id: string; label: string; desc: string; detailName: string; hasDetail2: boolean; natural: boolean; best?: string[]; thumb: string }
-export interface BackgroundTile { id: string; label: string; desc: string; seed: number; thumb: string }
-export interface ThemePack { id: string; name: string; group: string; desc: string; main: string; accent: string }
-export interface SharedFile { recipe: Recipe; preview: string | null; kind: string; path: string }
-export interface ZipReport { kept: number; skipped: number }
-export interface ImageReport { width: number; height: number; square: boolean; powerOfTwo: boolean; brightness: number; busyness: number; seam: number; advice: string[] }
+export interface BuildReport {
+  folder: string;
+  files: number;
+  log: string[];
+  warnings: string[];
+  skipped: string[];
+  gameUi: string | null;
+}
+export interface Snapshot {
+  id: string;
+  label: string;
+  created: string;
+  game: string;
+  files: string[];
+  bytes: number;
+  automatic: boolean;
+}
+export interface IniEntry {
+  section: string;
+  key: string;
+  value: string;
+}
+export interface AppConfig {
+  gamePath: string | null;
+  recipe: Recipe | null;
+  welcomed: boolean;
+  baseline: Recipe | null;
+  editingId: string | null;
+  migrated: boolean;
+}
+export interface SavedUi {
+  id: string;
+  recipe: Recipe;
+  created: string;
+  modified: string;
+  built: Recipe | null;
+  builtAt: string | null;
+}
+export interface UiSummary extends SavedUi {
+  name: string;
+  needsBuild: boolean;
+  preview: string | null;
+}
+export interface AppInfo {
+  version: string;
+  implemented: string[];
+  backupFolder: string;
+  selfUpdate: boolean;
+}
+export interface OutputFile {
+  file: string;
+  character: string;
+  modified: string;
+  inventory: number[];
+  bank: number[];
+  inventoryBags: string[];
+  bankBags: string[];
+}
+export interface TextureTile {
+  id: string;
+  label: string;
+  desc: string;
+  detailName: string;
+  hasDetail2: boolean;
+  natural: boolean;
+  best?: string[];
+  thumb: string;
+}
+export interface BackgroundTile {
+  id: string;
+  label: string;
+  desc: string;
+  seed: number;
+  thumb: string;
+}
+export interface ThemePack {
+  id: string;
+  name: string;
+  group: string;
+  desc: string;
+  main: string;
+  accent: string;
+}
+export interface SharedFile {
+  recipe: Recipe;
+  preview: string | null;
+  kind: string;
+  path: string;
+}
+export interface ZipReport {
+  kept: number;
+  skipped: number;
+}
+export interface ImageReport {
+  width: number;
+  height: number;
+  square: boolean;
+  powerOfTwo: boolean;
+  brightness: number;
+  busyness: number;
+  seam: number;
+  advice: string[];
+}
 
 export const api = {
   getConfig: () => invoke<AppConfig>("get_config"),
@@ -104,7 +377,8 @@ export const api = {
   themePacks: () => invoke<ThemePack[]>("theme_packs"),
   themeRecipe: (id: string) => invoke<Recipe>("theme_recipe", { id }),
   defaultRecipe: () => invoke<Recipe>("default_recipe"),
-  startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) => invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
+  startingLook: (recipe: Recipe, kind: string, preset: string | null, texture?: string) =>
+    invoke<Recipe>("starting_look", { recipe, kind, preset, texture: texture ?? null }),
   fantasyTiles: (recipe: Recipe) => invoke<TextureTile[]>("fantasy_tiles", { recipe }),
   /** Casting, experience and AA bar colors when none is picked. */
   barDefaults: (recipe: Recipe) => invoke<string[]>("bar_defaults", { recipe }),
@@ -117,7 +391,8 @@ export const api = {
   importImage: (path: string) => invoke<string>("import_image", { path }),
   missingImages: (recipe: Recipe) => invoke<string[]>("missing_images", { recipe }),
   listMyPresets: () => invoke<PalettePreset[]>("list_my_presets"),
-  saveMyPreset: (name: string, main: string, accent: string, lightBackground: boolean) => invoke<PalettePreset>("save_my_preset", { name, main, accent, lightBackground }),
+  saveMyPreset: (name: string, main: string, accent: string, lightBackground: boolean) =>
+    invoke<PalettePreset>("save_my_preset", { name, main, accent, lightBackground }),
   deleteMyPreset: (id: string) => invoke<void>("delete_my_preset", { id }),
   importRecipe: (path: string) => invoke<Recipe>("import_recipe", { path }),
   exportRecipe: (path: string, recipe: Recipe) => invoke<void>("export_recipe", { path, recipe }),
