@@ -93,6 +93,7 @@ fn row(i: i64) -> (i64, i64, i64) {
 
 /// One orb at (ox, oy) (the ring's top-left): the rows, the ring and the
 /// labels on top. Returns (defs, pieces).
+#[allow(clippy::too_many_arguments)]
 fn orb(nl: &str, name: &str, eq: u32, ox: i64, oy: i64, top_c: (f32, f32, f32), bot_c: (f32, f32, f32), labels: &[(u32, i64, u32)]) -> (String, Vec<String>) {
     let mut defs = String::new();
     let mut pieces = vec![];
@@ -132,6 +133,7 @@ fn orb(nl: &str, name: &str, eq: u32, ox: i64, oy: i64, top_c: (f32, f32, f32), 
     (defs, pieces)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn label(nl: &str, item: &str, eq: u32, x: i64, y: i64, w: i64, h: i64, font: u32) -> String {
     format!("\t<Label item = \"{item}\">{nl}\t\t<ScreenID>{item}</ScreenID>{nl}\t\t<EQType>{eq}</EQType>{nl}\t\t<Font>{font}</Font>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{x}</X>{nl}\t\t\t<Y>{y}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>{w}</CX>{nl}\t\t\t<CY>{h}</CY>{nl}\t\t</Size>{nl}\t\t<Text></Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>255</R>{nl}\t\t\t<G>255</G>{nl}\t\t\t<B>255</B>{nl}\t\t</TextColor>{nl}\t\t<NoWrap>true</NoWrap>{nl}\t\t<AlignCenter>true</AlignCenter>{nl}\t\t<AlignVCenter>true</AlignVCenter>{nl}\t\t<FontShadow>true</FontShadow>{nl}\t\t<Style_Tooltip>false</Style_Tooltip>{nl}\t</Label>{nl}")
 }

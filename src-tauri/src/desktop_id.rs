@@ -111,16 +111,16 @@ mod tests {
         // Gear Lever: named after the app, starts the AppImage through env
         let gear = folder("gear", &[other, ("eql_forge", "Exec=env DESKTOPINTEGRATION=1 /home/me/AppImages/eql_forge.appimage %F\nStartupWMClass=eqlforge")]);
         let img = Some("/home/me/AppImages/eql_forge.appimage");
-        assert_eq!(find(&[gear.clone()], img).as_deref(), Some("eql_forge"));
+        assert_eq!(find(std::slice::from_ref(&gear), img).as_deref(), Some("eql_forge"));
         // the .deb and .rpm
         let deb = folder("deb", &[other, ("EQL Forge", "Exec=eqlforge %F\nStartupWMClass=eqlforge")]);
-        assert_eq!(find(&[deb.clone()], None).as_deref(), Some("EQL Forge"));
+        assert_eq!(find(std::slice::from_ref(&deb), None).as_deref(), Some("EQL Forge"));
         // both installed: each copy finds its own
         assert_eq!(find(&[deb.clone(), gear.clone()], img).as_deref(), Some("eql_forge"));
         assert_eq!(find(&[gear.clone(), deb.clone()], None).as_deref(), Some("EQL Forge"));
         // not installed
         let none = folder("none", &[other, ("gone", "Exec=eqlforge\nHidden=true")]);
-        assert_eq!(find(&[none.clone()], None), None);
+        assert_eq!(find(std::slice::from_ref(&none), None), None);
         for d in [gear, deb, none] {
             let _ = std::fs::remove_dir_all(d);
         }

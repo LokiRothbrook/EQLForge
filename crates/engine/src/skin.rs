@@ -267,7 +267,7 @@ pub fn check_target(dst: &Path) -> Result<()> {
 /// nothing follows the text and the game reads past the end of its memory and crashes while
 /// "Parsing UI XML" (an 8192-byte EQUI_DragonHoardWnd.xml did this). One more line break fixes it.
 pub fn safe_size(name: &str, mut d: Vec<u8>) -> Vec<u8> {
-    if name.to_ascii_lowercase().ends_with(".xml") && !d.is_empty() && d.len() % 4096 == 0 {
+    if name.to_ascii_lowercase().ends_with(".xml") && !d.is_empty() && d.len().is_multiple_of(4096) {
         let crlf = d.windows(2).any(|w| w == b"\r\n");
         d.extend_from_slice(if crlf { b"\r\n" } else { b"\n" });
     }

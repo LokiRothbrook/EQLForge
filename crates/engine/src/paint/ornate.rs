@@ -223,15 +223,15 @@ impl Maps {
                     self.alb[i] = self.alb[i].map(|c| c * (1.0 - a));
                 }
                 Some(c) => {
-                    for ch in 0..3 {
-                        self.alb[i][ch] = self.alb[i][ch] * (1.0 - a) + c[ch] * a;
+                    for (v, c) in self.alb[i].iter_mut().zip(c) {
+                        *v = *v * (1.0 - a) + c * a;
                     }
                     self.met[i] = self.met[i] * (1.0 - a) + metal * a;
                 }
             }
             if let Some(e) = emit {
-                for ch in 0..3 {
-                    self.emit[i][ch] = self.emit[i][ch] * (1.0 - a) + e[ch] * a;
+                for (v, e) in self.emit[i].iter_mut().zip(e) {
+                    *v = *v * (1.0 - a) + e * a;
                 }
             }
             self.alpha[i] = self.alpha[i].max(a);
@@ -331,10 +331,13 @@ impl Maps {
     }
 }
 
+/// Maps design units to canvas pixels.
+type Design<'a> = &'a dyn Fn(f32, f32) -> (f32, f32);
+
 /// A mask drawn in design units on a w x h (1x) piece: `f(canvas, P)` with
 /// P mapping design units to canvas px. `wrap` draws it three times (shifted
 /// by the piece length) for seamless strips.
-fn mask(w: usize, h: usize, sz: Size, wrap: bool, f: &dyn Fn(&mut Canvas, &dyn Fn(f32, f32) -> (f32, f32))) -> Vec<f32> {
+fn mask(w: usize, h: usize, sz: Size, wrap: bool, f: &dyn Fn(&mut Canvas, Design)) -> Vec<f32> {
     let s = sz.s() * K as f32;
     let lu = w as f32 / sz.s();
     H::mask_of((w * K) as u32, (h * K) as u32, |c| {

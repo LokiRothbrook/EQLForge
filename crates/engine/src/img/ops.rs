@@ -167,7 +167,7 @@ pub fn glow(alpha: &GrayImage, color: Rgb, radius: f32, strength: f32) -> RgbaIm
     let b = blur_plane(&plane, bw, bh, radius, false);
     for y in 0..bh {
         for x in 0..bw {
-            let a = (b[y * bw + x].round() * strength).min(255.0).max(0.0) as u8;
+            let a = (b[y * bw + x].round() * strength).clamp(0.0, 255.0) as u8;
             out.get_pixel_mut(bx0 + x as u32, by0 + y as u32)[3] = a;
         }
     }

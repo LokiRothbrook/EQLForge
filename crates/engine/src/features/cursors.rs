@@ -163,7 +163,7 @@ pub fn draw_all(cc: &CursorColors) -> Vec<(&'static str, (u16, u16), RgbaImage)>
     out.push(("move", (10, 10), finish(c, cc.glow, cc.glow_amount)));
     let mut c = new();
     for (wdt, col) in [(3.2, dark), (1.4, line)] {
-        let w = (wdt * k as f32).floor();
+        let w = (wdt * k).floor();
         c.line(&[(4.0 * k, 1.0 * k), (4.0 * k, 19.0 * k)], col, w, false);
         c.line(&[(1.0 * k, 1.0 * k), (7.0 * k, 1.0 * k)], col, w, false);
         c.line(&[(1.0 * k, 19.0 * k), (7.0 * k, 19.0 * k)], col, w, false);
@@ -429,8 +429,11 @@ fn pick(choice: Option<&str>, r: &Recipe) -> Option<Rgb> {
     }
 }
 
+/// A cursor file: (file name, hotspot, image).
+pub type CursorImage = (&'static str, (u16, u16), RgbaImage);
+
 /// The cursors a recipe asks for (None for the game's own).
-pub fn recipe_cursors(r: &Recipe) -> Option<Vec<(&'static str, (u16, u16), RgbaImage)>> {
+pub fn recipe_cursors(r: &Recipe) -> Option<Vec<CursorImage>> {
     let c = &r.cursors;
     match c.set.as_str() {
         "fantasy" => {

@@ -653,7 +653,7 @@ fn title_seams(b: &mut Builder) -> usize {
     let all: Vec<crate::anims::Frame> = b.anims.values().flat_map(|a| a.frames.clone()).collect();
     // in a fixed order (the animations are in a hash map), so every build pads the same way
     let mut pieces: Vec<crate::anims::Frame> = b.anims.iter().filter(|(k, _)| title.is_match(k)).flat_map(|(_, a)| a.frames.clone()).collect();
-    pieces.sort_by(|a, b| (a.tex.to_ascii_lowercase(), a.y, a.x, a.w, a.h).cmp(&(b.tex.to_ascii_lowercase(), b.y, b.x, b.w, b.h)));
+    pieces.sort_by_key(|a| (a.tex.to_ascii_lowercase(), a.y, a.x, a.w, a.h));
     pieces.dedup_by(|a, b| a.tex.eq_ignore_ascii_case(&b.tex) && (a.x, a.y, a.w, a.h) == (b.x, b.y, b.w, b.h));
     let mut n = 0;
     // columns padded so far, per texture and row span: a gap 2 px wide between two pieces gets

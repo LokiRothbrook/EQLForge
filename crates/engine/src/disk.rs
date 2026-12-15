@@ -128,7 +128,7 @@ mod tests {
         m.add("/game/eqgame.exe".into(), None);
         assert_eq!(m.dirs["/"].get("game"), Some(&false));
         assert_eq!(m.dirs["/game"].keys().collect::<Vec<_>>(), ["eqgame.exe", "uifiles"]);
-        assert_eq!(m.dirs["/game"]["uifiles"], false);
+        assert!(!m.dirs["/game"]["uifiles"]);
         assert_eq!(m.dirs["/game/uifiles/default"].len(), 2);
         assert!(m.dirs["/game/uifiles/default"]["EQUI.xml"]);
         assert_eq!(key(Path::new("/game/uifiles/")), "/game/uifiles");

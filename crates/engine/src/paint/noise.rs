@@ -7,7 +7,9 @@ use rustfft::{num_complex::Complex32, FftPlanner};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-static NOISE_CACHE: Lazy<Mutex<HashMap<(usize, u32, u64), std::sync::Arc<Vec<f32>>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+/// A cached noise field: (size, the bits of beta, seed).
+type NoiseKey = (usize, u32, u64);
+static NOISE_CACHE: Lazy<Mutex<HashMap<NoiseKey, std::sync::Arc<Vec<f32>>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// Periodic 1/f^beta noise in 0..1 (n x n, tiles seamlessly). Cached.
 pub fn periodic_noise(n: usize, beta: f32, seed: u64) -> std::sync::Arc<Vec<f32>> {

@@ -1497,7 +1497,7 @@ pub fn import_image_bytes(data: &[u8], ext: &str, library: &std::path::Path) -> 
         .map_err(|e| anyhow::anyhow!("That file isn't an image EQL Forge can read: {e}"))?;
     let ext = ext.to_ascii_lowercase();
     let ext = if !ext.is_empty() && ext.len() <= 5 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "png".into() };
-    let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(&data)[..8])));
+    let dst = library.join(format!("{}.{ext}", hex::encode(&Sha256::digest(data)[..8])));
     if !crate::disk::is_file(&dst) {
         crate::disk::write(&dst, data)?;
     }

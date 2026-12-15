@@ -14,6 +14,8 @@ use image::RgbaImage;
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 
+static BACKGROUND_RX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(r"<Background>([^<]+)</Background>").unwrap());
+
 /// Window groups: id, label, what's in it, the XML files (regex).
 pub const GROUPS: [(&str, &str, &str, &[&str]); 5] = [
     ("chat", "Chat windows", "Every chat window and its tabs", &[r"EQUI_ChatWindow\d*\.xml"]),
@@ -122,7 +124,7 @@ fn templates(t: &[u8]) -> BTreeMap<String, (String, String)> {
     for c in rx(r#"(?s)<WindowDrawTemplate item="([^"]+)">.*?</WindowDrawTemplate>"#).captures_iter(&m) {
         let g = c.get(0).unwrap();
         let def = crate::xml::latin1(&t[g.start()..g.end()]);
-        if let Some(bg) = Regex::new(r"<Background>([^<]+)</Background>").unwrap().captures(&def) {
+        if let Some(bg) = BACKGROUND_RX.captures(&def) {
             out.insert(cap(&c, 1), (bg[1].trim().to_string(), def));
         }
     }

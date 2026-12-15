@@ -84,7 +84,7 @@ impl Canvas {
 
     pub fn ellipse(&mut self, b: [f32; 4], fill: Option<[u8; 4]>, outline: Option<[u8; 4]>, width: f32) {
         let (x0, y0, x1, y1) = (b[0], b[1], b[2] + 1.0, b[3] + 1.0);
-        let oval = |x0: f32, y0: f32, x1: f32, y1: f32| tiny_skia::Rect::from_ltrb(x0, y0, x1, y1).and_then(|r| PathBuilder::from_oval(r));
+        let oval = |x0: f32, y0: f32, x1: f32, y1: f32| tiny_skia::Rect::from_ltrb(x0, y0, x1, y1).and_then(PathBuilder::from_oval);
         if let Some(f) = fill {
             if let Some(p) = oval(x0, y0, x1, y1) {
                 self.pm.fill_path(&p, &paint(f), FillRule::Winding, Transform::identity(), None);

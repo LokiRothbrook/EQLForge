@@ -14,6 +14,9 @@ use anyhow::{Context, Result};
 use image::{Rgba, RgbaImage};
 use std::path::Path;
 
+static PIECES_RX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap());
+static SIZE_RX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").unwrap());
+
 pub const DEFAULT_COLORS: [Rgb; 12] = [
     (168, 85, 255),
     (255, 70, 214),
@@ -473,8 +476,7 @@ fn default_layout(x: &mut XFile) {
     let dx = ((INV_W - 10 - 115) - (STOCK_INV_W - 10 - 115)) / 2;
     for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage"] {
         let Some(body) = x.body(pg) else { continue };
-        let items: Vec<String> =
-            regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
+        let items: Vec<String> = PIECES_RX.captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
         for it in items {
             if it.starts_with("NN_") || it.starts_with("EF_") || !x.has(&it) {
                 continue;
@@ -508,12 +510,11 @@ fn legacy_wider(x: &mut XFile, tabs: i64) -> i64 {
     }
     for pg in ["IW_InvPage", "IW_PetInvPage", "IW_LoadoutPage", "IW_StoragePage"] {
         let Some(body) = x.body(pg) else { continue };
-        if let Some(c) = regex::Regex::new(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>").unwrap().captures(&body) {
+        if let Some(c) = SIZE_RX.captures(&body) {
             let (pw, ph): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
             x.set_size(pg, pw + dw, ph);
         }
-        let items: Vec<String> =
-            regex::Regex::new(r"<Pieces>([^<]*)</Pieces>").unwrap().captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
+        let items: Vec<String> = PIECES_RX.captures_iter(&body).map(|c| c[1].rsplit(':').next().unwrap().to_string()).collect();
         for it in items {
             if it.starts_with("EF_") || !x.has(&it) {
                 continue;

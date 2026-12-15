@@ -297,7 +297,9 @@ pub fn brilliant(size: u32, color_at: &dyn Fn(f32) -> C3, metal: &H::Metal) -> R
     // facets in unit coordinates (radius 1), each with its tilt direction
     // (angle) and amount
     let rv = 0.5 / deg(22.5).cos();
-    let mut facets: Vec<(Vec<(f32, f32)>, f32, f32)> = vec![];
+    // (outline, tilt direction, tilt amount)
+    type Facet = (Vec<(f32, f32)>, f32, f32);
+    let mut facets: Vec<Facet> = vec![];
     facets.push(((0..8).map(|i| at(deg(i as f32 * 45.0), rv)).collect(), 0.0, 0.0));
     for i in 0..8 {
         let a = i as f32 * 45.0;

@@ -307,8 +307,7 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         let img = tmp.join("bg.png");
         image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255])).save(&img).unwrap();
-        let mut r = Recipe::default();
-        r.name = "Shared1".into();
+        let mut r = Recipe { name: "Shared1".into(), ..Default::default() };
         r.background.material = "custom".into();
         r.background.image = Some(img.to_string_lossy().to_string());
         let out = tmp.join("x.eqlforge");
@@ -332,8 +331,7 @@ mod tests {
         image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255])).save(&secret).unwrap();
         let lib = tmp.join("lib");
         for img in [secret.to_string_lossy().to_string(), "../secret.png".into(), "../../secret.png".into()] {
-            let mut r = Recipe::default();
-            r.name = "Evil".into();
+            let mut r = Recipe { name: "Evil".into(), ..Default::default() };
             r.background.material = "custom".into();
             r.background.image = Some(img.clone());
             // as a recipe .json

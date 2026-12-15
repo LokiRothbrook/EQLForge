@@ -105,7 +105,7 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             let w = 2 * (sway as i64 + gem_r.max(g / 2 + 8)) + 2 * PAD;
             let cx = w as f32 / 2.0;
             let top = PAD + (M::femur_top(g) - gf / 2.0).ceil().max(0.0) as i64;
-            let at = |i: usize| (cx + if i % 2 == 0 { -sway } else { sway }, top as f32 + gf / 2.0 + i as f32 * step);
+            let at = |i: usize| (cx + if i.is_multiple_of(2) { -sway } else { sway }, top as f32 + gf / 2.0 + i as f32 * step);
             let gems = (0..SLOTS).map(|i| ((at(i).0 - gf / 2.0).round() as i64, (at(i).1 - gf / 2.0).round() as i64)).collect();
             let (bx, by) = at(SLOTS - 1);
             let by = by + gf / 2.0 + gem_r as f32 + 4.0;
@@ -660,7 +660,10 @@ fn gem_size(x: &XFile, item: &str) -> (i64, i64) {
 /// shape's size. Not inside the gem layout box: the game shrinks the window
 /// to that box, which comes out empty when some slots are still locked (the
 /// whole bar vanished). Locked gems just hide.
-fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, large: bool, fx: Option<&(u32, u32, Vec<(i64, i64)>)>) {
+/// Animated decoration over the gems: (frame width, frame height, spots in the window).
+type SpellFx = (u32, u32, Vec<(i64, i64)>);
+
+fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, large: bool, fx: Option<&SpellFx>) {
     let nl = x.nl;
     // an invisible drag box over the whole window, under everything else:
     // the game's own way (player, target, pet windows, the minimap) to make
@@ -932,7 +935,7 @@ fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
             crate::img::ops::over_at(&mut panel, &ic, x + off, y + off);
             if names {
                 // a stand-in for the spell's name
-                let bar = RgbaImage::from_pixel((40 + (i as u32 * 23) % 50) as u32, 4, image::Rgba([210, 200, 180, 200]));
+                let bar = RgbaImage::from_pixel(40 + (i as u32 * 23) % 50, 4, image::Rgba([210, 200, 180, 200]));
                 crate::img::ops::over_at(&mut panel, &bar, x + g + 6, y + ch / 2 - 2);
             }
         }

@@ -635,55 +635,6 @@ fn pack(blocks: &[Block], avail: i64) -> (Vec<(i64, i64, Block)>, i64) {
     (placed, x - GAP + PAD)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn inventory_panel_packs_into_columns() {
-        let g = crate::recipe::Group { slots: 7, side_panel: true, ..Default::default() };
-        let pw = crate::recipe::PlayerWindow::default();
-        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
-        let (placed, w) = pack(&stat_blocks(&g, &pw), avail);
-        for (_, y, b) in &placed {
-            assert!(y + b.h <= avail.max(b.h + PAD), "block runs off the bottom");
-        }
-        let cols = placed.iter().map(|p| p.0).collect::<std::collections::BTreeSet<_>>().len();
-        assert!((2..=3).contains(&cols), "{cols} stat columns");
-        assert!(w > COL_W * 2 && w < 420, "stats {w} wide");
-        for (_, _, rows) in SECTIONS {
-            for (id, _) in rows {
-                assert!(eq_of(id).is_some(), "{id}");
-            }
-        }
-        // all 23 equipment slots and 12 bags, once each
-        let mut n: Vec<u32> = EQUIP_ORDER.iter().chain(BAG_ORDER.iter()).copied().collect();
-        n.sort();
-        assert_eq!(n, (0..=34).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn sections_go_where_the_order_says() {
-        let pw = crate::recipe::PlayerWindow::default();
-        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
-        let g = crate::recipe::Group { slots: 7, side_panel: true, order: vec!["items".into(), "group".into(), "stats".into()], ..Default::default() };
-        let lay = layout(&g, &pw, avail);
-        assert!(lay.left_w > 0 && lay.right_w > 0);
-        let items = lay.parts.iter().find(|p| p.placed.iter().any(|b| b.2.pieces.iter().any(|q| matches!(q, Piece::Slot { .. })))).unwrap();
-        assert!(items.left);
-        // both on the right: stats first, then items further right
-        let g = crate::recipe::Group { order: vec!["group".into(), "stats".into(), "items".into()], ..g };
-        let lay = layout(&g, &pw, avail);
-        assert_eq!(lay.left_w, 0);
-        assert!(lay.parts.iter().all(|p| !p.left) && lay.parts[0].x0 == 0 && lay.parts[1].x0 > 0);
-        // a bad order keeps every section once
-        let g = crate::recipe::Group { order: vec!["stats".into(), "stats".into(), "nope".into()], ..g };
-        assert_eq!(order(&g), vec!["stats", "group", "items"]);
-        // picked slots only, in rows of 4
-        assert_eq!(slot_rows(&BAG_ORDER, &Some(vec![34, 23, 30])), vec![vec![23, 30, 34]]);
-    }
-}
-
 /// The group window as designed, drawn for the Forge's close-up: member
 /// rows in the group bar colors, your row, and the panel laid out as built.
 pub fn scene(b: &mut Builder) -> image::RgbaImage {
@@ -820,4 +771,53 @@ pub fn scene(b: &mut Builder) -> image::RgbaImage {
         }
     }
     im
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inventory_panel_packs_into_columns() {
+        let g = crate::recipe::Group { slots: 7, side_panel: true, ..Default::default() };
+        let pw = crate::recipe::PlayerWindow::default();
+        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
+        let (placed, w) = pack(&stat_blocks(&g, &pw), avail);
+        for (_, y, b) in &placed {
+            assert!(y + b.h <= avail.max(b.h + PAD), "block runs off the bottom");
+        }
+        let cols = placed.iter().map(|p| p.0).collect::<std::collections::BTreeSet<_>>().len();
+        assert!((2..=3).contains(&cols), "{cols} stat columns");
+        assert!(w > COL_W * 2 && w < 420, "stats {w} wide");
+        for (_, _, rows) in SECTIONS {
+            for (id, _) in rows {
+                assert!(eq_of(id).is_some(), "{id}");
+            }
+        }
+        // all 23 equipment slots and 12 bags, once each
+        let mut n: Vec<u32> = EQUIP_ORDER.iter().chain(BAG_ORDER.iter()).copied().collect();
+        n.sort();
+        assert_eq!(n, (0..=34).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn sections_go_where_the_order_says() {
+        let pw = crate::recipe::PlayerWindow::default();
+        let avail = 7 * ROW + BUTTONS - PANEL_CHROME;
+        let g = crate::recipe::Group { slots: 7, side_panel: true, order: vec!["items".into(), "group".into(), "stats".into()], ..Default::default() };
+        let lay = layout(&g, &pw, avail);
+        assert!(lay.left_w > 0 && lay.right_w > 0);
+        let items = lay.parts.iter().find(|p| p.placed.iter().any(|b| b.2.pieces.iter().any(|q| matches!(q, Piece::Slot { .. })))).unwrap();
+        assert!(items.left);
+        // both on the right: stats first, then items further right
+        let g = crate::recipe::Group { order: vec!["group".into(), "stats".into(), "items".into()], ..g };
+        let lay = layout(&g, &pw, avail);
+        assert_eq!(lay.left_w, 0);
+        assert!(lay.parts.iter().all(|p| !p.left) && lay.parts[0].x0 == 0 && lay.parts[1].x0 > 0);
+        // a bad order keeps every section once
+        let g = crate::recipe::Group { order: vec!["stats".into(), "stats".into(), "nope".into()], ..g };
+        assert_eq!(order(&g), vec!["stats", "group", "items"]);
+        // picked slots only, in rows of 4
+        assert_eq!(slot_rows(&BAG_ORDER, &Some(vec![34, 23, 30])), vec![vec![23, 30, 34]]);
+    }
 }

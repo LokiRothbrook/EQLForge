@@ -18,6 +18,11 @@ use anyhow::Result;
 use image::RgbaImage;
 use std::collections::HashMap;
 
+/// A window frame's pieces: template slot ("Top", "LeftBottom"...) -> animation name.
+type FrameParts = HashMap<&'static str, String>;
+
+static LOC_RX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap());
+
 const PAGE: u32 = 1024;
 const SLIM_MAX: i64 = 110;
 const SLIM_WINDOWS: [&str; 4] = ["CompassWindow", "ActionsWindow", "CastingWindow", "TargetOfTargetWindow"];
@@ -113,11 +118,11 @@ impl<'a> Bank<'a> {
     }
 
     /// The 12 frame pieces (animation names) for a w x h window.
-    fn window_parts(&mut self, sz: Size, w: i64, h: i64, titled: bool, title_h: i64, crest: bool) -> HashMap<&'static str, String> {
+    fn window_parts(&mut self, sz: Size, w: i64, h: i64, titled: bool, title_h: i64, crest: bool) -> FrameParts {
         self.size_pieces(sz);
         let (tt, c) = (sz.tt() as i64, sz.corner() as i64);
         let tag = sz.tag();
-        let mut parts: HashMap<&'static str, String> = HashMap::new();
+        let mut parts: FrameParts = HashMap::new();
         parts.insert("Bottom", self.strip(sz, "Bottom", w - 2 * c, crest));
         let side_len = h - if titled { tt + title_h + c } else { 2 * c };
         parts.insert("Left", self.strip(sz, "Left", side_len, crest));
@@ -287,7 +292,7 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
                     }
                 }
             } else if let Some(body) = x.body(it) {
-                if let Some(c) = regex::Regex::new(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>").unwrap().captures(&body) {
+                if let Some(c) = LOC_RX.captures(&body) {
                     let (lx, ly): (i64, i64) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
                     x.set_loc(it, lx + p + extra[0].0, ly + p + extra[1].0);
                 }
@@ -612,9 +617,11 @@ pub fn ornate_frames(b: &mut Builder) -> Result<()> {
     }
 
     let mut bank = Bank { st: &st, tiles: HashMap::new(), crests: HashMap::new(), items: vec![], have: HashMap::new() };
-    let mut templates: Vec<(String, String, HashMap<&'static str, String>)> = vec![];
+    let mut templates: Vec<(String, String, FrameParts)> = vec![];
     let mut made: HashMap<String, ()> = HashMap::new();
-    let mut edits: Vec<(String, String, String, i64, i64, i64, i64, bool)> = vec![];
+    // (file, window, new template, width, height, width added, height added, no border)
+    type WindowEdit = (String, String, String, i64, i64, i64, i64, bool);
+    let mut edits: Vec<WindowEdit> = vec![];
     let mut counts = [0usize; 3];
     for wn in &wins {
         let (old, _) = metrics[&wn.tpl];

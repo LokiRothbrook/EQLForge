@@ -275,8 +275,8 @@ pub fn set_ini_values(text: &str, changes: &[IniEntry]) -> String {
         let mut sec = String::new();
         let mut done = false;
         let mut sec_end: Option<usize> = None;
-        for i in 0..lines.len() {
-            let l = lines[i].trim().to_string();
+        for (i, line) in lines.iter_mut().enumerate() {
+            let l = line.trim().to_string();
             if l.starts_with('[') && l.ends_with(']') {
                 if sec.eq_ignore_ascii_case(&ch.section) && sec_end.is_none() {
                     sec_end = Some(i);
@@ -287,7 +287,7 @@ pub fn set_ini_values(text: &str, changes: &[IniEntry]) -> String {
             if sec.eq_ignore_ascii_case(&ch.section) {
                 if let Some((k, _)) = l.split_once('=') {
                     if k.trim().eq_ignore_ascii_case(&ch.key) {
-                        lines[i] = format!("{}={}", k.trim(), ch.value);
+                        *line = format!("{}={}", k.trim(), ch.value);
                         done = true;
                         break;
                     }

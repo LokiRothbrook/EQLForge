@@ -195,7 +195,7 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
     use std::f32::consts::PI;
     match kind {
         "bones" => {
-            if i % 2 == 0 {
+            if i.is_multiple_of(2) {
                 m.ell(c, y - 2.0 * s, 11.0 * s, 10.0 * s, 255);
                 m.poly(&[(c - 7.0 * s, y + 4.0 * s), (c + 7.0 * s, y + 4.0 * s), (c + 6.0 * s, y + 12.0 * s), (c - 6.0 * s, y + 12.0 * s)], 255);
                 m.ell(c - 4.5 * s, y - s, 3.2 * s, 3.6 * s, 0);
@@ -244,7 +244,7 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
             m.ring(c, y, 15.0 * s, 13.0 * s, 200, 2.0 * s);
         }
         "chain" => {
-            if i % 2 == 0 {
+            if i.is_multiple_of(2) {
                 m.ell(c, y, 10.0 * s, 15.0 * s, 255);
                 m.ell(c, y, 5.5 * s, 10.0 * s, 0);
             } else {
@@ -275,7 +275,7 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
         }
         "holy" | "crosses" => {
             let w = 4.0 * s;
-            if kind == "crosses" || i % 2 == 0 {
+            if kind == "crosses" || i.is_multiple_of(2) {
                 m.poly(&[(c - w, y - 13.0 * s), (c + w, y - 13.0 * s), (c + w, y + 13.0 * s), (c - w, y + 13.0 * s)], 255);
                 m.poly(&[(c - 13.0 * s, y - w), (c + 13.0 * s, y - w), (c + 13.0 * s, y + w), (c - 13.0 * s, y + w)], 255);
                 if kind == "holy" {
@@ -297,7 +297,7 @@ fn draw_motif(m: &mut M, kind: &str, y: f32, p: f32, i: u32, c: f32) {
             m.poly(&[(c - 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y - 4.0 * s), (c + 9.0 * s, y), (c - 9.0 * s, y)], 0);
         }
         "beads" => {
-            let r = if i % 3 != 0 { 7.0 * s } else { 10.0 * s };
+            let r = if !i.is_multiple_of(3) { 7.0 * s } else { 10.0 * s };
             m.ell(c, y, r, r, 255);
             m.line(&[(c, y - p / 2.0), (c, y + p / 2.0)], 1.6 * s, 150);
         }

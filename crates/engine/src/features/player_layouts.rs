@@ -29,7 +29,8 @@ fn st(v: &str, list: &[&'static str]) -> &'static str {
 }
 
 fn valid(d: &Design) -> bool {
-    !(d.panel == "below" && d.buffs == "bottom") && !(d.panel == "above" && d.buffs == "top")
+    // a large panel takes the side the buffs would use
+    !(d.panel == "below" && d.buffs == "bottom" || d.panel == "above" && d.buffs == "top")
 }
 
 fn norm(mut d: Design) -> Design {
@@ -457,6 +458,9 @@ fn attack_border(x: &mut XFile, top: &str, large: bool) {
     edge_bands(x, top, "PlayerSubWindow", "A_AttackIndicatorAnim", None, large);
 }
 
+/// Anchor offsets (top, bottom, left, right), then whether each is measured from the top / left.
+type EdgeAnchors = (i64, i64, i64, i64, bool, bool, bool, bool);
+
 /// Four `prefix{Top,Bottom,Left,Right}` bands (see `band`) along the inside of the `sub` box
 /// (the bars box, so the buffs stay outside), in `top`'s coordinates.
 fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: Option<&str>, large: bool) {
@@ -486,7 +490,7 @@ fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: Option<&s
     // the far side of a band `t` in from an edge at offset `o` (tied to the start side or not)
     let inward = |start_side: bool, o: i64| if start_side { o + t } else { o - t };
     let outward = |start_side: bool, o: i64| if start_side { o - t } else { o + t };
-    let sides: [(&str, (i64, i64, i64, i64, bool, bool, bool, bool)); 4] = [
+    let sides: [(&str, EdgeAnchors); 4] = [
         ("Top", (to, inward(tt, to), lo, ro, tt, tt, ll, rl)),
         ("Bottom", (outward(bt, bo), bo, lo, ro, bt, bt, ll, rl)),
         ("Left", (to, bo, lo, inward(ll, lo), tt, bt, ll, ll)),
@@ -1201,7 +1205,7 @@ mod tests {
                 img.save(format!("{dir}/{style}.png")).unwrap();
             }
         }
-        assert_eq!(super::attack_label_art("text").1 > 16, true);
+        assert!(super::attack_label_art("text").1 > 16);
     }
 
     use super::*;

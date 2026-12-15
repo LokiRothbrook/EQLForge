@@ -170,9 +170,9 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
             let secs = index(lines);
             match secs.iter().find(|s| s.0 == sec) {
                 Some((_, s, e)) => {
-                    for j in s + 1..=*e {
-                        if lines[j].split('=').next() == Some(key) {
-                            lines[j] = format!("{key}={val}");
+                    for line in &mut lines[s + 1..=*e] {
+                        if line.split('=').next() == Some(key) {
+                            *line = format!("{key}={val}");
                             return;
                         }
                     }

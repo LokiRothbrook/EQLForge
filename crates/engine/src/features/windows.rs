@@ -9,6 +9,8 @@ use crate::xml::{mask_comments, rx, XFile};
 use anyhow::Result;
 use regex::Regex;
 
+static FONT_RX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(r"<Font>(\d+)</Font>").unwrap());
+
 const COMPASS_IN_W: i64 = 180;
 const STRIP_H: i64 = 24;
 const ROWS: [i64; 4] = [12, 13, 12, 16]; // location, zone, Norrath time, local time
@@ -384,7 +386,7 @@ pub fn pet_hp_numbers(b: &mut Builder) -> Result<()> {
         if let Some(t_) = x.body("PIW_PetCellTarget") {
             let (tt, tb) = (num(&t_, "TopAnchorOffset", 19), num(&t_, "BottomAnchorOffset", 32));
             let (pl, pr) = (num(&pct, "LeftAnchorOffset", 50), num(&pct, "RightAnchorOffset", 14));
-            let pfont = Regex::new(r"<Font>(\d+)</Font>").unwrap().captures(&pct).map(|c| c[1].to_string()).unwrap_or("3".into());
+            let pfont = FONT_RX.captures(&pct).map(|c| c[1].to_string()).unwrap_or("3".into());
             defs += &bar_label(nl, "EF_PetTargetHP", Some(301), "", tt, tb, pl, pr, false, false, "AlignRight", &pfont, white, true);
             let ppct = x.body("EF_Pct_PIW_PetCellPct").unwrap_or_default();
             let (ql, qr) = (num(&ppct, "LeftAnchorOffset", pr), num(&ppct, "RightAnchorOffset", 2));
