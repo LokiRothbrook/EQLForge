@@ -1103,6 +1103,7 @@ dependencies = [
  "hex",
  "image",
  "once_cell",
+ "png 0.18.1",
  "rand",
  "rand_distr",
  "rand_pcg",

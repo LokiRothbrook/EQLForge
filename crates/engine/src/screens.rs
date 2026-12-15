@@ -150,10 +150,9 @@ fn tinted(img: &RgbaImage, c: Rgb) -> RgbaImage {
 
 const GROUP: [&str; 6] = ["Xaelin", "Brannoc", "Elowen", "Grimtusk", "Ysolde", "Kerrin"];
 const TARGET: &str = "a restless griffin";
-const PET: &str = "Gobaner";
-/// The pet window's command buttons, in the game's order.
-const PET_CMDS: [&str; 14] =
-    ["Attack", "Back off", "Follow", "Guard", "Sit", "Stop", "Taunt", "Hold", "Focus", "Regroup", "Swarm", "Leave", "Spell hold", "Qattack"];
+pub const PET: &str = "Gobaner";
+/// The pet window's command buttons, two rows of four.
+pub const PET_BUTTONS: [&str; 8] = ["Attack", "QAttack", "Hold", "GHold", "Back", "Sit", "Taunt", "Leave"];
 /// Labels the game fills in by name rather than by data type.
 const NAMED: [(&str, &str); 2] = [("PetCellName", PET), ("PetCellPct", "80%")];
 
@@ -248,6 +247,8 @@ struct Ctx {
     hidden: HashSet<String>,
     pages: HashMap<String, String>,
     class: String,
+    /// Bars drawn so far: (gauge, box).
+    seen: std::cell::RefCell<Vec<(String, Rect)>>,
 }
 
 impl Ctx {
@@ -269,10 +270,8 @@ fn place(kind: &str, body: &str, p: Rect) -> Rect {
     let hor = auto || flag(body, "AutoStretchHorizontal", false);
     let ver = auto || flag(body, "AutoStretchVertical", false);
     let loc = pair(body, "Location", "X", "Y").unwrap_or((0, 0));
-    let mut size = pair(body, "Size", "CX", "CY").unwrap_or((0, 0));
-    if size == (0, 0) && kind == "StaticAnimation" {
-        size = (1, 1);
-    }
+    // an animation without a size shows at its own size; one sized 0 x 0 is hidden
+    let size = pair(body, "Size", "CX", "CY").unwrap_or(if kind == "StaticAnimation" { (1, 1) } else { (0, 0) });
     let side = |off: &str, to: &str, full: i64| {
         let o = int(body, off, 0);
         if flag(body, to, true) {
@@ -290,24 +289,10 @@ fn place(kind: &str, body: &str, p: Rect) -> Rect {
 
 impl Ctx {
     fn children(&self, b: &mut Builder, body: &str, dst: &mut RgbaImage, client: Rect) {
-        let kids: Vec<(String, String, String)> = list(body, "Pieces").into_iter().filter_map(|p| self.find(&p).map(|(k, cb)| (p, k, cb))).collect();
-        let rects: Vec<Rect> = kids.iter().map(|(_, k, cb)| self.rect(k, cb, client)).collect();
-        // buttons the game lays out itself (the pet window's commands) all sit
-        // at one spot in the file: put them in rows the way the game does
-        let spot = |r: &Rect| rects.iter().zip(&kids).filter(|(q, k)| *q == r && k.1 == "Button").count() >= 4;
-        let mut n = 0;
-        for ((p, k, cb), r) in kids.iter().zip(&rects) {
-            if k == "Button" && spot(r) {
-                let (bw, bh) = (r.2 - r.0, r.3 - r.1);
-                let per = ((client.2 - client.0 + 2) / (bw + 2)).max(1);
-                let (x, y) = (client.0 + (n % per) * (bw + 2), client.1 + (n / per) * (bh + 2));
-                let label = PET_CMDS.get(n as usize).copied().unwrap_or("");
-                let body = cb.replace("<Text>none</Text>", &format!("<Text>{label}</Text>"));
-                self.button(b, &body, dst, (x, y, x + bw, y + bh));
-                n += 1;
-            } else if !p.contains("PetCmdTarget") {
-                // (the pet command target letters are placed by the game too)
-                self.element(b, p, dst, *r);
+        for p in list(body, "Pieces") {
+            if let Some((k, cb)) = self.find(&p) {
+                let r = self.rect(&k, &cb, client);
+                self.element(b, &p, dst, r);
             }
         }
     }
@@ -318,7 +303,7 @@ impl Ctx {
         }
         let Some((kind, body)) = self.find(name) else { return };
         let (w, h) = (r.2 - r.0, r.3 - r.1);
-        if (w <= 0 || h <= 0) && kind != "StaticAnimation" {
+        if w <= 0 || h <= 0 {
             return;
         }
         match kind.as_str() {
@@ -326,6 +311,7 @@ impl Ctx {
             "TabBox" => self.tabs(b, name, &body, dst, r),
             "Label" => self.label(name, &body, dst, r),
             "Gauge" => {
+                self.seen.borrow_mut().push((body.clone(), r));
                 // the bar is cut to the gauge's own box; its name can sit outside it
                 let mut im = RgbaImage::new(w as u32, h as u32);
                 self.gauge(b, &body, &mut im, (0, 0, w, h));
@@ -574,29 +560,133 @@ fn sample_class(b: &Builder) -> String {
     NAMES.iter().find(|n| n.0 == id).map(|n| n.1).unwrap_or("Shadow Knight").to_string()
 }
 
+/// One bar of a window: its data type and gauge, at its size in the window.
+pub struct Bar {
+    pub eq: i64,
+    body: String,
+    pub w: u32,
+    pub h: u32,
+}
+
+impl Bar {
+    /// What the bar shows, for a caption.
+    pub fn name(&self) -> &'static str {
+        match self.eq {
+            1 => "Health",
+            2 => "Mana",
+            3 => "Endurance",
+            4 => "Experience",
+            5 => "AA experience",
+            6 => "Target health",
+            7 => "Casting",
+            8 => "Breath",
+            16 => "Pet health",
+            27 => "Target of target",
+            186 => "Target mana",
+            187 => "Target casting",
+            188 => "Target endurance",
+            _ => "",
+        }
+    }
+
+    /// The sample value drawn (0..1).
+    pub fn value(&self) -> f32 {
+        gauge_fill(self.eq)
+    }
+
+    /// The same bar drawn `w` wide.
+    pub fn widened(self, w: u32) -> Bar {
+        Bar { w, ..self }
+    }
+}
+
+/// A UI file read once (with the templates), to draw from it several times.
+pub struct Sheet(Ctx);
+
+impl Sheet {
+    /// `pages` picks the page shown in a tab box (tab box item, page item); otherwise the first.
+    pub fn load(b: &mut Builder, file: &str, pages: &[(&str, &str)]) -> Sheet {
+        let doc = Doc::load(b, file);
+        let tpl = Doc::load(b, "EQUI_Templates.xml");
+        // pieces a right-click menu turns off by default
+        let mut hidden = HashSet::new();
+        for (_, bd) in doc.0.values() {
+            for m in blocks(bd, "Menus") {
+                if !flag(m, "Default", true) {
+                    hidden.extend(list(m, "Pieces"));
+                }
+            }
+        }
+        let pages = pages.iter().map(|(a, p)| (a.to_string(), p.to_string())).collect();
+        Sheet(Ctx { doc, tpl, hidden, pages, class: sample_class(b), seen: Default::default() })
+    }
+
+    pub fn has(&self, item: &str) -> bool {
+        self.0.doc.0.contains_key(item)
+    }
+
+    /// Top-level window `screen` at its own size.
+    pub fn draw(&self, b: &mut Builder, screen: &str) -> Option<RgbaImage> {
+        let (_, body) = self.0.doc.0.get(screen)?.clone();
+        let (w, h) = pair(&body, "Size", "CX", "CY")?;
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let mut im = RgbaImage::new(w as u32, h as u32);
+        self.0.element(b, screen, &mut im, (0, 0, w, h));
+        Some(im)
+    }
+
+    /// The named bars window `screen` shows, one of each data type: health,
+    /// mana and endurance first.
+    pub fn bars(&self, b: &mut Builder, screen: &str) -> Vec<Bar> {
+        const ORDER: [i64; 13] = [1, 2, 3, 7, 4, 5, 16, 8, 6, 186, 188, 187, 27];
+        self.0.seen.borrow_mut().clear();
+        self.draw(b, screen);
+        let mut out: Vec<Bar> = vec![];
+        for (body, r) in self.0.seen.take() {
+            let eq = int(&body, "EQType", 0);
+            let (w, h) = (r.2 - r.0, r.3 - r.1);
+            if w > 0 && h > 0 && ORDER.contains(&eq) && !out.iter().any(|x| x.eq == eq) {
+                out.push(Bar { eq, body, w: w as u32, h: h as u32 });
+            }
+        }
+        out.sort_by_key(|x| ORDER.iter().position(|e| *e == x.eq));
+        out
+    }
+
+    /// One bar at its size (without its name).
+    pub fn bar(&self, b: &mut Builder, bar: &Bar) -> RgbaImage {
+        let mut im = RgbaImage::new(bar.w, bar.h);
+        self.0.gauge(b, &bar.body, &mut im, (0, 0, bar.w as i64, bar.h as i64));
+        im
+    }
+
+    /// Button `item` with its art and the text `label`; `size` defaults to the file's.
+    pub fn button(&self, b: &mut Builder, item: &str, label: &str, size: Option<(u32, u32)>) -> Option<RgbaImage> {
+        let (_, body) = self.0.find(item)?;
+        let (w, h) = size.or_else(|| pair(&body, "Size", "CX", "CY").map(|(w, h)| (w.max(1) as u32, h.max(1) as u32)))?;
+        let body = match (body.find("<Text>"), body.find("</Text>")) {
+            (Some(s), Some(e)) if e > s => format!("{}<Text>{label}</Text>{}", &body[..s], &body[e + 7..]),
+            _ => format!("{body}<Text>{label}</Text>"),
+        };
+        let mut im = RgbaImage::new(w, h);
+        self.0.button(b, &body, &mut im, (0, 0, w as i64, h as i64));
+        Some(im)
+    }
+
+    /// The draw template of window `screen`, and whether it has a title bar.
+    pub fn window_look(&self, screen: &str) -> Option<(String, bool, String)> {
+        let (_, body) = self.0.doc.0.get(screen)?;
+        let body = strip(body, "Menus");
+        Some((leaf(&body, "DrawTemplate")?, flag(&body, "Style_Titlebar", false), leaf(&body, "Text").unwrap_or_default()))
+    }
+}
+
 /// Draw top-level window `screen` of `file` at its own size. `pages` picks the
 /// page shown in a tab box (tab box item, page item); otherwise the first.
 pub fn draw(b: &mut Builder, file: &str, screen: &str, pages: &[(&str, &str)]) -> Option<RgbaImage> {
-    let doc = Doc::load(b, file);
-    let tpl = Doc::load(b, "EQUI_Templates.xml");
-    let (_, body) = doc.0.get(screen)?.clone();
-    // pieces a right-click menu turns off by default
-    let mut hidden = HashSet::new();
-    for (_, bd) in doc.0.values() {
-        for m in blocks(bd, "Menus") {
-            if !flag(m, "Default", true) {
-                hidden.extend(list(m, "Pieces"));
-            }
-        }
-    }
-    let (w, h) = pair(&body, "Size", "CX", "CY")?;
-    if w <= 0 || h <= 0 {
-        return None;
-    }
-    let cx = Ctx { doc, tpl, hidden, pages: pages.iter().map(|(a, p)| (a.to_string(), p.to_string())).collect(), class: sample_class(b) };
-    let mut im = RgbaImage::new(w as u32, h as u32);
-    cx.element(b, screen, &mut im, (0, 0, w, h));
-    Some(im)
+    Sheet::load(b, file, pages).draw(b, screen)
 }
 
 /// Whether `file` defines element `item`.
@@ -632,5 +722,11 @@ mod tests {
         // stretched across only
         let t = "<AutoStretchHorizontal>true</AutoStretchHorizontal><LeftAnchorOffset>2</LeftAnchorOffset><RightAnchorOffset>2</RightAnchorOffset><RightAnchorToLeft>false</RightAnchorToLeft><Location><X>0</X><Y>50</Y></Location><Size><CX>0</CX><CY>40</CY></Size>";
         assert_eq!(place("TileLayoutBox", t, parent), (12, 70, 308, 110));
+        // an animation sized 0 x 0 is hidden (the big clock's compass strip);
+        // one without a size shows at its own size
+        let z = place("StaticAnimation", "<Location><X>3</X><Y>4</Y></Location><Size><CX>0</CX><CY>0</CY></Size>", parent);
+        assert_eq!((z.2 - z.0, z.3 - z.1), (0, 0));
+        let own = place("StaticAnimation", "<Location><X>3</X><Y>4</Y></Location>", parent);
+        assert_eq!((own.2 - own.0, own.3 - own.1), (1, 1));
     }
 }

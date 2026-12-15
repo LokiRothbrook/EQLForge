@@ -11,6 +11,8 @@ pub struct Frame {
     pub y: u32,
     pub w: u32,
     pub h: u32,
+    /// How long the frame shows, in ms (0 when the file doesn't say).
+    pub ms: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -26,6 +28,7 @@ pub fn parse_text(file: &str, t: &[u8], out: &mut HashMap<String, Anim>) {
     let tex = rx(r"<Texture>\s*(.*?)\s*</Texture>");
     let loc = rx(r"<Location>\s*<X>(-?\d+)</X>\s*<Y>(-?\d+)</Y>");
     let size = rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>");
+    let dur = rx(r"<Duration>\s*(\d+)\s*</Duration>");
     for c in anim.captures_iter(&m) {
         let name = cap(&c, 1);
         let body = c.get(2).unwrap().as_bytes();
@@ -38,7 +41,8 @@ pub fn parse_text(file: &str, t: &[u8], out: &mut HashMap<String, Anim>) {
                 .map(|c| (cap(&c, 1).parse::<i64>().unwrap_or(0).max(0) as u32, cap(&c, 2).parse::<i64>().unwrap_or(0).max(0) as u32))
                 .unwrap_or((0, 0));
             let (w, h) = size.captures(b).map(|c| (cap(&c, 1).parse().unwrap_or(0), cap(&c, 2).parse().unwrap_or(0))).unwrap_or((0, 0));
-            frames.push(Frame { tex: t, x, y, w, h });
+            let ms = dur.captures(b).and_then(|c| cap(&c, 1).parse().ok()).unwrap_or(0);
+            frames.push(Frame { tex: t, x, y, w, h, ms });
         }
         out.insert(name, Anim { file: file.to_string(), frames });
     }

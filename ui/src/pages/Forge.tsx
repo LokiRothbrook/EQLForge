@@ -56,7 +56,7 @@ export default function Forge(props: Props) {
   const page = step === "customize" ? section : step;
   const [overviewOn, setOverviewOn] = useState<string | null>(null);
   const overview = overviewOn === page;
-  const pageOverview = PANEL_VIEWS[page].views[0][0] === "overview";
+  const pageOverview = PANEL_VIEWS[page].views[0]?.[0] === "overview";
   const togglePreview = () => {
     localStorage.setItem("eqlforge.previewOpen", previewOpen ? "0" : "1");
     setPreviewOpen(!previewOpen);
@@ -248,7 +248,9 @@ export default function Forge(props: Props) {
             </div>
           </div>
           <Preview game={ready ? p.game : null} recipe={p.recipe} page={page} overview={overview} />
-          <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
+          {(overview || PANEL_VIEWS[page].views.length > 0) && (
+            <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
+          )}
         </aside>
       ) : (
         <button className="previewtab" title="Show the preview" onClick={togglePreview}>

@@ -804,24 +804,13 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
 }
 
 /// The close-up: the spell bar as built, ten slots with a spell and four
-/// empty, fitted into the close-up frame.
+/// empty: the whole bar.
 pub fn scene(b: &mut Builder) -> RgbaImage {
     use crate::preview::piece;
-    let (sw, sh) = (560u32, 300u32);
-    let mut im = crate::img::ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     let sb = b.recipe.spell_bar.clone();
     if NATIVE_SHAPES && (sb.shape == "gems" || sb.shape == "names") {
         let panel = native_scene(b, &sb);
-        let (pw, ph) = panel.dimensions();
-        let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
-        let panel = if k < 1.0 {
-            image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3)
-        } else {
-            panel
-        };
-        let (pw, ph) = panel.dimensions();
-        crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
-        return im;
+        return on_ground(&panel);
     }
     let shape = if SHAPES.contains(&sb.shape.as_str()) { sb.shape.as_str() } else { "" };
     let style = ["jewel", "socket"].contains(&sb.gems.as_str());
@@ -881,30 +870,28 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
         let p = image::imageops::resize(&p, BOOK_BTN.2 as u32, BOOK_BTN.3 as u32, image::imageops::FilterType::Triangle);
         crate::img::ops::over_at(&mut panel, &p, lay.book.0 + BOOK_BTN.0, lay.book.1 + BOOK_BTN.1);
     }
-    // a tall column (the vine) is shown in two halves side by side
+    on_ground(&panel)
+}
+
+/// The whole bar on the dim "game world", at its own size (a very wide bar
+/// is shown smaller).
+fn on_ground(panel: &RgbaImage) -> RgbaImage {
+    const MAX_W: u32 = 1000;
     let (pw, ph) = panel.dimensions();
-    let panel = if ph > sh - 24 && pw * 3 < sw {
-        let cut = (lay.gems[SLOTS / 2].1 - 1).max(0) as u32;
-        let gap = 40;
-        let mut two = RgbaImage::new(pw * 2 + gap, cut.max(ph - cut));
-        crate::img::ops::over_at(&mut two, &image::imageops::crop_imm(&panel, 0, 0, pw, cut).to_image(), 0, 0);
-        crate::img::ops::over_at(&mut two, &image::imageops::crop_imm(&panel, 0, cut, pw, ph - cut).to_image(), (pw + gap) as i64, 0);
-        two
+    let panel = if pw > MAX_W {
+        image::imageops::resize(panel, MAX_W, (ph as f32 * MAX_W as f32 / pw as f32) as u32, image::imageops::FilterType::Lanczos3)
     } else {
-        panel
+        panel.clone()
     };
-    // fit: shapes taller or wider than the frame are shown smaller
     let (pw, ph) = panel.dimensions();
-    let k = ((sw - 24) as f32 / pw as f32).min((sh - 24) as f32 / ph as f32).min(1.0);
-    let panel =
-        if k < 1.0 { image::imageops::resize(&panel, (pw as f32 * k) as u32, (ph as f32 * k) as u32, image::imageops::FilterType::Lanczos3) } else { panel };
-    let (pw, ph) = panel.dimensions();
+    let (sw, sh) = ((pw + 48).max(300), (ph + 48).max(120));
+    let mut im = crate::img::ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
     crate::img::ops::over_at(&mut im, &panel, (sw - pw) as i64 / 2, (sh - ph) as i64 / 2);
     im
 }
 
 /// The close-up of a Mythos-style bar: ten slots with a spell, four empty,
-/// the spellbook after them. A column of gems is shown as two halves.
+/// the spellbook after them.
 fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
     use crate::preview::piece;
     let names = sb.shape == "names";
@@ -918,13 +905,12 @@ fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
     let g: i64 = if names || sb.size == "small" { 30 } else { 40 };
     let (cw, ch) = if names { PLAQUE } else { (g, g) };
     let side = !names && sb.orientation == "horizontal";
-    // a long column is drawn as two columns side by side so it fits
     let cols = if names {
         sb.columns.clamp(1, 2) as i64
     } else if side {
         SLOTS as i64
     } else {
-        2
+        1
     };
     let rows = (SLOTS as i64 + cols - 1) / cols;
     let (w, h) = (cols * (cw + SPACE) + 6 + if side { BOOK.0 + 4 } else { 0 }, rows * (ch + SPACE) + 6 + if side { 0 } else { BOOK.1 + 4 });
@@ -933,8 +919,8 @@ fn native_scene(b: &mut Builder, sb: &crate::recipe::SpellBar) -> RgbaImage {
     let icon = if style.is_empty() { g - 4 } else { icon_for(style, g) };
     let tints = [(150, 70, 200), (60, 120, 220), (210, 120, 50), (70, 170, 90), (200, 60, 60)];
     for i in 0..SLOTS {
-        // the game fills rows first, except our split column (top to bottom)
-        let (c, r) = if !names && !side { (i as i64 / rows, i as i64 % rows) } else { (i as i64 % cols, i as i64 / cols) };
+        // the game fills rows first
+        let (c, r) = (i as i64 % cols, i as i64 / cols);
         let (x, y) = (3 + c * (cw + SPACE), 3 + r * (ch + SPACE));
         let filled = i < 10;
         let n = if style.is_empty() {

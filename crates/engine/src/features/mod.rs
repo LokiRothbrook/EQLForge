@@ -94,15 +94,12 @@ pub fn preview_pipeline(r: &Recipe) -> Vec<Step> {
 /// (plus checkboxes for the window art close-up).
 pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     const ICONS: &[&str] = &["Slider bars", "Toolbar icons", "Menu bar buttons", "Difficulty selector", "Metal icons"];
-    if kind == "windows" {
-        return vec![];
-    }
     if kind == "titles" || kind == "overview" {
         return preview_pipeline(r);
     }
     // windows drawn from the built files: the whole build but the art no
     // window here shows
-    if ["player", "target", "pet", "bags", "compass", "layout"].contains(&kind) {
+    if ["player", "target", "pet", "bags", "compass"].contains(&kind) {
         const OTHER: &[&str] =
             &["Galaxy spellbook", "Grimoire spellbook", "OG spellbook", "Spell bar", "Cursors", "Target ring", "HUD layouts", "AA window panel"];
         return full_pipeline(r).into_iter().filter(|s| !OTHER.contains(&s.label)).collect();

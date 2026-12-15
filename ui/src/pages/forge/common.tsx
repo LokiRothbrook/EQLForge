@@ -222,8 +222,8 @@ export const PANEL_VIEWS: Record<Section | "look" | "build", { title: string; vi
   buffs: { title: "Buff & song windows", views: [["buffs", ""]] },
   group: { title: "Group window", views: [["group", ""]] },
   spellbook: { title: "Spellbook", views: [["spellbook", ""]] },
-  layout: { title: "Window layout", views: [["layout", ""]] },
-  experimental: { title: "Window backgrounds", views: [["windows", ""]] },
+  layout: { title: "Window layout", views: [] },
+  experimental: { title: "Window backgrounds", views: [] },
 };
 
 function loadView(game: string, recipe: Recipe, kind: string): Promise<string | null> {
@@ -300,6 +300,12 @@ export function Preview({ game, recipe, page, overview }: { game: string | null;
       </div>
     );
   const views = overview ? PANEL_VIEWS.look.views : PANEL_VIEWS[page].views;
+  if (!views.length)
+    return (
+      <div className="preview-frame">
+        <div className="preview-empty short">No preview available for this page.</div>
+      </div>
+    );
   return (
     <>
       {views.map(([kind, caption]) => (

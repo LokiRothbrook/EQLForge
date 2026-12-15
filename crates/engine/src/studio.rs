@@ -161,15 +161,22 @@ pub fn ring_list() -> Vec<RingInfo> {
     v
 }
 
-/// On-the-ground look of a ring (tinted yellow like a "difficult" con).
+/// On-the-ground look of a ring (tinted yellow like a "difficult" con); a
+/// class ring as an animated PNG of its whole loop.
 pub fn ring_preview(style: &str) -> Option<String> {
     use crate::features::ring as R;
     if style == "halo" {
         return Some(image_url(R::ring_preview_in(&R::halo_frame(), 160, (255, 214, 40), R::DISC)));
     }
-    let tex = if let Some(k) = style.strip_prefix("class:") {
-        R::class_ring_frames(k, Some(1)).into_iter().next()?
-    } else if style == "plasma" {
+    if let Some(k) = style.strip_prefix("class:") {
+        // the whole loop, moving the way it does in game
+        let frames: Vec<RgbaImage> = R::class_ring_frames(k, None).par_iter().map(|t| R::ring_preview(t, 160, (255, 214, 40))).collect();
+        if frames.is_empty() {
+            return None;
+        }
+        return Some(png_data_url(&crate::preview::apng(&frames, R::FRAME_MS)));
+    }
+    let tex = if style == "plasma" {
         R::plasma_frame(0, 1)
     } else {
         return None;

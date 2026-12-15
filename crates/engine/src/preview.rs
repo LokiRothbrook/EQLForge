@@ -20,8 +20,29 @@ pub struct Template {
     pub background: Option<String>,
 }
 
-/// Crop the current pixels of animation `name` (frame `i`).
+/// Crop the current pixels of animation `name` (frame `i`). With the preview
+/// clock set, frame 0 means "the frame showing at that moment".
 pub fn piece(b: &mut Builder, name: &str, i: usize) -> Option<RgbaImage> {
+    let i = match (b.clock, b.anims.get(name)) {
+        (Some(t), Some(a)) if i == 0 && a.frames.len() > 1 => {
+            let total: u32 = a.frames.iter().map(|f| f.ms).sum();
+            if total == 0 {
+                0
+            } else {
+                b.clock_seen.push((total, a.frames.iter().map(|f| f.ms).filter(|m| *m > 0).min().unwrap_or(100)));
+                let mut left = t % total;
+                a.frames
+                    .iter()
+                    .position(|f| {
+                        let here = left < f.ms;
+                        left = left.saturating_sub(f.ms);
+                        here
+                    })
+                    .unwrap_or(0)
+            }
+        }
+        _ => i,
+    };
     let f = b.frame(name, i)?;
     if f.w == 0 || f.h == 0 {
         return None;
@@ -652,32 +673,6 @@ fn og_book_scene(b: &mut Builder) -> RgbaImage {
     im
 }
 
-/// Experimental window looks: one small window per group, each with its own
-/// background (groups without a look show the shared background).
-pub fn windows_scene(b: &mut Builder) -> RgbaImage {
-    use crate::features::window_looks as WL;
-    let (cols, cw, ch) = (3i64, 176i64, 112i64);
-    let rows = (WL::GROUPS.len() as i64 + cols - 1) / cols;
-    let (sw, sh) = ((cols * (cw + 10) + 10) as u32, (rows * (ch + 10) + 10) as u32);
-    let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
-    let looks = b.recipe.windows.clone();
-    for (i, (gid, label, _, _)) in WL::GROUPS.iter().enumerate() {
-        let (mut w, c) = window(b, "WDT_Rounded", cw as u32, ch as u32, true, label);
-        if let Some(look) = looks.get(*gid) {
-            let bg = WL::paint(look, 0);
-            let mut inner = RgbaImage::new((c.2 - c.0).max(1) as u32, (c.3 - c.1).max(1) as u32);
-            let (iw, ih) = (inner.width() as i64, inner.height() as i64);
-            tile(&mut inner, &bg, 0, 0, iw, ih);
-            ops::blit(&mut w, &inner, c.0, c.1);
-        } else {
-            text(&mut w, "Shared background", (c.0 + 8) as f32, (c.1 + 8) as f32, 11.0, (200, 196, 186), false);
-        }
-        let (x, y) = (10 + (i as i64 % cols) * (cw + 10), 10 + (i as i64 / cols) * (ch + 10));
-        ops::over_at(&mut im, &w, x, y);
-    }
-    im
-}
-
 /// PNG of a close-up: "icons", "slots", "art", "spellbook" or "windows".
 const BACK: (Rgb, Rgb) = ((46, 58, 52), (20, 26, 24));
 
@@ -709,22 +704,82 @@ fn built<'a>(b: &mut Builder, file: &str, screen: &str, pages: &[(&str, &str)], 
     crate::screens::draw(b, file, screen, pages).ok_or(missing)
 }
 
-/// The player window as built: layout, stats, bars and attack indicator.
-pub fn player_scene(b: &mut Builder) -> RgbaImage {
-    backdrop(vec![built(b, "EQUI_PlayerWindow.xml", "PlayerWindow", &[], "No player window in your game files.")])
-}
-
-/// The target window, with the target of target window under it.
-pub fn target_scene(b: &mut Builder) -> RgbaImage {
-    let mut parts = vec![built(b, "EQUI_TargetWindow.xml", "TargetWindow", &[], "No target window in your game files.")];
-    if let Some(t) = crate::screens::draw(b, "EQUI_TargetOfTargetWindow.xml", "TargetOfTargetWindow", &[]) {
-        parts.push(Ok(t));
+/// Bars of a window one under the other at their own size, each with its
+/// name and sample value above it.
+fn bars_panel(b: &mut Builder, sheet: &crate::screens::Sheet, bars: &[crate::screens::Bar]) -> RgbaImage {
+    let w = bars.iter().map(|x| x.w).max().unwrap_or(100).max(240);
+    let h: u32 = bars.iter().map(|x| x.h + 18).sum::<u32>() + 4 * bars.len().saturating_sub(1) as u32;
+    let mut im = RgbaImage::new(w, h);
+    let mut y = 0i64;
+    for bar in bars {
+        let name = bar.name();
+        if !name.is_empty() {
+            text(&mut im, name, 1.0, y as f32 + 1.0, 12.0, (0, 0, 0), false);
+            text(&mut im, name, 0.0, y as f32, 12.0, (226, 220, 206), false);
+        }
+        let pct = format!("{}%", (bar.value() * 100.0).round());
+        let tw = text_width(&pct, 11.0, false);
+        text(&mut im, &pct, bar.w as f32 - tw, y as f32 + 1.0, 11.0, (190, 186, 176), false);
+        ops::over_at(&mut im, &sheet.bar(b, bar), 0, y + 16);
+        y += bar.h as i64 + 22;
     }
-    backdrop(parts)
+    im
 }
 
-pub fn pet_scene(b: &mut Builder) -> RgbaImage {
-    backdrop(vec![built(b, "EQUI_PetInfoWindow.xml", "PetInfoWindow", &[], "No pet window in your game files.")])
+/// The bars a window shows, animated like the game.
+fn bars_png(b: &mut Builder, file: &str, screen: &str, missing: &str, extra: Option<(&str, &str)>) -> Vec<u8> {
+    let sheet = crate::screens::Sheet::load(b, file, &[]);
+    // (the pet's bar is on the pet page)
+    let bars: Vec<_> = sheet.bars(b, screen).into_iter().filter(|x| x.eq != 16).collect();
+    let other = extra.map(|(f, s)| (crate::screens::Sheet::load(b, f, &[]), s.to_string()));
+    animated_png(b, |b| {
+        let mut parts = vec![if bars.is_empty() { Err(missing) } else { Ok(bars_panel(b, &sheet, &bars)) }];
+        if let Some(w) = other.as_ref().and_then(|(sh, s)| sh.draw(b, s)) {
+            parts.push(Ok(w));
+        }
+        backdrop(parts)
+    })
+}
+
+/// The pet window: name, health bar and two rows of command buttons, with
+/// the window's own art (the game lays the buttons out itself).
+fn pet_png(b: &mut Builder) -> Vec<u8> {
+    use crate::screens::{Sheet, PET, PET_BUTTONS};
+    let sheet = Sheet::load(b, "EQUI_PetInfoWindow.xml", &[]);
+    let Some((tpl, titled, title)) = sheet.window_look("PetInfoWindow") else {
+        return animated_png(b, |_| backdrop(vec![Err("No pet window in your game files.")]));
+    };
+    let btn = (0..14).map(|i| format!("PIW_Pet{i}_Button")).find(|n| sheet.has(n));
+    let probe = btn.as_ref().and_then(|n| sheet.button(b, n, "", None));
+    let (bw, bh) = probe.map(|p| (p.width().clamp(40, 70), p.height().clamp(16, 24))).unwrap_or((56, 20));
+    let inner = 4 * bw + 3 * 2;
+    let bar = sheet.bars(b, "PetInfoWindow").into_iter().find(|x| x.eq == 16).map(|x| x.widened(inner));
+    let bh_bar = bar.as_ref().map(|x| x.h).unwrap_or(12);
+    let (w, h) = (inner + 16, 8 + 17 + bh_bar + 6 + 2 * bh + 2 + 8);
+    animated_png(b, |b| {
+        let (mut win, c) = window_ex(b, &tpl, w, h + if titled { 20 } else { 0 }, titled, &title, true);
+        let (x0, mut y) = (c.0 + (c.2 - c.0 - inner as i64) / 2, c.1 + 6);
+        text(&mut win, PET, x0 as f32 + 1.0, y as f32 + 1.0, 12.0, (0, 0, 0), false);
+        text(&mut win, PET, x0 as f32, y as f32, 12.0, (240, 240, 240), false);
+        let tw = text_width("80%", 12.0, false);
+        text(&mut win, "80%", (x0 + inner as i64) as f32 - tw, y as f32, 12.0, (240, 240, 240), false);
+        y += 17;
+        match &bar {
+            Some(bar) => ops::over_at(&mut win, &sheet.bar(b, bar), x0, y),
+            None => ops::over_at(&mut win, &gauge(b, inner, 12, 0.8, (200, 40, 40)), x0, y),
+        }
+        y += bh_bar as i64 + 6;
+        for (i, label) in PET_BUTTONS.iter().enumerate() {
+            let (bx, by) = (x0 + (i as i64 % 4) * (bw as i64 + 2), y + (i as i64 / 4) * (bh as i64 + 2));
+            let im = match &btn {
+                Some(n) => sheet.button(b, n, label, Some((bw, bh))),
+                None => None,
+            }
+            .unwrap_or_else(|| button(b, "A_BtnNormal", bw, bh, label));
+            ops::over_at(&mut win, &im, bx, by);
+        }
+        backdrop(vec![Ok(win)])
+    })
 }
 
 pub fn compass_scene(b: &mut Builder) -> RgbaImage {
@@ -790,88 +845,151 @@ pub fn titles_scene(b: &mut Builder) -> RgbaImage {
     backdrop(parts)
 }
 
-/// Where the designed layouts put the main windows on a 1920 x 1080 screen.
-pub fn layout_scene(b: &mut Builder) -> RgbaImage {
-    let (sw, sh, k) = (1920i64, 1080i64, 0.3f32);
-    let (w, h) = ((sw as f32 * k) as u32, (sh as f32 * k) as u32);
-    let mut im = ops::vgrad(w + 24, h + 48, BACK.0, BACK.1, 255);
-    if !b.recipe.hud_layouts {
-        text(&mut im, "Designed layouts are off: the game keeps", 12.0, 12.0, 12.0, (226, 220, 206), false);
-        text(&mut im, "your own window positions.", 12.0, 30.0, 12.0, (226, 220, 206), false);
-        return ops::crop(&im, 0, 0, w + 24, 60);
+fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 {
+        a
+    } else {
+        gcd(b, a % b)
     }
-    text(&mut im, "1080p layout (used with /loadskin Name 0). Faint: opens when used.", 12.0, 8.0, 12.0, (226, 220, 206), false);
-    let (ox, oy) = (12i64, 30i64);
-    let mut screen = ops::solid(w, h, [12, 16, 15, 255]);
-    let names: &[(&str, &str)] = &[
-        ("MainChat", "Chat"),
-        ("CastSpellWnd", "Spells"),
-        ("HotButtonWnd", "Hotbar"),
-        ("HotButtonWnd2", "Hotbar 2"),
-        ("PlayerWindow", "Player"),
-        ("TargetWindow", "Target"),
-        ("TargetOfTargetWindow", "ToT"),
-        ("CastingWindow", "Casting"),
-        ("GroupWindow", "Group"),
-        ("ExtendedTargetWnd", "XTarget"),
-        ("PetInfoWindow", "Pet"),
-        ("CompassWindow", "Compass"),
-        ("InventoryWindow", "Inventory"),
-    ];
-    let main = crate::color::parse_hex(&b.recipe.palette.main).unwrap_or((120, 110, 90));
-    let boxes = crate::features::layouts::preview_boxes(b, sw, sh);
-    // windows that only open when used (inventory, pet...) drawn first and faint
-    let order = names.iter().filter_map(|(sec, label)| boxes.iter().find(|bx| bx.0 == *sec).map(|bx| (bx, *label)));
-    const ALWAYS: [&str; 3] = ["PlayerWindow", "TargetWindow", "MainChat"];
-    let (mut open, shut): (Vec<_>, Vec<_>) = order.partition(|(bx, _)| bx.5 || ALWAYS.contains(&bx.0.as_str()));
-    let mut all = shut;
-    all.append(&mut open);
-    for ((sec, x, y, bw, bh, shown), label) in all {
-        let shown = *shown || ALWAYS.contains(&sec.as_str());
-        let (x0, y0) = ((*x as f32 * k) as i64, (*y as f32 * k) as i64);
-        let (x1, y1) = (((x + bw) as f32 * k) as i64, ((y + bh) as f32 * k) as i64);
-        for yy in y0.max(0)..y1.min(h as i64) {
-            for xx in x0.max(0)..x1.min(w as i64) {
-                let edge = yy == y0 || yy == y1 - 1 || xx == x0 || xx == x1 - 1;
-                let c = match (edge, shown) {
-                    (true, true) => [main.0, main.1, main.2, 255],
-                    (false, true) => [main.0 / 5 + 20, main.1 / 5 + 20, main.2 / 5 + 20, 255],
-                    (true, false) => [main.0 / 3 + 30, main.1 / 3 + 30, main.2 / 3 + 30, 255],
-                    (false, false) => [24, 28, 27, 255],
-                };
-                screen.put_pixel(xx as u32, yy as u32, image::Rgba(c));
+}
+
+/// A PNG of `draw`, animated (APNG) when it shows animations: drawn again at
+/// each moment of their loop. Loops over 8 s are cut short.
+pub fn animated_png(b: &mut Builder, draw: impl Fn(&mut Builder) -> RgbaImage) -> Vec<u8> {
+    b.clock = Some(0);
+    b.clock_seen.clear();
+    let first = draw(b);
+    let seen = std::mem::take(&mut b.clock_seen);
+    let mut frames = vec![first];
+    let mut step = 100;
+    if !seen.is_empty() {
+        let max = seen.iter().map(|s| s.0).max().unwrap_or(0);
+        let lcm = seen.iter().map(|s| s.0 as u64).fold(1u64, |a, t| (a * t / gcd(a as u32, t as u32) as u64).min(1 << 20));
+        let period = if lcm <= 8000 { lcm as u32 } else { max.min(8000) };
+        step = seen.iter().map(|s| s.1).min().unwrap_or(100).clamp(50, 200);
+        let n = (period / step).clamp(1, 120);
+        step = period / n;
+        for k in 1..n {
+            b.clock = Some(k * step);
+            frames.push(draw(b));
+        }
+    }
+    b.clock = None;
+    b.clock_seen.clear();
+    apng(&frames, step)
+}
+
+/// Encode frames (all the same size) as a looping APNG; each frame after the
+/// first only stores the box that changed.
+pub fn apng(frames: &[RgbaImage], ms: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let Some(first) = frames.first() else { return out };
+    let (w, h) = first.dimensions();
+    let mut run = || -> Result<(), png::EncodingError> {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        if frames.len() > 1 {
+            enc.set_animated(frames.len() as u32, 0)?;
+            enc.set_frame_delay(ms.min(65535) as u16, 1000)?;
+        }
+        let mut wr = enc.write_header()?;
+        wr.write_image_data(first.as_raw())?;
+        for k in 1..frames.len() {
+            let (prev, cur) = (&frames[k - 1], &frames[k]);
+            // the box of pixels that changed since the last frame
+            let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+            for (x, y, p) in cur.enumerate_pixels() {
+                if prev.get_pixel(x, y) != p {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+                }
             }
+            if x1 <= x0 {
+                (x0, y0, x1, y1) = (0, 0, 1, 1);
+            }
+            let mut part = image::imageops::crop_imm(cur, x0, y0, x1 - x0, y1 - y0).to_image();
+            // on an opaque picture, pixels that didn't change are left clear
+            // and blended over the last frame (much smaller files)
+            let opaque = part.pixels().all(|p| p[3] == 255);
+            if opaque {
+                for (x, y, p) in part.enumerate_pixels_mut() {
+                    if prev.get_pixel(x + x0, y + y0) == p {
+                        *p = image::Rgba([0, 0, 0, 0]);
+                    }
+                }
+            }
+            wr.reset_frame_position()?;
+            wr.set_frame_dimension(x1 - x0, y1 - y0)?;
+            wr.set_frame_position(x0, y0)?;
+            wr.set_blend_op(if opaque { png::BlendOp::Over } else { png::BlendOp::Source })?;
+            wr.set_dispose_op(png::DisposeOp::None)?;
+            wr.write_image_data(part.as_raw())?;
         }
-        let tw = text_width(label, 10.0, false) as i64;
-        if tw < x1 - x0 - 2 {
-            let tc = if shown { (232, 228, 218) } else { (150, 150, 146) };
-            text(&mut screen, label, ((x0 + x1 - tw) / 2) as f32, ((y0 + y1) / 2 - 6) as f32, 10.0, tc, false);
-        }
+        wr.finish()
+    };
+    if run().is_err() {
+        // fall back to a still picture
+        let mut o = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(first.clone()).write_to(&mut o, image::ImageFormat::Png).ok();
+        return o.into_inner();
     }
-    ops::over_at(&mut im, &screen, ox, oy);
-    im
+    out
 }
 
 pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
-    let img = match kind {
+    match kind {
+        "player" => return bars_png(b, "EQUI_PlayerWindow.xml", "PlayerWindow", "No player window in your game files.", None),
+        "target" => {
+            let tot = Some(("EQUI_TargetOfTargetWindow.xml", "TargetOfTargetWindow"));
+            return bars_png(b, "EQUI_TargetWindow.xml", "TargetWindow", "No target window in your game files.", tot);
+        }
+        "pet" => return pet_png(b),
+        "spellbar" | "titles" => {
+            let kind = kind.to_string();
+            return animated_png(b, move |b| still(b, &kind));
+        }
+        _ => {}
+    }
+    let img = still(b, kind);
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok();
+    out.into_inner()
+}
+
+fn still(b: &mut Builder, kind: &str) -> RgbaImage {
+    match kind {
         "overview" => scene(b),
-        "player" => player_scene(b),
-        "target" => target_scene(b),
-        "pet" => pet_scene(b),
         "bags" => bags_scene(b),
         "compass" => compass_scene(b),
         "titles" => titles_scene(b),
-        "layout" => layout_scene(b),
         "spellbook" => spellbook_scene(b),
-        "windows" => windows_scene(b),
         "slots" => slots_scene(b),
         "spellbar" => crate::features::spellbar::scene(b),
         "buffs" => crate::features::buff_layouts::scene(b),
         "group" => crate::features::group::scene(b),
         "art" => art_scene(b),
         _ => icons_scene(b),
-    };
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).ok();
-    out.into_inner()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::AnimationDecoder;
+
+    #[test]
+    fn apng_plays_back_every_frame() {
+        let red = RgbaImage::from_pixel(6, 4, Rgba([200, 0, 0, 255]));
+        let mut half = red.clone();
+        for x in 2..4 {
+            half.put_pixel(x, 1, Rgba([0, 0, 200, 255]));
+        }
+        let png = apng(&[red.clone(), half.clone(), red.clone()], 90);
+        let dec = image::codecs::png::PngDecoder::new(std::io::Cursor::new(png)).unwrap().apng().unwrap();
+        let frames: Vec<_> = dec.into_frames().collect::<Result<_, _>>().unwrap();
+        assert_eq!(frames.len(), 3);
+        assert_eq!(frames[0].delay().numer_denom_ms(), (90, 1));
+        assert_eq!(frames[1].buffer(), &half);
+        assert_eq!(frames[2].buffer(), &red);
+    }
 }

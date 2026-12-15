@@ -133,7 +133,7 @@ use rayon::prelude::*;
 
 const N: u32 = 256;
 const FRAMES: u32 = 24;
-const FRAME_MS: u32 = 85;
+pub const FRAME_MS: u32 = 85;
 const K: f32 = 2.0;
 const CELL: f32 = 96.0;
 const WIDTH: f32 = 0.86;

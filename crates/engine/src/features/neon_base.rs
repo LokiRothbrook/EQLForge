@@ -67,7 +67,14 @@ pub fn chrome_atlases(b: &Builder) -> Vec<(String, Vec<crate::anims::Frame>)> {
     let mut prot: std::collections::HashMap<String, Vec<crate::anims::Frame>> = Default::default();
     if clean_icons {
         // the difficulty selector's level icons
-        prot.entry("window_pieces11b.dds".into()).or_default().push(crate::anims::Frame { tex: "window_pieces11b.dds".into(), x: 0, y: 40, w: 240, h: 120 });
+        prot.entry("window_pieces11b.dds".into()).or_default().push(crate::anims::Frame {
+            tex: "window_pieces11b.dds".into(),
+            x: 0,
+            y: 40,
+            w: 240,
+            h: 120,
+            ms: 0,
+        });
     }
     for (name, a) in &b.anims {
         if protect.is_match(name) {

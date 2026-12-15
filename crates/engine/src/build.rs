@@ -40,6 +40,11 @@ pub struct Builder {
     other_changes: usize,
     /// Cache for expensive generated images shared between features.
     pub cache: HashMap<String, RgbaImage>,
+    /// Preview time in ms: animations show the frame for this moment
+    /// (None: always their first frame).
+    pub clock: Option<u32>,
+    /// Animations drawn while `clock` was set: (loop length, shortest frame) in ms.
+    pub clock_seen: Vec<(u32, u32)>,
 }
 
 impl Builder {
@@ -65,6 +70,8 @@ impl Builder {
             skipped: vec![],
             other_changes: 0,
             cache: HashMap::new(),
+            clock: None,
+            clock_seen: vec![],
         };
         b.anims = anims::parse(&mut b.fs);
         b.setup_parts();
@@ -287,7 +294,8 @@ impl Builder {
         if !x.put_body(name, &body) {
             return false;
         }
-        self.anims.get_mut(name).unwrap().frames = frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect();
+        self.anims.get_mut(name).unwrap().frames =
+            frames.iter().map(|(t, x, y, w, h, ms)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h, ms: *ms }).collect();
         true
     }
 
@@ -301,7 +309,7 @@ impl Builder {
         let file = x.name.clone();
         self.anims.insert(
             name.to_string(),
-            Anim { file, frames: frames.iter().map(|(t, x, y, w, h, _)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h }).collect() },
+            Anim { file, frames: frames.iter().map(|(t, x, y, w, h, ms)| Frame { tex: t.clone(), x: *x, y: *y, w: *w, h: *h, ms: *ms }).collect() },
         );
         Ok(())
     }
