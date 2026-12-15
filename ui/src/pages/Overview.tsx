@@ -106,24 +106,56 @@ export default function Overview(p: Props) {
     }
   };
 
+  /** Build one UI into the game folder; returns the parts it skipped. */
+  const buildOne = async (game: string, u: UiSummary) => {
+    setBuilding({ id: u.id, fraction: 0, message: "Starting" });
+    const problems = await api.validateRecipe(u.recipe);
+    if (problems.length) throw problems.join(" ");
+    const rep = await api.buildSkin(game, u.recipe);
+    await api.saveUi(game, u.id, u.recipe, true);
+    return rep.skipped;
+  };
   const build = async (u: UiSummary) => {
     if (!p.game) return;
     setMsg(null);
-    setBuilding({ id: u.id, fraction: 0, message: "Starting" });
     try {
-      const problems = await api.validateRecipe(u.recipe);
-      if (problems.length) throw problems.join(" ");
-      const rep = await api.buildSkin(p.game, u.recipe);
-      await api.saveUi(p.game, u.id, u.recipe, true);
+      const skipped = await buildOne(p.game, u);
       await p.reloadUis();
       await p.refreshInstall();
       const load = `In game, type /loadskin ${u.name} 1`;
-      setMsg(rep.skipped.length ? { kind: "warn", text: `Built ${u.name}. ${skippedText(rep.skipped)} ${load}` } : { kind: "ok", text: `Built ${u.name}. ${load}` });
+      setMsg(skipped.length ? { kind: "warn", text: `Built ${u.name}. ${skippedText(skipped)} ${load}` } : { kind: "ok", text: `Built ${u.name}. ${load}` });
     } catch (e) {
       setMsg({ kind: "bad", text: `${u.name} wasn't built: ${errText(e)}` });
     } finally {
       setBuilding(null);
     }
+  };
+  // every UI that has been built before (ones never built stay drafts)
+  const builtUis = p.uis.filter((u) => u.builtAt);
+  /** Rebuild several UIs one after another; one that fails doesn't stop the rest. */
+  const rebuildAll = async (list: UiSummary[]) => {
+    if (!p.game || !list.length) return;
+    setMsg(null);
+    const failed: string[] = [];
+    const skippedIn: string[] = [];
+    for (const [i, u] of list.entries()) {
+      setBusy(`Rebuilding ${i + 1} of ${list.length}: ${u.name}…`);
+      try {
+        if ((await buildOne(p.game, u)).length) skippedIn.push(u.name);
+      } catch (e) {
+        failed.push(`${u.name} (${errText(e)})`);
+      }
+    }
+    setBuilding(null);
+    setBusy(null);
+    await p.reloadUis();
+    await p.refreshInstall();
+    const done = list.length - failed.length;
+    const parts = [`Rebuilt ${done} of ${list.length} UI${list.length === 1 ? "" : "s"}.`];
+    if (failed.length) parts.push(`Not built: ${failed.join("; ")}.`);
+    if (skippedIn.length) parts.push(`Some parts were skipped in ${listText(skippedIn)}: rebuild ${skippedIn.length === 1 ? "it" : "each one"} on its own to see which.`);
+    parts.push("In game, type /loadskin followed by your UI's name and 1 to load the new build.");
+    setMsg({ kind: failed.length ? "bad" : skippedIn.length ? "warn" : "ok", text: parts.join(" ") });
   };
   const share = async (u: UiSummary) => {
     const f = await save({ defaultPath: `${u.name}.eqlforge`, filters: [{ name: "EQL Forge recipe", extensions: ["eqlforge"] }] });
@@ -167,6 +199,7 @@ export default function Overview(p: Props) {
           <h2>My UIs</h2>
           <p className="lead" style={{ margin: 0 }}>Everything you've made with EQL Forge. Create a new one, or edit, build and share the ones you have.</p>
         </div>
+        <button className="btn big" disabled={!!building || !!busy || !p.game || !builtUis.length} onClick={() => rebuildAll(builtUis)} title="Rebuild every UI you've built, one after another, from the game's current files">Rebuild all</button>
         <button className="btn big" onClick={() => setThemes(true)}>Add a prebuilt theme</button>
         <button className="btn primary big" onClick={p.onCreate}>+ Create new UI</button>
       </div>
@@ -186,7 +219,12 @@ export default function Overview(p: Props) {
 
       {outdatedNames.length > 0 && (
         <div className="notice warn">
-          <b>EverQuest Legends has been updated</b> since you built {listText(outdatedNames)}. Press <b>Rebuild</b> on {outdatedNames.length === 1 ? "it" : "each one"} so {outdatedNames.length === 1 ? "it matches" : "they match"} the game&apos;s new UI files.
+          <b>EverQuest Legends has been updated</b> since you built {listText(outdatedNames)}. Rebuild {outdatedNames.length === 1 ? "it" : "them"} so {outdatedNames.length === 1 ? "it matches" : "they match"} the game&apos;s new UI files.
+          <div style={{ marginTop: 8 }}>
+            <button className="btn small primary" disabled={!!building || !!busy || !p.game} onClick={() => rebuildAll(p.uis.filter((u) => outdated.includes(u.id)))}>
+              {outdatedNames.length === 1 ? `Rebuild ${outdatedNames[0]}` : `Rebuild all ${outdatedNames.length}`}
+            </button>
+          </div>
         </div>
       )}
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
@@ -222,7 +260,7 @@ export default function Overview(p: Props) {
                   ) : (
                     <div className="row actions">
                       <button className="btn small primary" onClick={() => p.onEdit(u)}>Edit</button>
-                      <button className="btn small" disabled={!!building || !p.game} onClick={() => build(u)}>{u.builtAt ? "Rebuild" : "Build"}</button>
+                      <button className="btn small" disabled={!!building || !!busy || !p.game} onClick={() => build(u)}>{u.builtAt ? "Rebuild" : "Build"}</button>
                       <button className="btn small" onClick={() => share(u)} title="A small .eqlforge file friends with EQL Forge can open">Share…</button>
                       <button className="btn small" disabled={!!busy} onClick={() => zip(u)} title="The finished UI as a zip, for players without EQL Forge">Zip…</button>
                       <button className="btn small" onClick={() => duplicate(u)}>Duplicate</button>
