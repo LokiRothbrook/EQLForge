@@ -1,11 +1,11 @@
-//! eqlforge — command line front end for the engine.
+//! eqlforge-cli — command line front end for the engine.
 //!
-//!   eqlforge detect
-//!   eqlforge build <game folder> [recipe.json] [--out DIR] [--palette ID] [--name NAME]
-//!   eqlforge recipe                      (print the default recipe)
-//!   eqlforge presets                     (list palette presets)
-//!   eqlforge backup <game folder> [label]
-//!   eqlforge backups <game folder>
+//!   eqlforge-cli detect
+//!   eqlforge-cli build <game folder> [recipe.json] [--out DIR] [--palette ID] [--name NAME]
+//!   eqlforge-cli recipe                      (print the default recipe)
+//!   eqlforge-cli presets                     (list palette presets)
+//!   eqlforge-cli backup <game folder> [label]
+//!   eqlforge-cli backups <game folder>
 
 use anyhow::{bail, Context, Result};
 use eqlforge_engine::{install, recipe, settings, Recipe};
@@ -186,7 +186,7 @@ fn main() -> Result<()> {
                 println!("{}  {}  {} files{}", s.id, s.label, s.files.len(), if s.automatic { "  (auto)" } else { "" });
             }
         }
-        _ => println!("usage: eqlforge detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|fantasy|neon] | backup <game> [label] | backups <game>"),
+        _ => println!("usage: eqlforge-cli detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|fantasy|neon] | backup <game> [label] | backups <game>"),
     }
     Ok(())
 }

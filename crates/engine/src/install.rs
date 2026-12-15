@@ -41,8 +41,6 @@ pub struct InstallInfo {
     pub forged: Vec<String>,
     /// Characters with UI settings files (UI_<name>_<server>.ini).
     pub characters: Vec<String>,
-    /// Fingerprint of default_modern (changes when a patch updates it).
-    pub stock_fingerprint: Option<String>,
 }
 
 /// Check a folder the player picked (or we detected).
@@ -56,7 +54,6 @@ pub fn inspect(path: &Path) -> InstallInfo {
         skins: vec![],
         forged: vec![],
         characters: vec![],
-        stock_fingerprint: None,
     };
     if !disk::is_dir(path) {
         info.problem = Some("That folder doesn't exist.".into());
@@ -82,7 +79,6 @@ pub fn inspect(path: &Path) -> InstallInfo {
     match child_ci(&ui, "default_modern") {
         Some(dm) if child_ci(&dm, "EQUI.xml").is_some() => {
             info.has_default_modern = true;
-            info.stock_fingerprint = fingerprint(&dm).ok();
         }
         _ => {
             info.problem = Some("This install has no 'default_modern' skin, which EQL Forge builds from. Run the game's patcher and try again.".into());
@@ -92,30 +88,6 @@ pub fn inspect(path: &Path) -> InstallInfo {
     info.characters = crate::settings::characters(path);
     info.ok = true;
     info
-}
-
-/// Hash of every default_modern file's name, size and the XML contents.
-/// Cheap enough to run at startup; changes whenever a patch touches the UI.
-pub fn fingerprint(dir: &Path) -> Result<String> {
-    use sha2::{Digest, Sha256};
-    let mut names: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().map(|e| e.path()).collect();
-    names.sort();
-    let mut h = Sha256::new();
-    for p in names {
-        let n = p.file_name().unwrap().to_string_lossy().to_string();
-        if n.ends_with(":crc") {
-            continue;
-        }
-        let len = p.metadata().map(|m| m.len()).unwrap_or(0);
-        h.update(n.as_bytes());
-        h.update(len.to_le_bytes());
-        if n.to_ascii_lowercase().ends_with(".xml") {
-            if let Ok(d) = std::fs::read(&p) {
-                h.update(&d);
-            }
-        }
-    }
-    Ok(hex::encode(&h.finalize()[..12]))
 }
 
 /// True when a name or path looks like it belongs to Legends (and not another EverQuest).

@@ -253,7 +253,6 @@ export interface InstallInfo {
   skins: string[];
   forged: string[];
   characters: string[];
-  stockFingerprint: string | null;
 }
 
 /** `skipped`: options that couldn't be applied (the game windows they change have changed). */

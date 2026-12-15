@@ -93,7 +93,6 @@ const install = {
   skins: ["default", "default_modern", "NeonNorrath"],
   forged: ["MyForgedUI"],
   characters: ["Xaelin (qeynos)"],
-  stockFingerprint: "abc",
 };
 const snaps = [
   {
