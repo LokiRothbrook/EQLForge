@@ -974,14 +974,30 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
         }
         let (bt, bb) = (x.int(sub, "TopAnchorOffset", 0), x.int(sub, "BottomAnchorOffset", 0));
         let inner_h = h - bt - bb - fr[2] - fr[3];
-        // after the class name and the mail / parcel icons that follow it
+        // the text: after the class name and the mail / parcel icons that
+        // follow it. The swords: right after the class name, where those
+        // icons start, and the icons move over to make room (when the box
+        // is wide enough for that)
+        let left_tied = |it: &str| x.has(it) && x.flag(it, "LeftAnchorToLeft") && x.flag(it, "RightAnchorToLeft");
+        let icons: Vec<&str> = ["PW_NewMailIcon", "PW_ParcelsIcon", "PW_ParcelsOverLimitIcon"].into_iter().filter(|it| left_tied(it)).collect();
         let mut lx = 0;
-        for it in ["PW_Class", "PW_NewMailIcon", "PW_ParcelsIcon", "PW_ParcelsOverLimitIcon"] {
-            if x.has(it) && x.flag(it, "LeftAnchorToLeft") && x.flag(it, "RightAnchorToLeft") {
+        for it in std::iter::once("PW_Class").chain(icons.iter().copied()) {
+            if left_tied(it) {
                 lx = lx.max(x.int(it, "RightAnchorOffset", 0));
             }
         }
-        let lx = lx + 5;
+        let mut lx = lx + 5;
+        let mut shift = 0;
+        if style.starts_with("swords") && !icons.is_empty() {
+            let first = icons.iter().map(|it| x.int(it, "LeftAnchorOffset", 0)).min().unwrap_or(0);
+            let end = icons.iter().map(|it| x.int(it, "RightAnchorOffset", 0)).max().unwrap_or(0);
+            let (w, _) = x.get_size(top).unwrap_or((0, 0));
+            let inner_w = w - x.int(sub, "LeftAnchorOffset", 0) - x.int(sub, "RightAnchorOffset", 0) - fr[0] - fr[1];
+            if end + lw + 2 <= inner_w {
+                lx = first;
+                shift = lw + 2;
+            }
+        }
         let ct = x.int("PW_Class", "TopAnchorOffset", 0);
         let cb = x.int("PW_Class", "BottomAnchorOffset", ct + 16);
         // the game's own layouts start the class name 1 px above the box
@@ -1001,6 +1017,14 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
         let nl = x.nl;
         x.put_body(fill, &format!("{nl}\t\t<ScreenID>{fill}</ScreenID>{nl}\t\t<Animation>{ATTACK_LABEL_ANIM}</Animation>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<AutoDraw>false</AutoDraw>{nl}\t\t<Style_Transparent>true</Style_Transparent>{nl}\t"));
         x.anchors(fill, a.0, a.1, lx, lx + lw, a.2, a.3, true, true);
+        for it in &icons {
+            if shift > 0 {
+                for tag in ["LeftAnchorOffset", "RightAnchorOffset"] {
+                    let v = x.int(it, tag, 0);
+                    x.set(it, tag, v + shift);
+                }
+            }
+        }
         if drop_piece(x, top, fill) {
             x.add_piece(sub, fill);
         }
