@@ -9,6 +9,16 @@ use std::collections::BTreeMap;
 
 pub const RECIPE_VERSION: u32 = 2;
 
+/// The EQL Forge version this engine belongs to (written into shared and
+/// built recipes as `madeWith`).
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// True when version `a` ("1.4.0") is newer than `b`.
+pub fn version_newer(a: &str, b: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> { v.trim().trim_start_matches(['v', 'V']).split(['.', '-']).take(3).map(|x| x.parse().unwrap_or(0)).collect() };
+    parts(a) > parts(b)
+}
+
 /// Folder inside a built skin holding copies of the player's own images, so
 /// the skin's recipe still works on another computer or a fresh install.
 pub const ASSET_DIR: &str = "EQLForge_assets";
@@ -47,6 +57,10 @@ pub struct Recipe {
     pub windows: BTreeMap<String, WindowLook>,
     /// Advanced mode: per-part overrides, keyed by part id (see `parts`).
     pub parts: BTreeMap<String, PartOverride>,
+    /// The EQL Forge version that wrote this recipe into a built UI or a
+    /// shared file. Saved UIs don't keep it (see `library::save`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made_with: Option<String>,
 }
 
 impl Default for Recipe {
@@ -81,6 +95,7 @@ impl Default for Recipe {
             hud_layouts: false,
             windows: BTreeMap::new(),
             parts: BTreeMap::new(),
+            made_with: None,
         }
     }
 }
@@ -1271,9 +1286,13 @@ type Rgb8 = (u8, u8, u8);
 
 impl Recipe {
     pub fn from_json(s: &str) -> anyhow::Result<Recipe> {
-        let v: serde_json::Value = serde_json::from_str(s)?;
+        const DAMAGED: &str = "This recipe is damaged or wasn't made by EQL Forge";
+        let v: serde_json::Value = serde_json::from_str(s).map_err(|e| anyhow::anyhow!("{DAMAGED} ({e}).", e = e))?;
+        if !v.get("name").is_some_and(|n| n.is_string()) {
+            anyhow::bail!("{DAMAGED} (it has no UI name).");
+        }
         let old = v.get("version").and_then(|x| x.as_u64()).unwrap_or(1) < 2;
-        let mut r: Recipe = serde_json::from_value(v.clone())?;
+        let mut r: Recipe = serde_json::from_value(v.clone()).map_err(|e| anyhow::anyhow!("{DAMAGED} ({e}).", e = e))?;
         if old {
             // version 1: one style for everything
             r.look = if r.style == Some(Style::Stock) { Look::stock() } else { Look::neon() };
@@ -1430,6 +1449,7 @@ impl Recipe {
     /// Returns the copy and the files to bundle as (path in skin, source).
     pub fn portable(&self) -> (Recipe, Vec<(String, std::path::PathBuf)>) {
         let mut r = self.clone();
+        r.made_with = Some(APP_VERSION.to_string());
         let mut assets = vec![];
         if let Some(src) = self.images().into_iter().find(|(w, _)| *w == "background").map(|(_, p)| p) {
             let sp = std::path::PathBuf::from(&src);
@@ -1603,5 +1623,15 @@ mod tests {
         assert!(import_image_bytes(b"not an image", "tga", &tmp).is_err());
         assert!(import_image_bytes(b"not an image", "png", &tmp).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn damaged_recipes_say_so() {
+        for bad in ["not json", r#"{"name": "X", "palette": {"#, "{}", r#"{"name": 5}"#, r#"{"name": "X", "palette": "red"}"#] {
+            let e = Recipe::from_json(bad).unwrap_err().to_string();
+            assert!(e.starts_with("This recipe is damaged or wasn't made by EQL Forge"), "{bad}: {e}");
+        }
+        assert!(version_newer("1.4.0", "1.3.1") && version_newer("v2.0", "1.9.9") && !version_newer("1.3.1", "1.3.1") && !version_newer("1.3.0", "1.3.1"));
+        assert_eq!(Recipe::default().portable().0.made_with.as_deref(), Some(APP_VERSION));
     }
 }

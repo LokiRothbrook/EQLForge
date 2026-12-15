@@ -21,6 +21,7 @@ pub mod settings;
 pub mod share;
 pub mod skin;
 pub mod studio;
+pub mod trash;
 pub mod xml;
 
 pub use build::{build, BuildReport, Builder};

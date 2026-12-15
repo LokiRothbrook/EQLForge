@@ -186,7 +186,14 @@ fn main() -> Result<()> {
                 println!("{}  {}  {} files{}", s.id, s.label, s.files.len(), if s.automatic { "  (auto)" } else { "" });
             }
         }
-        _ => println!("usage: eqlforge-cli detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|fantasy|neon] | backup <game> [label] | backups <game>"),
+        "retarget" => {
+            // point a built UI folder at a new name, as renaming a UI does
+            let dir = PathBuf::from(args.get(1).context("give the UI folder")?);
+            let name = args.get(2).context("give the new name")?;
+            eqlforge_engine::library::retarget_folder(&dir, name)?;
+            println!("{} now says {name}", dir.display());
+        }
+        _ => println!("usage: eqlforge-cli detect | recipe | presets | build <game> [recipe.json] [--out DIR] [--palette ID] [--name N] [--look default|classic|fantasy|neon] | backup <game> [label] | backups <game> | retarget <ui folder> <name>"),
     }
     Ok(())
 }
