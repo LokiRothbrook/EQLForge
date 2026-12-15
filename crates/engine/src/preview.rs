@@ -234,6 +234,19 @@ fn frame(
     (im, client)
 }
 
+/// A titled window whose inside is exactly `cw` x `ch` (its frame, ornate
+/// ones included, around it).
+fn window_around(b: &mut Builder, tpl: &str, cw: u32, ch: u32, title: &str) -> (RgbaImage, (i64, i64, i64, i64)) {
+    let (mut w, mut h) = (cw + 10, ch + 29);
+    // a frame's pieces can change with the window's size: measure twice
+    for _ in 0..2 {
+        let (_, c) = window(b, tpl, w, h, true, title);
+        w = (w as i64 + cw as i64 - (c.2 - c.0)).max(1) as u32;
+        h = (h as i64 + ch as i64 - (c.3 - c.1)).max(1) as u32;
+    }
+    window(b, tpl, w, h, true, title)
+}
+
 /// A gauge bar: background + tinted fill at `frac`.
 pub fn gauge(b: &mut Builder, w: u32, h: u32, frac: f32, tint: Rgb) -> RgbaImage {
     let mut im = RgbaImage::new(w, h);
@@ -523,9 +536,9 @@ pub fn spellbook_scene(b: &mut Builder) -> RgbaImage {
     if b.recipe.spellbook.style == "og" {
         return og_book_scene(b);
     }
-    let (sw, sh) = (429u32, 400u32);
+    let (mut w, c) = window_around(b, "WDT_Rounded", 397, 348, "Spellbook");
+    let (sw, sh) = (w.width() + 22, w.height() + 22);
     let mut im = ops::vgrad(sw, sh, (46, 58, 52), (20, 26, 24), 255);
-    let (mut w, c) = window(b, "WDT_Rounded", 397 + 10, 348 + 21 + 8, true, "Spellbook");
     let styled = b.recipe.spellbook.style != "stock";
     if styled {
         let mut book = RgbaImage::new(512, 363);
