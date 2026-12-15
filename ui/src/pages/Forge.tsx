@@ -1171,7 +1171,6 @@ function SpellBarChoices(p: Props) {
             : "A shaped spell bar is one fixed piece: it can't be resized or switched to another layout in game. Change it here and rebuild instead. Gems for spell slots you haven't unlocked yet stay hidden, so the shape shows a gap at the end until you earn them. The window's right-click menu shows its name so you can tell it's ours."}
         </p>
       </div>
-      {(sb.shape !== "stock" || sb.gems !== "stock") && <Closeup game={p.game} recipe={r} kind="spellbar" title="Spell bar close-up" />}
     </>
   );
 }
