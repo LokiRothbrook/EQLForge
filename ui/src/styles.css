@@ -393,6 +393,23 @@ code {
   width: 100%;
   image-rendering: auto;
 }
+.preview-frame.fit img {
+  width: auto;
+  max-width: 100%;
+  min-width: min(100%, 280px);
+  margin: 0 auto;
+}
+.preview-frame.small img {
+  min-width: 0;
+  max-height: 200px;
+  image-rendering: pixelated;
+  padding: 16px;
+}
+.preview-caption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: -4px;
+}
 .preview-frame .busy {
   position: absolute;
   top: 8px;
@@ -427,6 +444,10 @@ code {
 .previewtab:hover {
   color: var(--gold-hi);
   background: rgba(201, 162, 74, 0.06);
+}
+.preview-empty.short {
+  aspect-ratio: auto;
+  min-height: 120px;
 }
 .preview-empty {
   aspect-ratio: 360/606;

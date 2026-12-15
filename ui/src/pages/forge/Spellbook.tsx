@@ -1,4 +1,3 @@
-import { Closeup } from "./common";
 import type { Props } from "./types";
 
 export const SIGILS: [string, string][] = [
@@ -98,7 +97,6 @@ export function SpellbookSection(p: Props) {
           </p>
         </div>
       )}
-      <Closeup game={p.game} recipe={r} kind="spellbook" title="Spellbook close-up" />
     </>
   );
 }

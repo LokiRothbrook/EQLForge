@@ -1,7 +1,6 @@
 import { isWeb } from "../../platform";
 import { Check, ColorInput } from "../../widgets";
 import { buffWin, BuffWinCard } from "./Buffs";
-import { Closeup } from "./common";
 import type { Props } from "./types";
 
 // id, caption, description, group (ids and order match the engine's STAT_ROWS)
@@ -478,7 +477,6 @@ export function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "
               </>
             )}
           </div>
-          <Closeup game={p.game} recipe={r} kind="buffs" title="Buff and song windows close-up" />
         </>
       )}
     </>

@@ -97,6 +97,16 @@ pub fn closeup_pipeline(r: &Recipe, kind: &str) -> Vec<Step> {
     if kind == "windows" {
         return vec![];
     }
+    if kind == "titles" || kind == "overview" {
+        return preview_pipeline(r);
+    }
+    // windows drawn from the built files: the whole build but the art no
+    // window here shows
+    if ["player", "target", "pet", "bags", "compass", "layout"].contains(&kind) {
+        const OTHER: &[&str] =
+            &["Galaxy spellbook", "Grimoire spellbook", "OG spellbook", "Spell bar", "Cursors", "Target ring", "HUD layouts", "AA window panel"];
+        return full_pipeline(r).into_iter().filter(|s| !OTHER.contains(&s.label)).collect();
+    }
     if kind == "spellbook" && r.spellbook.style == "stock" {
         // the game's own spellbook wears the rest of the look: the preview steps
         return preview_pipeline(r);

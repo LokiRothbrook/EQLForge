@@ -2,7 +2,6 @@ import { Group } from "../../api";
 import { ISSUES_URL, openLink } from "../../updates";
 import { Check } from "../../widgets";
 import { STAT_ROWS, SLOT_OPTS } from "./Player";
-import { Closeup } from "./common";
 import type { Props } from "./types";
 
 export const GROUP_DEFAULT: Group = {
@@ -248,7 +247,6 @@ export function GroupSection(p: Props) {
           )}
         </div>
       )}
-      <Closeup game={p.game} recipe={r} kind="group" title="Group window close-up" />
     </>
   );
 }

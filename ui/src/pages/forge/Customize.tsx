@@ -13,7 +13,7 @@ import { PlayerSection } from "./Player";
 import { SavePreset } from "./Presets";
 import { SpellBarChoices } from "./SpellBar";
 import { SpellbookSection } from "./Spellbook";
-import { METALS, FollowColor, MetalPicker, PartColor, Closeup, PartChoice } from "./common";
+import { METALS, FollowColor, MetalPicker, PartColor, PartChoice } from "./common";
 import { SECTIONS } from "./types";
 import type { Section, Props } from "./types";
 
@@ -233,7 +233,6 @@ export function Customize(p: Props & { section: Section; impl: (k: string) => bo
               ]}
             />
             {L.icons === "metal" && <MetalPicker {...p} />}
-            <Closeup game={p.game} recipe={r} kind="icons" title="Icons close-up" />
             <PartChoice
               title="Sliders, bars & check boxes"
               value={L.chrome === "stock" ? "stock" : "neon"}
@@ -253,7 +252,6 @@ export function Customize(p: Props & { section: Section; impl: (k: string) => bo
                 ["neon", "Your colors", "Selected tabs, ticked boxes and hover text in your colors; white health and mana numbers."],
               ]}
             />
-            <Closeup game={p.game} recipe={r} kind="art" title="Window art & text close-up" />
           </>
         );
       case "slots":
@@ -286,14 +284,12 @@ export function Customize(p: Props & { section: Section; impl: (k: string) => bo
               }
             />
             {L.slots === "metal" && <MetalPicker {...p} />}
-            <Closeup game={p.game} recipe={r} kind="slots" title="Slots close-up" />
           </>
         );
       case "spellbar":
         return (
           <>
             <SpellBarChoices {...p} />
-            <Closeup game={p.game} recipe={r} kind="spellbar" title="Spell bar close-up" />
           </>
         );
       case "cursors":

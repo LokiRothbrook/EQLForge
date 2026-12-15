@@ -17,6 +17,7 @@ pub mod paint;
 pub mod patches;
 pub mod preview;
 pub mod recipe;
+pub mod screens;
 pub mod settings;
 pub mod share;
 pub mod skin;

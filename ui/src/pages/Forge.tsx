@@ -4,7 +4,7 @@ import { api, PalettePreset } from "../api";
 import { BuildStep } from "./forge/BuildStep";
 import { Customize } from "./forge/Customize";
 import { LookStep, nameProblems } from "./forge/LookStep";
-import { Preview } from "./forge/common";
+import { PANEL_VIEWS, Preview } from "./forge/common";
 import { SECTIONS } from "./forge/types";
 import type { Step, Section, Props } from "./forge/types";
 
@@ -52,6 +52,11 @@ export default function Forge(props: Props) {
     setStep(s);
   };
   const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem("eqlforge.previewOpen") !== "0");
+  // the panel shows what the page changes; "Overview" swaps to every main window
+  const page = step === "customize" ? section : step;
+  const [overviewOn, setOverviewOn] = useState<string | null>(null);
+  const overview = overviewOn === page;
+  const pageOverview = PANEL_VIEWS[page].views[0][0] === "overview";
   const togglePreview = () => {
     localStorage.setItem("eqlforge.previewOpen", previewOpen ? "0" : "1");
     setPreviewOpen(!previewOpen);
@@ -224,12 +229,25 @@ export default function Forge(props: Props) {
       {previewOpen ? (
         <aside className="previewcol">
           <div className="previewhead">
-            <h3>Preview</h3>
-            <button className="btn small" title="Hide the preview to make room" onClick={togglePreview}>
-              Hide ›
-            </button>
+            <h3>
+              Preview <span className="faint small">· {overview ? "Overview" : PANEL_VIEWS[page].title}</span>
+            </h3>
+            <div className="row" style={{ gap: 6 }}>
+              {!pageOverview && (
+                <button
+                  className={`btn small${overview ? " primary" : ""}`}
+                  title={overview ? `Back to the ${PANEL_VIEWS[page].title.toLowerCase()} preview` : "Show every main window together"}
+                  onClick={() => setOverviewOn(overview ? null : page)}
+                >
+                  Overview
+                </button>
+              )}
+              <button className="btn small" title="Hide the preview to make room" onClick={togglePreview}>
+                Hide ›
+              </button>
+            </div>
           </div>
-          <Preview game={ready ? p.game : null} recipe={p.recipe} />
+          <Preview game={ready ? p.game : null} recipe={p.recipe} page={page} overview={overview} />
           <p className="hint">Drawn from your own game files the way the game puts windows together. Text and exact sizes in game may differ a little.</p>
         </aside>
       ) : (

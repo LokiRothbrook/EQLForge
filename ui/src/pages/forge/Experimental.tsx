@@ -3,7 +3,6 @@ import { api, WindowLook, errText } from "../../api";
 import { Check, ColorInput, Notice } from "../../widgets";
 import { NEBULAS, TEXTURES } from "./Background";
 import { SB_DEFAULT, EXPERIMENTAL_SHAPES } from "./SpellBar";
-import { Closeup } from "./common";
 import type { Props } from "./types";
 
 export const WINDOW_GROUPS: [string, string, string][] = [
@@ -182,7 +181,6 @@ export function ExperimentalSection(p: Props) {
           </div>
         );
       })}
-      <Closeup game={p.game} recipe={r} kind="windows" title="Window backgrounds close-up" />
     </>
   );
 }

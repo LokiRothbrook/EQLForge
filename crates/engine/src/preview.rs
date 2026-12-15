@@ -68,7 +68,7 @@ pub fn tile(dst: &mut RgbaImage, tex: &RgbaImage, x0: i64, y0: i64, x1: i64, y1:
     }
 }
 
-fn stretch(dst: &mut RgbaImage, img: &Option<RgbaImage>, x0: i64, y0: i64, x1: i64, y1: i64) {
+pub(crate) fn stretch(dst: &mut RgbaImage, img: &Option<RgbaImage>, x0: i64, y0: i64, x1: i64, y1: i64) {
     if let Some(i) = img {
         if x1 > x0 && y1 > y0 {
             let r = image::imageops::resize(i, (x1 - x0) as u32, (y1 - y0) as u32, image::imageops::FilterType::Nearest);
@@ -77,13 +77,13 @@ fn stretch(dst: &mut RgbaImage, img: &Option<RgbaImage>, x0: i64, y0: i64, x1: i
     }
 }
 
-fn at(dst: &mut RgbaImage, img: &Option<RgbaImage>, x: i64, y: i64) {
+pub(crate) fn at(dst: &mut RgbaImage, img: &Option<RgbaImage>, x: i64, y: i64) {
     if let Some(i) = img {
         ops::over_at(dst, i, x, y);
     }
 }
 
-fn dim(i: &Option<RgbaImage>) -> (i64, i64) {
+pub(crate) fn dim(i: &Option<RgbaImage>) -> (i64, i64) {
     i.as_ref().map(|i| (i.width() as i64, i.height() as i64)).unwrap_or((0, 0))
 }
 
@@ -117,15 +117,22 @@ pub fn text_width(s: &str, px: f32, bold: bool) -> f32 {
 /// Draw a window from its draw template. Returns the window image and the
 /// client-area box (x0, y0, x1, y1).
 pub fn window(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title: &str) -> (RgbaImage, (i64, i64, i64, i64)) {
+    window_ex(b, tpl, w, h, titled, title, true)
+}
+
+/// A window from its draw template, with or without its border pieces
+/// (`Style_Border` in the window's XML).
+pub fn window_ex(b: &mut Builder, tpl: &str, w: u32, h: u32, titled: bool, title: &str, border: bool) -> (RgbaImage, (i64, i64, i64, i64)) {
     let mut im = RgbaImage::new(w, h);
     let Some(t) = template(b, tpl) else { return (im, (0, 0, w as i64, h as i64)) };
     // ornate borders: each window gets its own frame pieces at build time
-    let ornate = (b.recipe.look.frames == "ornate").then(|| {
+    let ornate = (border && b.recipe.look.frames == "ornate").then(|| {
         let th = if titled { t.title.get("Middle").and_then(|n| piece(b, n, 0)).map(|m| m.height()).unwrap_or(16) } else { 0 };
         crate::features::ornate::preview_pieces(b, w, h, titled, th)
     });
     let (w, h) = (w as i64, h as i64);
     let mut p = |k: &str| match &ornate {
+        _ if !border => None,
         Some(o) => o.get(k).cloned(),
         None => t.border.get(k).and_then(|n| piece(b, n, 0)),
     };
@@ -672,8 +679,189 @@ pub fn windows_scene(b: &mut Builder) -> RgbaImage {
 }
 
 /// PNG of a close-up: "icons", "slots", "art", "spellbook" or "windows".
+const BACK: (Rgb, Rgb) = ((46, 58, 52), (20, 26, 24));
+
+/// Windows on the dim "game world", stacked down the panel 12 px apart. A
+/// missing window becomes a short note instead.
+fn backdrop(parts: Vec<Result<RgbaImage, &str>>) -> RgbaImage {
+    let imgs: Vec<RgbaImage> = parts
+        .into_iter()
+        .map(|p| {
+            p.unwrap_or_else(|note| {
+                let mut im = RgbaImage::new(text_width(note, 12.0, false) as u32 + 4, 18);
+                text(&mut im, note, 2.0, 2.0, 12.0, (214, 206, 190), false);
+                im
+            })
+        })
+        .collect();
+    let w = imgs.iter().map(|i| i.width()).max().unwrap_or(100) + 24;
+    let h = imgs.iter().map(|i| i.height() + 12).sum::<u32>() + 12;
+    let mut im = ops::vgrad(w, h, BACK.0, BACK.1, 255);
+    let mut y = 12i64;
+    for i in imgs {
+        ops::over_at(&mut im, &i, 12, y);
+        y += i.height() as i64 + 12;
+    }
+    im
+}
+
+fn built<'a>(b: &mut Builder, file: &str, screen: &str, pages: &[(&str, &str)], missing: &'a str) -> Result<RgbaImage, &'a str> {
+    crate::screens::draw(b, file, screen, pages).ok_or(missing)
+}
+
+/// The player window as built: layout, stats, bars and attack indicator.
+pub fn player_scene(b: &mut Builder) -> RgbaImage {
+    backdrop(vec![built(b, "EQUI_PlayerWindow.xml", "PlayerWindow", &[], "No player window in your game files.")])
+}
+
+/// The target window, with the target of target window under it.
+pub fn target_scene(b: &mut Builder) -> RgbaImage {
+    let mut parts = vec![built(b, "EQUI_TargetWindow.xml", "TargetWindow", &[], "No target window in your game files.")];
+    if let Some(t) = crate::screens::draw(b, "EQUI_TargetOfTargetWindow.xml", "TargetOfTargetWindow", &[]) {
+        parts.push(Ok(t));
+    }
+    backdrop(parts)
+}
+
+pub fn pet_scene(b: &mut Builder) -> RgbaImage {
+    backdrop(vec![built(b, "EQUI_PetInfoWindow.xml", "PetInfoWindow", &[], "No pet window in your game files.")])
+}
+
+pub fn compass_scene(b: &mut Builder) -> RgbaImage {
+    backdrop(vec![built(b, "EQUI_CompassWindow.xml", "CompassWindow", &[], "No compass in your game files.")])
+}
+
+/// A bag window the way the game fills it in: the skin's slot art in two
+/// columns (the game places a bag's slots itself, so the XML has none).
+fn bag_window(b: &mut Builder, slots: usize) -> RgbaImage {
+    let s = 40i64;
+    let rows = slots.div_ceil(2) as i64;
+    let (w, h) = (2 * s + 2 + 24, rows * (s + 2) + 24 + 30 + 20);
+    let (mut im, c) = window(b, "WDT_Rounded", w as u32, h as u32, true, "Backpack");
+    let slot = piece(b, "A_RecessedBox", 0);
+    for i in 0..slots as i64 {
+        let (x, y) = (c.0 + (c.2 - c.0 - 2 * s - 2) / 2 + (i % 2) * (s + 2), c.1 + 6 + (i / 2) * (s + 2));
+        stretch(&mut im, &slot, x, y, x + s, y + s);
+    }
+    let done = button(b, "A_BtnNormal", 50, 22, "Done");
+    ops::over_at(&mut im, &done, (c.0 + c.2 - 50) / 2, c.3 - 28);
+    im
+}
+
+/// The inventory (on its Bags tab when the bag views are on), a bag window
+/// with the game's own inventory, and the bank.
+pub fn bags_scene(b: &mut Builder) -> RgbaImage {
+    let tabs = b.recipe.bags.mode != "classic" && crate::screens::has(b, "EQUI_InventoryWindow.xml", "EF_InvBagsPage");
+    let pages: &[(&str, &str)] = if tabs { &[("IW_Subwindows", "EF_InvBagsPage")] } else { &[] };
+    let inv = built(b, "EQUI_InventoryWindow.xml", "InventoryWindow", pages, "No inventory window in your game files.");
+    let mut parts = vec![];
+    if tabs {
+        parts.push(inv);
+    } else {
+        // the inventory and an open bag side by side
+        let n = b.recipe.bags.inventory.first().copied().filter(|n| *n > 0).unwrap_or(10).min(12) as usize;
+        let bag = bag_window(b, n);
+        match inv {
+            Ok(i) => {
+                let mut row = RgbaImage::new(i.width() + 12 + bag.width(), i.height().max(bag.height()));
+                ops::over_at(&mut row, &i, 0, 0);
+                ops::over_at(&mut row, &bag, i.width() as i64 + 12, 0);
+                parts.push(Ok(row));
+            }
+            Err(e) => {
+                parts.push(Err(e));
+                parts.push(Ok(bag));
+            }
+        }
+    }
+    parts.push(built(b, "EQUI_BankWnd.xml", "BankWnd", &[], "No bank window in your game files."));
+    backdrop(parts)
+}
+
+/// Title bars on windows of a few widths, so the ends and the join with the
+/// border show.
+pub fn titles_scene(b: &mut Builder) -> RgbaImage {
+    let mut parts = vec![];
+    for (w, h, t) in [(340u32, 96u32, "Inventory"), (240, 80, "Options"), (150, 64, "Group")] {
+        let (mut win, c) = window(b, "WDT_Rounded", w, h, true, t);
+        text(&mut win, "Window text", c.0 as f32 + 10.0, c.1 as f32 + 10.0, 12.0, (226, 220, 206), false);
+        parts.push(Ok(win));
+    }
+    backdrop(parts)
+}
+
+/// Where the designed layouts put the main windows on a 1920 x 1080 screen.
+pub fn layout_scene(b: &mut Builder) -> RgbaImage {
+    let (sw, sh, k) = (1920i64, 1080i64, 0.3f32);
+    let (w, h) = ((sw as f32 * k) as u32, (sh as f32 * k) as u32);
+    let mut im = ops::vgrad(w + 24, h + 48, BACK.0, BACK.1, 255);
+    if !b.recipe.hud_layouts {
+        text(&mut im, "Designed layouts are off: the game keeps", 12.0, 12.0, 12.0, (226, 220, 206), false);
+        text(&mut im, "your own window positions.", 12.0, 30.0, 12.0, (226, 220, 206), false);
+        return ops::crop(&im, 0, 0, w + 24, 60);
+    }
+    text(&mut im, "1080p layout (used with /loadskin Name 0). Faint: opens when used.", 12.0, 8.0, 12.0, (226, 220, 206), false);
+    let (ox, oy) = (12i64, 30i64);
+    let mut screen = ops::solid(w, h, [12, 16, 15, 255]);
+    let names: &[(&str, &str)] = &[
+        ("MainChat", "Chat"),
+        ("CastSpellWnd", "Spells"),
+        ("HotButtonWnd", "Hotbar"),
+        ("HotButtonWnd2", "Hotbar 2"),
+        ("PlayerWindow", "Player"),
+        ("TargetWindow", "Target"),
+        ("TargetOfTargetWindow", "ToT"),
+        ("CastingWindow", "Casting"),
+        ("GroupWindow", "Group"),
+        ("ExtendedTargetWnd", "XTarget"),
+        ("PetInfoWindow", "Pet"),
+        ("CompassWindow", "Compass"),
+        ("InventoryWindow", "Inventory"),
+    ];
+    let main = crate::color::parse_hex(&b.recipe.palette.main).unwrap_or((120, 110, 90));
+    let boxes = crate::features::layouts::preview_boxes(b, sw, sh);
+    // windows that only open when used (inventory, pet...) drawn first and faint
+    let order = names.iter().filter_map(|(sec, label)| boxes.iter().find(|bx| bx.0 == *sec).map(|bx| (bx, *label)));
+    const ALWAYS: [&str; 3] = ["PlayerWindow", "TargetWindow", "MainChat"];
+    let (mut open, shut): (Vec<_>, Vec<_>) = order.partition(|(bx, _)| bx.5 || ALWAYS.contains(&bx.0.as_str()));
+    let mut all = shut;
+    all.append(&mut open);
+    for ((sec, x, y, bw, bh, shown), label) in all {
+        let shown = *shown || ALWAYS.contains(&sec.as_str());
+        let (x0, y0) = ((*x as f32 * k) as i64, (*y as f32 * k) as i64);
+        let (x1, y1) = (((x + bw) as f32 * k) as i64, ((y + bh) as f32 * k) as i64);
+        for yy in y0.max(0)..y1.min(h as i64) {
+            for xx in x0.max(0)..x1.min(w as i64) {
+                let edge = yy == y0 || yy == y1 - 1 || xx == x0 || xx == x1 - 1;
+                let c = match (edge, shown) {
+                    (true, true) => [main.0, main.1, main.2, 255],
+                    (false, true) => [main.0 / 5 + 20, main.1 / 5 + 20, main.2 / 5 + 20, 255],
+                    (true, false) => [main.0 / 3 + 30, main.1 / 3 + 30, main.2 / 3 + 30, 255],
+                    (false, false) => [24, 28, 27, 255],
+                };
+                screen.put_pixel(xx as u32, yy as u32, image::Rgba(c));
+            }
+        }
+        let tw = text_width(label, 10.0, false) as i64;
+        if tw < x1 - x0 - 2 {
+            let tc = if shown { (232, 228, 218) } else { (150, 150, 146) };
+            text(&mut screen, label, ((x0 + x1 - tw) / 2) as f32, ((y0 + y1) / 2 - 6) as f32, 10.0, tc, false);
+        }
+    }
+    ops::over_at(&mut im, &screen, ox, oy);
+    im
+}
+
 pub fn closeup_png(b: &mut Builder, kind: &str) -> Vec<u8> {
     let img = match kind {
+        "overview" => scene(b),
+        "player" => player_scene(b),
+        "target" => target_scene(b),
+        "pet" => pet_scene(b),
+        "bags" => bags_scene(b),
+        "compass" => compass_scene(b),
+        "titles" => titles_scene(b),
+        "layout" => layout_scene(b),
         "spellbook" => spellbook_scene(b),
         "windows" => windows_scene(b),
         "slots" => slots_scene(b),

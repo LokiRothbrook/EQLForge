@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, Recipe, errText } from "../../api";
 import { Check, ColorInput, ErrorNotice } from "../../widgets";
-import type { Props } from "./types";
+import type { Props, Section } from "./types";
 
 export const METALS: [string, string, string, string][] = [
   ["gold", "Gold", "#966420", "#e2b65c"],
@@ -186,62 +186,78 @@ export function PartColor(p: Props & { id: string; title: string; desc: string }
   );
 }
 
-/** A close-up preview for one section, built from the player's own files. */
-export function Closeup({ game, recipe, kind, title }: { game: string | null; recipe: Recipe; kind: string; title: string }) {
-  const [img, setImg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const seq = useRef(0);
-  const key = JSON.stringify(recipe);
-  useEffect(() => {
-    if (!game) return;
-    const my = ++seq.current;
-    const t = setTimeout(async () => {
-      setBusy(true);
-      try {
-        const u = await api.closeup(game, recipe, kind);
-        if (my === seq.current) setImg(u);
-      } catch {
-        /* the main preview shows errors */
-      } finally {
-        if (my === seq.current) setBusy(false);
-      }
-    }, 350);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, key, kind]);
-  if (!game) return null;
-  return (
-    <div className="card">
-      <h3>{title}</h3>
-      <div className="preview-frame" style={{ marginTop: 8 }}>
-        {img ? (
-          <img src={img} alt={title} />
-        ) : (
-          <div className="preview-empty" style={{ aspectRatio: "560/300" }}>
-            Building close-up…
-          </div>
-        )}
-        {busy && img && <span className="busy">Updating…</span>}
-      </div>
-    </div>
-  );
+// ------------------------------------------------------------------ preview
+/** What the preview panel shows on each page: one or more views, each an
+ * engine close-up ("overview" is all the main windows together). */
+export const PANEL_VIEWS: Record<Section | "look" | "build", { title: string; views: [string, string][] }> = {
+  look: { title: "Overview", views: [["overview", ""]] },
+  build: { title: "Overview", views: [["overview", ""]] },
+  colors: { title: "Overview", views: [["overview", ""]] },
+  background: { title: "Backgrounds", views: [["overview", ""]] },
+  frames: { title: "Borders", views: [["overview", ""]] },
+  titles: { title: "Title bars", views: [["titles", ""]] },
+  buttons: {
+    title: "Buttons, icons & text",
+    views: [
+      ["icons", "Icons"],
+      ["art", "Window art & text"],
+    ],
+  },
+  slots: { title: "Item slots & hotbuttons", views: [["slots", ""]] },
+  spellbar: { title: "Spell bar", views: [["spellbar", ""]] },
+  gauges: {
+    title: "Health & mana bars",
+    views: [
+      ["player", "Player window"],
+      ["target", "Target window"],
+    ],
+  },
+  cursors: { title: "Cursors", views: [["cursor", ""]] },
+  ring: { title: "Target ring", views: [["ring", ""]] },
+  bags: { title: "Bags & bank", views: [["bags", ""]] },
+  compass: { title: "Compass & clock", views: [["compass", ""]] },
+  player: { title: "Player window", views: [["player", ""]] },
+  target: { title: "Target window", views: [["target", ""]] },
+  pet: { title: "Pet window", views: [["pet", ""]] },
+  buffs: { title: "Buff & song windows", views: [["buffs", ""]] },
+  group: { title: "Group window", views: [["group", ""]] },
+  spellbook: { title: "Spellbook", views: [["spellbook", ""]] },
+  layout: { title: "Window layout", views: [["layout", ""]] },
+  experimental: { title: "Window backgrounds", views: [["windows", ""]] },
+};
+
+function loadView(game: string, recipe: Recipe, kind: string): Promise<string | null> {
+  switch (kind) {
+    case "overview":
+      return api.preview(game, recipe);
+    case "cursor":
+      return recipe.cursors.set === "stock" ? Promise.resolve(null) : api.cursorPreview(recipe);
+    case "ring":
+      return api.ringPreview(recipe.targetRing.style);
+    default:
+      return api.closeup(game, recipe, kind);
+  }
 }
 
-// ------------------------------------------------------------------ preview
-export function Preview({ game, recipe }: { game: string | null; recipe: Recipe }) {
-  const [img, setImg] = useState<string | null>(null);
+const EMPTY: Record<string, string> = {
+  cursor: "The game's own cursors.",
+  ring: "The game's own target ring.",
+};
+
+/** One picture in the preview panel, redrawn a moment after the recipe changes. */
+function PreviewView({ game, recipe, kind, caption }: { game: string; recipe: Recipe; kind: string; caption: string }) {
+  const [img, setImg] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
   const key = JSON.stringify(recipe);
 
   useEffect(() => {
-    if (!game) return;
     const my = ++seq.current;
     const t = setTimeout(async () => {
       setBusy(true);
       try {
-        const url = await api.preview(game, recipe);
+        const url = await loadView(game, recipe, kind);
         if (my === seq.current) {
           setImg(url);
           setError(null);
@@ -254,21 +270,41 @@ export function Preview({ game, recipe }: { game: string | null; recipe: Recipe 
     }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, key]);
+  }, [game, key, kind]);
 
+  const small = kind === "cursor" || kind === "ring";
+  return (
+    <>
+      {caption && <div className="preview-caption">{caption}</div>}
+      <div className={`preview-frame ${kind === "overview" ? "" : "fit"} ${small ? "small" : ""}`}>
+        {img === undefined ? (
+          <div className="preview-empty short">Building preview…</div>
+        ) : img === null ? (
+          <div className="preview-empty short">{EMPTY[kind] ?? "Nothing to show."}</div>
+        ) : (
+          <img src={img} alt={caption || "Preview"} />
+        )}
+        {busy && img && <span className="busy">Updating…</span>}
+      </div>
+      {error && <ErrorNotice text={error} small />}
+    </>
+  );
+}
+
+/** The preview panel: what the current page changes, or every main window. */
+export function Preview({ game, recipe, page, overview }: { game: string | null; recipe: Recipe; page: keyof typeof PANEL_VIEWS; overview: boolean }) {
   if (!game)
     return (
       <div className="preview-frame">
         <div className="preview-empty">Choose your game folder to see a preview built from your own files.</div>
       </div>
     );
+  const views = overview ? PANEL_VIEWS.look.views : PANEL_VIEWS[page].views;
   return (
     <>
-      <div className="preview-frame">
-        {img ? <img src={img} alt="Preview of your UI" /> : <div className="preview-empty">Building preview…</div>}
-        {busy && img && <span className="busy">Updating…</span>}
-      </div>
-      {error && <ErrorNotice text={error} small />}
+      {views.map(([kind, caption]) => (
+        <PreviewView key={kind} game={game} recipe={recipe} kind={kind} caption={caption} />
+      ))}
     </>
   );
 }

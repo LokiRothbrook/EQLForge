@@ -121,6 +121,56 @@ fn section_size(sizes: &HashMap<(String, String), (i64, i64)>, sec: &str) -> Opt
     }
 }
 
+/// Each planned window's top-left corner and size on a `sw` x `sh` screen:
+/// (section, left, top, width, height, Show).
+fn placements(ours: &HashMap<(String, String), (i64, i64)>, sw: i64, sh: i64) -> Vec<(String, f64, f64, i64, i64, Option<i64>)> {
+    let sz = |sec: &str| section_size(ours, sec).map(|s| s.0);
+    let plan = hud_plan(
+        sw,
+        sh,
+        sz("InventoryWindow").unwrap_or(632),
+        sz("BankWnd"),
+        sz("BigBankWnd").unwrap_or(1007),
+        section_size(ours, "PlayerWindow").unwrap_or((336, 193)),
+    );
+    let mut out = vec![];
+    for (sec, (xr, yr, x, y, w, h, show)) in plan {
+        let real = section_size(ours, &sec);
+        let w = w.or(real.map(|r| r.0));
+        let h = h.or(real.map(|r| r.1));
+        let (Some(w), Some(h)) = (w, h) else { continue };
+        if w == 0 || h == 0 {
+            continue;
+        }
+        let left = match xr {
+            "left" => x as f64,
+            "right" => (sw - x - w) as f64,
+            _ => sw as f64 / 2.0 + x as f64 - w as f64 / 2.0,
+        };
+        let top = match yr {
+            "top" => y as f64,
+            "bottom" => (sh - y - h) as f64,
+            _ => sh as f64 / 2.0 + y as f64 - h as f64 / 2.0,
+        };
+        let left = left.clamp(0.0, (sw - w).max(0) as f64);
+        let top = top.clamp(0.0, (sh - h).max(0) as f64);
+        out.push((sec, left, top, w, h, show));
+    }
+    out
+}
+
+fn xml_files(b: &mut Builder) -> Vec<(String, Vec<u8>)> {
+    let names: Vec<String> = b.fs.xml_names().into_iter().filter(|n| n.starts_with("EQUI_")).collect();
+    names.into_iter().filter_map(|n| b.fs.xml(&n).ok().map(|x| (n.clone(), x.t.clone()))).collect()
+}
+
+/// Where the designed layout puts each window on a `sw` x `sh` screen, for
+/// the preview: (section, x, y, width, height, open by default).
+pub fn preview_boxes(b: &mut Builder, sw: i64, sh: i64) -> Vec<(String, i64, i64, i64, i64, bool)> {
+    let ours = window_sizes(&xml_files(b));
+    placements(&ours, sw, sh).into_iter().map(|(s, x, y, w, h, show)| (s, x as i64, y as i64, w, h, show == Some(1))).collect()
+}
+
 pub fn write_layouts(b: &mut Builder) -> Result<()> {
     let names: Vec<String> = b.fs.xml_names().into_iter().filter(|n| n.starts_with("EQUI_")).collect();
     let mut ours_files = vec![];
@@ -145,15 +195,6 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
         let t = latin1(&raw);
         let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
         let mut lines: Vec<String> = t.split(nl).map(|s| s.to_string()).collect();
-        let sz = |sec: &str| section_size(&ours, sec).map(|s| s.0);
-        let plan = hud_plan(
-            sw,
-            sh,
-            sz("InventoryWindow").unwrap_or(632),
-            sz("BankWnd"),
-            sz("BigBankWnd").unwrap_or(1007),
-            section_size(&ours, "PlayerWindow").unwrap_or((336, 193)),
-        );
         let index = |lines: &Vec<String>| {
             let mut s: Vec<(String, usize, usize)> = vec![];
             for (i, l) in lines.iter().enumerate() {
@@ -186,36 +227,17 @@ pub fn write_layouts(b: &mut Builder) -> Result<()> {
         };
         setkv(&mut lines, "Main", "UISkin", skin_name.clone());
         let mut placed = std::collections::HashSet::new();
-        for (sec, (xr, yr, x, y, w, h, show)) in &plan {
-            let real = section_size(&ours, sec);
-            let w = w.or(real.map(|r| r.0));
-            let h = h.or(real.map(|r| r.1));
-            let (Some(w), Some(h)) = (w, h) else { continue };
-            if w == 0 || h == 0 {
-                continue;
-            }
-            let left = match *xr {
-                "left" => *x as f64,
-                "right" => (sw - x - w) as f64,
-                _ => sw as f64 / 2.0 + *x as f64 - w as f64 / 2.0,
-            };
-            let top = match *yr {
-                "top" => *y as f64,
-                "bottom" => (sh - y - h) as f64,
-                _ => sh as f64 / 2.0 + *y as f64 - h as f64 / 2.0,
-            };
-            let left = left.clamp(0.0, (sw - w).max(0) as f64);
-            let top = top.clamp(0.0, (sh - h).max(0) as f64);
-            setkv(&mut lines, sec, "XRef", "left".into());
-            setkv(&mut lines, sec, "YRef", "top".into());
-            setkv(&mut lines, sec, "XPos", format!("{:.6}%", left / sw as f64 * 100.0));
-            setkv(&mut lines, sec, "YPos", format!("{:.6}%", top / sh as f64 * 100.0));
-            setkv(&mut lines, sec, "Width", w.to_string());
-            setkv(&mut lines, sec, "Height", h.to_string());
+        for (sec, left, top, w, h, show) in placements(&ours, sw, sh) {
+            setkv(&mut lines, &sec, "XRef", "left".into());
+            setkv(&mut lines, &sec, "YRef", "top".into());
+            setkv(&mut lines, &sec, "XPos", format!("{:.6}%", left / sw as f64 * 100.0));
+            setkv(&mut lines, &sec, "YPos", format!("{:.6}%", top / sh as f64 * 100.0));
+            setkv(&mut lines, &sec, "Width", w.to_string());
+            setkv(&mut lines, &sec, "Height", h.to_string());
             if let Some(s) = show {
-                setkv(&mut lines, sec, "Show", s.to_string());
+                setkv(&mut lines, &sec, "Show", s.to_string());
             }
-            placed.insert(sec.clone());
+            placed.insert(sec);
         }
         // windows the skin re-sized but doesn't place: use the new size too
         let all: Vec<String> = index(&lines).into_iter().map(|s| s.0).collect();
