@@ -698,6 +698,8 @@ pub struct PlayerWindow {
     pub slot_size: u32,
     /// "left", "center" or "right" in the panel.
     pub slot_align: String,
+    /// The slots sit above the stats in the panel instead of below them.
+    pub slots_above: bool,
     /// Where the stats panel sits: "right", "left" (beside the bars),
     /// "below", "above" (a large panel) or "none".
     pub stats_panel: String,
@@ -939,6 +941,7 @@ impl Default for PlayerWindow {
             slots: vec![13, 14, 11],
             slot_size: 28,
             slot_align: "left".into(),
+            slots_above: false,
             stats_panel: "right".into(),
             buffs: "top".into(),
             target_buffs: "top".into(),
