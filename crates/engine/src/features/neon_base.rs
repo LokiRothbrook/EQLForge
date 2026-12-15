@@ -628,27 +628,40 @@ pub fn accent_controls(b: &mut Builder) -> Result<()> {
 fn title_seams(b: &mut Builder) -> usize {
     let title = regex::Regex::new(r"^A_\w*Title(Left|Middle|Right)(Trans)?$").unwrap();
     let all: Vec<crate::anims::Frame> = b.anims.values().flat_map(|a| a.frames.clone()).collect();
-    let pieces: Vec<crate::anims::Frame> = b.anims.iter().filter(|(k, _)| title.is_match(k)).flat_map(|(_, a)| a.frames.clone()).collect();
+    // in a fixed order (the animations are in a hash map), so every build pads the same way
+    let mut pieces: Vec<crate::anims::Frame> = b.anims.iter().filter(|(k, _)| title.is_match(k)).flat_map(|(_, a)| a.frames.clone()).collect();
+    pieces.sort_by(|a, b| (a.tex.to_ascii_lowercase(), a.y, a.x, a.w, a.h).cmp(&(b.tex.to_ascii_lowercase(), b.y, b.x, b.w, b.h)));
+    pieces.dedup_by(|a, b| a.tex.eq_ignore_ascii_case(&b.tex) && (a.x, a.y, a.w, a.h) == (b.x, b.y, b.w, b.h));
     let mut n = 0;
-    for r in &pieces {
-        let taken = |x: u32, y: u32| {
-            all.iter().any(|o| o.tex.eq_ignore_ascii_case(&r.tex) && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)
-        };
-        let Some(t) = b.fs.texture(&r.tex) else { continue };
-        if !t.dirty || r.w == 0 {
-            continue;
-        }
-        let (tw, th) = t.img.dimensions();
-        for (edge, step) in [(r.x as i64, -1i64), ((r.x + r.w - 1) as i64, 1)] {
-            for d in 1..=2i64 {
+    // columns padded so far, per texture and row span: a gap 2 px wide between two pieces gets
+    // one column from each side (the 1 px pass runs first for every piece)
+    let mut padded: std::collections::HashSet<(String, u32, u32, u32)> = std::collections::HashSet::new();
+    for d in 1..=2i64 {
+        for r in &pieces {
+            let taken = |x: u32, y: u32| {
+                all.iter().any(|o| o.tex.eq_ignore_ascii_case(&r.tex) && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)
+            };
+            let Some(t) = b.fs.texture(&r.tex) else { continue };
+            if !t.dirty || r.w == 0 {
+                continue;
+            }
+            let (tw, th) = t.img.dimensions();
+            for (edge, step) in [(r.x as i64, -1i64), ((r.x + r.w - 1) as i64, 1)] {
+                // the 2 px column only when the 1 px one next to it was free
+                let near = edge + step;
+                if d == 2 && (near < 0 || near >= tw as i64 || (r.y..(r.y + r.h).min(th)).any(|y| taken(near as u32, y))) {
+                    continue;
+                }
                 let x = edge + step * d;
                 if x < 0 || x >= tw as i64 {
-                    break;
+                    continue;
                 }
                 let x = x as u32;
-                if (r.y..(r.y + r.h).min(th)).any(|y| taken(x, y)) {
-                    break;
+                let key = (r.tex.to_ascii_lowercase(), x, r.y, r.h);
+                if padded.contains(&key) || (r.y..(r.y + r.h).min(th)).any(|y| taken(x, y)) {
+                    continue;
                 }
+                padded.insert(key);
                 for y in r.y..(r.y + r.h).min(th) {
                     let px = *t.img.get_pixel(edge as u32, y);
                     t.img.put_pixel(x, y, px);
