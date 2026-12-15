@@ -236,12 +236,14 @@ struct Slots {
     ids: Vec<u32>,
     size: i64,
     align: &'static str,
+    /// The slots go above the stats instead of below them.
+    above: bool,
 }
 
 impl Slots {
     fn from(pw: &crate::recipe::PlayerWindow) -> Slots {
         let ids: Vec<u32> = pw.slots.iter().copied().filter(|n| *n <= 34).collect();
-        Slots { ids, size: pw.slot_size.clamp(20, 48) as i64, align: st(&pw.slot_align, &["left", "center", "right"]) }
+        Slots { ids, size: pw.slot_size.clamp(20, 48) as i64, align: st(&pw.slot_align, &["left", "center", "right"]), above: pw.slots_above }
     }
     fn per_row(&self, avail: i64) -> usize {
         (((avail + 4) / (self.size + 4)).max(1) as usize).min(self.ids.len().max(1))
@@ -266,8 +268,8 @@ pub(crate) fn slot_bg(n: u32) -> &'static str {
 }
 
 /// The slots in rows (wrapping to fit `avail`), aligned left, centered or right, in a screen
-/// tied to the bottom of its parent, `bottom` px up.
-fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64) -> (String, String) {
+/// tied to the bottom of its parent, `bottom` px up, or with `top`, to its top, `top` px down.
+fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64, top: Option<i64>) -> (String, String) {
     let mut defs = String::new();
     let mut p = vec![];
     let per = s.per_row(avail);
@@ -287,7 +289,11 @@ fn slot_block(nl: &str, s: &Slots, avail: i64, bottom: i64) -> (String, String) 
     }
     let h = s.height(avail) - 6;
     // right-aligned rows follow the panel's right edge when the window is resized
-    let a = if s.align == "right" { (false, bottom + h, false, bottom, false, 4 + avail, false, 4) } else { (false, bottom + h, false, bottom, true, 4, true, 4 + avail) };
+    let (tt, to, bt, bo) = match top {
+        Some(t) => (true, t, true, t + h),
+        None => (false, bottom + h, false, bottom),
+    };
+    let a = if s.align == "right" { (tt, to, bt, bo, false, 4 + avail, false, 4) } else { (tt, to, bt, bo, true, 4, true, 4 + avail) };
     defs += &anchored_screen(nl, "EF_PWWeapons", None, a, false, &p);
     (defs, "Screen:EF_PWWeapons".into())
 }
@@ -328,10 +334,12 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
             let slots_h = slots_h(SIDE_W);
             let fit = ((panel_h - 8 - slots_h) / ROW_H).max(0) as usize;
             let shown = &rows[..rows.len().min(fit)];
-            let (mut defs, col, rows_h) = column(nl, "EF_PWStatRows", shown, inner, 4);
+            // slots above the stats push the rows down by their height
+            let up = d.weapons && !slots.ids.is_empty() && slots.above;
+            let (mut defs, col, rows_h) = column(nl, "EF_PWStatRows", shown, inner, if up { 4 + slots_h } else { 4 });
             let mut p = vec![format!("VerticalLayoutBox:{col}")];
             if d.weapons && !slots.ids.is_empty() {
-                let (wd, wp) = slot_block(nl, slots, slot_avail(SIDE_W), 6);
+                let (wd, wp) = slot_block(nl, slots, slot_avail(SIDE_W), 6, up.then_some(4));
                 defs += &wd;
                 p.push(wp);
             }
@@ -358,11 +366,14 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
                 grow(&mut x, k, side, big_h);
             }
             x.set_size(top, w, h + big_h);
-            defs += &anchored_screen(nl, "EF_PWColL", None, (true, 4, true, 4 + lh, true, 2, true, 2 + COL_W), false, &[format!("VerticalLayoutBox:{lcol}")]);
-            defs += &anchored_screen(nl, "EF_PWColR", None, (true, 4, true, 4 + lh, false, COL_W + 4, false, 4), false, &[format!("VerticalLayoutBox:{rcol}")]);
+            // slots above the stats push both columns down by their height
+            let up = d.weapons && !slots.ids.is_empty() && slots.above;
+            let ct = if up { 4 + slots_h } else { 4 };
+            defs += &anchored_screen(nl, "EF_PWColL", None, (true, ct, true, ct + lh, true, 2, true, 2 + COL_W), false, &[format!("VerticalLayoutBox:{lcol}")]);
+            defs += &anchored_screen(nl, "EF_PWColR", None, (true, ct, true, ct + lh, false, COL_W + 4, false, 4), false, &[format!("VerticalLayoutBox:{rcol}")]);
             let mut p = vec!["Screen:EF_PWColL".to_string(), "Screen:EF_PWColR".to_string()];
             if d.weapons && !slots.ids.is_empty() {
-                let (wd, wp) = slot_block(nl, slots, slot_avail(w), 4);
+                let (wd, wp) = slot_block(nl, slots, slot_avail(w), 4, up.then_some(4));
                 defs += &wd;
                 p.push(wp);
             }

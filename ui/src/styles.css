@@ -303,6 +303,7 @@ table.ini tr.changed td { background: rgba(201, 162, 74, 0.08); }
 .main > .welcome { max-width: none; height: 100%; overflow-y: auto; margin: 0; padding: 32px 24px; box-sizing: border-box; }
 .main > .welcome > * { max-width: 680px; margin-left: auto; margin-right: auto; }
 .statsmock .sm-big .sm-slots { justify-content: flex-start; gap: 4px; }
+.statsmock .sm-slots.up { margin-top: 0; padding-top: 0; padding-bottom: 6px; }
 .backups.about-page { grid-template-columns: minmax(360px, 760px); }
 .about-head { display: flex; align-items: center; gap: 16px; }
 .about-head img { width: 64px; height: 64px; }

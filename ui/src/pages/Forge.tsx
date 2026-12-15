@@ -1998,6 +1998,7 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" 
     slots: r.playerWindow.slots ?? [13, 14, 11],
     slotSize: r.playerWindow.slotSize ?? 28,
     slotAlign: r.playerWindow.slotAlign ?? "left",
+    slotsAbove: r.playerWindow.slotsAbove ?? false,
     // older recipes picked a thickness: anything above 3 px is the large border now
     targetBuffSize: r.playerWindow.targetBuffSize ?? 0,
     playerBuffSize: r.playerWindow.playerBuffSize ?? 0,
@@ -2117,9 +2118,10 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" 
                   <span className="lbl2">Line up</span>
                   {radios(pw.slotAlign, [["left", "Left"], ["center", "Centered"], ["right", "Right"]], (v) => setPw({ slotAlign: v }))}
                 </div>
+                <Check label="Slots above the stats" checked={pw.slotsAbove} onChange={(v) => setPw({ slotsAbove: v })} />
               </>
             )}
-            <StatsMock stats={shown} weapons={slotsOn} slots={pw.slots} size={pw.slotSize} align={pw.slotAlign} panel={pw.statsPanel} buffs={pw.buffs} />
+            <StatsMock stats={shown} weapons={slotsOn} slots={pw.slots} size={pw.slotSize} align={pw.slotAlign} above={pw.slotsAbove} panel={pw.statsPanel} buffs={pw.buffs} />
           </div>
           {pw.statsPanel !== "none" && pw.weaponSlots && (
             <div className="card">
@@ -2226,14 +2228,14 @@ function PlayerSection(p: Props & { part: "player" | "target" | "pet" | "buffs" 
   );
 }
 
-function StatsMock({ stats, weapons, slots, size, align, panel, buffs }: { stats: string[]; weapons: boolean; slots: number[]; size: number; align: string; panel: string; buffs: string }) {
+function StatsMock({ stats, weapons, slots, size, align, above, panel, buffs }: { stats: string[]; weapons: boolean; slots: number[]; size: number; align: string; above: boolean; panel: string; buffs: string }) {
   const row = (id: string) => {
     const s = STAT_ROWS.find((x) => x[0] === id);
     return <div key={id} className="sm-row"><span>{s?.[1]}</span><b>{STAT_SAMPLE[id]}</b></div>;
   };
   const px = Math.round(size * 0.85);
   const slotBox = weapons && (
-    <div className="sm-slots" style={{ justifyContent: align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start" }}>
+    <div className={`sm-slots${above ? " up" : ""}`} style={{ justifyContent: align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start" }}>
       {slots.map((n) => <i key={n} title={SLOT_OPTS.find((o) => o[0] === n)?.[1]} style={{ width: px, height: px }} />)}
     </div>
   );
@@ -2244,12 +2246,13 @@ function StatsMock({ stats, weapons, slots, size, align, panel, buffs }: { stats
       <div className="sm-cap">Health, mana and endurance bars</div>
     </div>
   );
-  const small = <div className="sm-panel">{stats.map(row)}{slotBox}</div>;
+  const small = <div className="sm-panel">{above && slotBox}{stats.map(row)}{!above && slotBox}</div>;
   const half = Math.ceil(stats.length / 2);
   const big = (
     <div className="sm-big">
+      {above && slotBox}
       <div className="sm-cols"><div>{stats.slice(0, half).map(row)}</div><div>{stats.slice(half).map(row)}</div></div>
-      {slotBox}
+      {!above && slotBox}
     </div>
   );
   return (
