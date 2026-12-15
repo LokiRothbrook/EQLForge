@@ -73,6 +73,12 @@ fn main() -> Result<()> {
             }
             println!("wrote {} files to {} (game UI {})", rep.files, rep.folder.display(), rep.game_ui.as_deref().unwrap_or("?"));
         }
+        "theme" => {
+            // a prebuilt theme's recipe, as Add a prebuilt theme makes it
+            let id = args.get(1).context("give a theme id, e.g. neon-purple or fantasy-wizard")?;
+            let r = eqlforge_engine::recipe::theme_recipe(id).context("no such theme")?;
+            println!("{}", serde_json::to_string_pretty(&r)?);
+        }
         "closeup" => {
             let game = PathBuf::from(args.get(1).context("give the game folder")?);
             let kind = args.get(2).context("give icons, slots or art")?;

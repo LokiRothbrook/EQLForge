@@ -112,7 +112,7 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             let book = ((bx - BOOK.0 as f32 / 2.0).round() as i64, (by - BOOK.1 as f32 / 2.0).round() as i64);
             Layout { w, h: by as i64 + gem_r + PAD, gems, book, arc: None }
         }
-        "bones" | "holy" | "lightning" | "elemental" => {
+        "bones" | "holy" | "lightning" | "elemental" | "galaxy" => {
             // the vine's column, with room below it for the emblem that
             // holds the book (a skull, or a winged sunburst), and wide
             // enough for it
@@ -177,7 +177,7 @@ fn transpose(img: &RgbaImage) -> RgbaImage {
 /// column's turned on its side.
 fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
     let base = layout(shape, g, sb.book == "right");
-    let side = ["vine", "bones", "femurs", "holy", "lightning", "elemental"].contains(&shape) && sb.orientation == "horizontal";
+    let side = ["vine", "bones", "femurs", "holy", "lightning", "elemental", "galaxy"].contains(&shape) && sb.orientation == "horizontal";
     let mut lay = if side { flip(&base) } else { base.clone() };
     if MOTIFS.contains(&shape) {
         // headroom for flames: everything moves down
@@ -222,10 +222,19 @@ fn femur_book(base: &Layout) -> Option<(f32, f32)> {
     ((bx - base.w as f32 / 2.0).abs() > 2.0).then_some((bx, by))
 }
 
+/// The theme's main and accent colors (the galaxy bar is drawn in them).
+fn palette_colors(b: &Builder) -> (C3, C3) {
+    let c = |h: &str, d: (u8, u8, u8)| {
+        let (r, g, b) = parse_hex(h).unwrap_or(d);
+        [r as f32, g as f32, b as f32]
+    };
+    (c(&b.recipe.palette.main, (150, 60, 255)), c(&b.recipe.palette.accent, (255, 60, 220)))
+}
+
 /// Shapes built here (the rest get the game's own bar).
-const SHAPES: [&str; 8] = ["arch", "vine", "cluster", "bones", "femurs", "holy", "lightning", "elemental"];
+const SHAPES: [&str; 9] = ["arch", "vine", "cluster", "bones", "femurs", "holy", "lightning", "elemental", "galaxy"];
 /// The shapes drawn by spellbar_motifs.
-const MOTIFS: [&str; 5] = ["bones", "femurs", "holy", "lightning", "elemental"];
+const MOTIFS: [&str; 6] = ["bones", "femurs", "holy", "lightning", "elemental", "galaxy"];
 
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
@@ -531,6 +540,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
     let mut fx = None;
     let mut stem = false;
     let decor = M::decor(shape, &sb.decor);
+    let colors = palette_colors(b);
     if let Some((lay, base, side)) = &built {
         let leaf = parse_hex(&b.recipe.palette.main)
             .map(|c| ((c.0 as f32 * 0.5 + 40.0) as u8, (c.1 as f32 * 0.5 + 80.0).min(255.0) as u8, (c.2 as f32 * 0.5 + 30.0) as u8))
@@ -541,7 +551,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
             let geo = geom(lay, base, *side, g, M::headroom(decor, g, *side));
             // flames and stars: a small looping animation, three copies
             // started at different frames
-            if let Some((fw, fh, frames, ms)) = M::fx(decor, g) {
+            if let Some((fw, fh, frames, ms)) = M::fx(decor, g, colors) {
                 let mut tex = RgbaImage::new((fw * M::FX_FRAMES as u32).next_power_of_two(), fh.next_power_of_two());
                 for (i, f) in frames.iter().enumerate() {
                     crate::img::ops::blit(&mut tex, f, (i as u32 * fw) as i64, 0);
@@ -557,7 +567,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
             }
             // lightning and elemental: the stem itself loops, a whole panel
             // per frame
-            if let Some((frames, ms)) = M::stem_frames(shape, &geo) {
+            if let Some((frames, ms)) = M::stem_frames(shape, &geo, colors) {
                 let (fw, fh) = (lay.w as u32, lay.h as u32);
                 let per = (1024 / fw).max(1);
                 let rows = (frames.len() as u32).div_ceil(per);
@@ -572,7 +582,7 @@ pub fn spell_bar(b: &mut Builder) -> Result<()> {
                 b.add_anim("A_EFSpellStem", &seq)?;
                 stem = true;
             }
-            Some(M::art(shape, decor, &geo, parse_hex(&b.recipe.palette.accent).unwrap_or((220, 40, 40))))
+            Some(M::art(shape, decor, &geo, colors))
         };
         if let Some(img) = img {
             let (w, h) = img.dimensions();
@@ -754,6 +764,7 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
         "femurs" => "Femurs",
         "lightning" => "Lightning",
         "elemental" => "Elemental",
+        "galaxy" => "Galaxy",
         "holy" => "Holy",
         _ => "Cluster",
     };
@@ -804,7 +815,7 @@ pub fn scene(b: &mut Builder) -> RgbaImage {
             crate::img::ops::over(&mut panel, &p);
         }
         let decor = M::decor(shape, &sb.decor);
-        if let (Some((lay, base, side)), Some((fw, fh, _, _))) = (&built, M::fx(decor, g)) {
+        if let (Some((lay, base, side)), Some((fw, fh, _, _))) = (&built, M::fx(decor, g, palette_colors(b))) {
             for (n, (x, y)) in M::fx_spots(decor, &geom(lay, base, *side, g, M::headroom(decor, g, *side)), fw, fh).into_iter().enumerate() {
                 if let Some(p) = piece(b, &format!("A_EFSpellFx{}", n % M::FX_VARIANTS), 0) {
                     crate::img::ops::over_at(&mut panel, &p, x, y);
@@ -958,9 +969,15 @@ mod motif_tests {
     #[test]
     fn bones_and_holy_fit_their_panels() {
         let bone_decor = &["skulls", "flames", "flaming", "wisps"][..];
-        for (shape, decors) in
-            [("bones", bone_decor), ("femurs", bone_decor), ("holy", &["crosses", "stars"][..]), ("lightning", &["sparks"][..]), ("elemental", &["orbs"][..])]
-        {
+        let colors = ([165.0, 29.0, 45.0], [40.0, 200.0, 255.0]);
+        for (shape, decors) in [
+            ("bones", bone_decor),
+            ("femurs", bone_decor),
+            ("holy", &["crosses", "stars"][..]),
+            ("lightning", &["sparks"][..]),
+            ("elemental", &["orbs"][..]),
+            ("galaxy", &["starlight"][..]),
+        ] {
             for decor in decors {
                 for orientation in ["vertical", "horizontal"] {
                     for (size, g) in [("large", 40), ("small", 30)] {
@@ -985,7 +1002,7 @@ mod motif_tests {
                         let (bx, by) = (lay.book.0 + BOOK.0 / 2, lay.book.1 + BOOK.1 / 2);
                         assert!(bx - hw >= 0 && bx + hw <= lay.w && by - up >= 0 && by + down <= lay.h, "{what}: emblem outside the panel");
                         let geo = geom(&lay, &base, side, g, M::headroom(decor, g, side));
-                        if let Some((fw, fh, frames, _)) = M::fx(decor, g) {
+                        if let Some((fw, fh, frames, _)) = M::fx(decor, g, colors) {
                             assert_eq!(frames.len(), M::FX_FRAMES);
                             for (x, y) in M::fx_spots(decor, &geo, fw, fh) {
                                 assert!(
@@ -996,8 +1013,11 @@ mod motif_tests {
                                 );
                             }
                         }
-                        let img = M::art(shape, decor, &geo, (165, 29, 45));
+                        let img = M::art(shape, decor, &geo, colors);
                         assert_eq!(img.dimensions(), (lay.w as u32, lay.h as u32), "{what}");
+                        if let Some((frames, _)) = M::stem_frames(shape, &geo, colors) {
+                            assert!(frames.iter().all(|f| f.dimensions() == img.dimensions()), "{what}: stem frames");
+                        }
                     }
                 }
             }

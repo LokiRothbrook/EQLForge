@@ -54,6 +54,11 @@ export function SpellBarChoices(p: Props) {
             "Gems along flowing strands of fire, water, earth and air (animated), with glowing orbs and the spellbook on a four-element gem.",
           ],
           ["holy", "Holy", "Gems along a gilded rod wound with ribbon, gold crosses or twinkling stars, and the spellbook in a winged sunburst."],
+          [
+            "galaxy",
+            "Galaxy",
+            "Gems along a glowing neon tube in your main color through a nebula, with drifting stardust and twinkling stars (animated), and the spellbook in a neon star in your accent color.",
+          ],
         ]}
       />
       {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
@@ -116,7 +121,7 @@ export function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {(sb.shape === "vine" || ["bones", "femurs", "holy", "lightning", "elemental", "gems"].includes(sb.shape)) && (
+          {(sb.shape === "vine" || ["bones", "femurs", "holy", "lightning", "elemental", "galaxy", "gems"].includes(sb.shape)) && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>

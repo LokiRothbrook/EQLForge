@@ -496,7 +496,7 @@ impl GroupBars {
 #[serde(rename_all = "camelCase", default)]
 pub struct SpellBar {
     /// "stock" (the game's layouts), "arch", "vine", "bones", "femurs", "holy",
-    /// "lightning", "elemental",
+    /// "lightning", "elemental", "galaxy",
     /// "cluster", "gems"
     /// (spaced gems) or "names" (gems with name plates).
     pub shape: String,
@@ -508,7 +508,7 @@ pub struct SpellBar {
     pub colors: String,
     /// Arch: the spellbook beside the lower "left" or "right" gem.
     pub book: String,
-    /// Vine, bones, femurs, holy, lightning, elemental and spaced gems: "vertical" (a column) or "horizontal" (a row).
+    /// Vine, bones, femurs, holy, lightning, elemental, galaxy and spaced gems: "vertical" (a column) or "horizontal" (a row).
     pub orientation: String,
     /// Gems with names: 1 or 2 columns.
     pub columns: u32,
@@ -1215,9 +1215,18 @@ pub fn theme_packs() -> Vec<ThemePack> {
                 let class = p.id.trim_start_matches("fantasy-");
                 let tex = class_texture(&p.id).unwrap_or("stone");
                 let ring = CLASS_RINGS.iter().find(|r| r.0 == class).map(|r| r.1.split(": ").nth(1).unwrap_or("class")).unwrap_or("class");
-                format!("{} texture, metal title bars and slots, grimoire spellbook, {} target ring.", capitalize(tex), ring)
+                let bar = match class_spell_bar(&p.id).map(|b| b.0) {
+                    Some("holy") => "holy spell bar, ",
+                    Some("vine") => "vine spell bar, ",
+                    Some("bones") => "bone spell bar, ",
+                    Some("femurs") => "femur spell bar, ",
+                    Some("lightning") => "lightning spell bar, ",
+                    Some("elemental") => "elemental spell bar, ",
+                    _ => "",
+                };
+                format!("{} texture, metal title bars and slots, grimoire spellbook, {bar}{} target ring.", capitalize(tex), ring)
             }
-            "Neon" => "Glowing rounded frames, nebula backgrounds, liquid gauges, galaxy spellbook and the plasma target ring.".to_string(),
+            "Neon" => "Glowing rounded frames, nebula backgrounds, liquid gauges, galaxy spellbook and spell bar, and the plasma target ring.".to_string(),
             _ if p.id == "default" => "The game's own interface, ready for you to change a part at a time.".to_string(),
             _ => "Calm colored frames and title bars on plain backgrounds, close to the game's own look.".to_string(),
         };
@@ -1248,6 +1257,14 @@ pub fn theme_recipe(id: &str) -> Option<Recipe> {
             r.background.texture = t.into();
         }
         r.target_ring.style = format!("class:{}", p.id.trim_start_matches("fantasy-"));
+        if let Some((shape, decor)) = class_spell_bar(&p.id) {
+            // round metal sockets in the class's accent color along it
+            r.spell_bar = SpellBar { shape: shape.into(), decor: decor.into(), gems: "socket".into(), colors: "accent".into(), ..Default::default() };
+        }
+    }
+    if kind == "neon" {
+        // the galaxy bar, drawn in the theme's two colors
+        r.spell_bar = SpellBar { shape: "galaxy".into(), ..Default::default() };
     }
     let stem: String = p.name.split_whitespace().map(capitalize).collect::<String>().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     r.name = match kind {
@@ -1256,6 +1273,23 @@ pub fn theme_recipe(id: &str) -> Option<Recipe> {
         _ => format!("Classic{stem}"),
     };
     Some(r)
+}
+
+/// The spell bar shape (and what runs along it) that suits a class, for
+/// classes something fits.
+pub fn class_spell_bar(preset_id: &str) -> Option<(&'static str, &'static str)> {
+    let m = [
+        ("cleric", ("holy", "crosses")),
+        ("paladin", ("holy", "stars")),
+        ("ranger", ("vine", "")),
+        ("druid", ("vine", "")),
+        ("shadowknight", ("bones", "flaming")),
+        ("necromancer", ("femurs", "wisps")),
+        ("wizard", ("lightning", "")),
+        ("magician", ("elemental", "")),
+    ];
+    let id = preset_id.strip_prefix("fantasy-")?;
+    m.iter().find(|(k, _)| *k == id).map(|(_, v)| *v)
 }
 
 /// The texture each class used in Heraldry / Mythos.
@@ -1541,6 +1575,9 @@ mod tests {
         assert_eq!(sk.target_ring.style, "class:shadowknight");
         assert_eq!(sk.background.texture, "stone");
         assert_eq!(theme_recipe("neon-purple").unwrap().name, "NeonPurple");
+        assert_eq!((sk.spell_bar.shape.as_str(), sk.spell_bar.decor.as_str(), sk.spell_bar.gems.as_str()), ("bones", "flaming", "socket"));
+        assert_eq!(theme_recipe("neon-purple").unwrap().spell_bar.shape, "galaxy");
+        assert_eq!(theme_recipe("fantasy-warrior").unwrap().spell_bar.shape, "stock", "classes with no fitting bar keep the game's");
     }
 
     #[test]

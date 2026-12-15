@@ -17,6 +17,9 @@
 //!   sapphire for the book.
 //! - elemental: fire, water, earth and air strands braided along the stem
 //!   and flowing (animated), glowing orbs of each, and a four-element gem.
+//! - galaxy: a glowing neon tube in the theme's main color through a soft
+//!   nebula, stardust drifting along it (animated), twinkling stars, and the
+//!   spellbook inside a neon star in the accent color.
 //!
 //! Unlike the vine (drawn as a column and turned on its side for a row), this
 //! art is drawn straight at its final size: the path is worked out on the
@@ -45,6 +48,7 @@ pub const FX_VARIANTS: usize = 3;
 pub fn emblem(shape: &str) -> (i64, i64, i64) {
     match shape {
         "holy" => (44, 30, 28),
+        "galaxy" => (STAR_R as i64 + 4, STAR_R as i64 + 4, STAR_R as i64 + 4),
         _ => (BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1),
     }
 }
@@ -104,6 +108,7 @@ pub fn decor<'a>(shape: &str, picked: &'a str) -> &'a str {
         "holy" => "crosses",
         "lightning" => "sparks",
         "elemental" => "orbs",
+        "galaxy" => "starlight",
         _ => "",
     }
 }
@@ -429,11 +434,11 @@ pub fn brilliant(size: u32, color_at: &dyn Fn(f32) -> C3, metal: &H::Metal) -> R
 }
 
 /// The whole panel's art for "bones" or "holy" (w x h, transparent around it).
-pub fn art(shape: &str, decor: &str, geo: &Geom, accent: (u8, u8, u8)) -> RgbaImage {
-    let _ = accent;
+pub fn art(shape: &str, decor: &str, geo: &Geom, colors: (C3, C3)) -> RgbaImage {
     match shape {
         "holy" => holy(decor, geo),
         "lightning" | "elemental" => energy(shape, geo),
+        "galaxy" => galaxy_art(geo, colors),
         _ => bones(decor, geo),
     }
 }
@@ -679,7 +684,7 @@ fn holy(decor: &str, geo: &Geom) -> RgbaImage {
 
 /// The looping animation for a decoration, if it has one: frame size, the
 /// frames and each frame's time in ms.
-pub fn fx(decor: &str, g: i64) -> Option<(u32, u32, Vec<RgbaImage>, u32)> {
+pub fn fx(decor: &str, g: i64, colors: (C3, C3)) -> Option<(u32, u32, Vec<RgbaImage>, u32)> {
     let large = g >= 40;
     match decor {
         "flames" | "flaming" => {
@@ -698,6 +703,13 @@ pub fn fx(decor: &str, g: i64) -> Option<(u32, u32, Vec<RgbaImage>, u32)> {
             let n = if large { 17 } else { 13 };
             Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f, true)).collect(), 70))
         }
+        "starlight" => {
+            // stars in the theme's accent color
+            let n = if large { 17 } else { 13 };
+            let a = lift(colors.1);
+            let (ray, hot) = (mix(a, [255.0; 3], 0.7), mix(a, [255.0; 3], 0.92));
+            Some((n, n, (0..FX_FRAMES).map(|f| twinkle_in(n, f, rgb(a), rgb(ray), rgb(hot))).collect(), 120))
+        }
         _ => None,
     }
 }
@@ -710,7 +722,7 @@ pub fn fx_spots(decor: &str, geo: &Geom, fw: u32, fh: u32) -> Vec<(i64, i64)> {
         .map(|(_, a)| {
             let base = match decor {
                 "flaming" => a.1 - 0.42 * s + 3.0,
-                "stars" | "sparks" => a.1 + fh as f32 / 2.0,
+                "stars" | "sparks" | "starlight" => a.1 + fh as f32 / 2.0,
                 "wisps" => a.1 + fh as f32 * 0.58,
                 _ => a.1 + 1.0,
             };
@@ -782,6 +794,11 @@ fn wisp(w: u32, h: u32, f: usize) -> RgbaImage {
 /// short points that grow and fade.
 fn twinkle(n: u32, f: usize, blue: bool) -> RgbaImage {
     let (haze, ray, hot) = if blue { ([120, 170, 255], [220, 235, 255], [245, 250, 255]) } else { ([255, 214, 120], [255, 246, 210], [255, 255, 240]) };
+    twinkle_in(n, f, haze, ray, hot)
+}
+
+/// A twinkling star in the given glow, ray and middle colors.
+fn twinkle_in(n: u32, f: usize, haze: [u8; 3], ray: [u8; 3], hot: [u8; 3]) -> RgbaImage {
     let mut c = Canvas::new(n, n, K);
     let ph = f as f32 / FX_FRAMES as f32 * 2.0 * PI;
     let b = 0.5 + 0.5 * ph.sin();
@@ -820,6 +837,13 @@ const STEM_FRAMES: usize = 6;
 /// A soft glow around what's drawn on `core` (premultiplied blur), tinted
 /// if asked, with the core drawn back on top.
 fn glow(core: &RgbaImage, sigma: f32, strength: f32, tint: Option<[f32; 3]>) -> RgbaImage {
+    let mut out = soft(core, sigma, strength, tint);
+    ops::over(&mut out, core);
+    out
+}
+
+/// Just the soft glow of what's drawn on `core` (premultiplied blur).
+fn soft(core: &RgbaImage, sigma: f32, strength: f32, tint: Option<[f32; 3]>) -> RgbaImage {
     let (w, h) = (core.width() as usize, core.height() as usize);
     let a: Vec<f32> = core.pixels().map(|p| p[3] as f32 / 255.0).collect();
     let ch = |i: usize| -> Vec<f32> { core.pixels().map(|p| p[i] as f32 / 255.0 * p[3] as f32 / 255.0).collect() };
@@ -837,14 +861,18 @@ fn glow(core: &RgbaImage, sigma: f32, strength: f32, tint: Option<[f32; 3]>) -> 
         };
         *p = image::Rgba([col[0].min(255.0) as u8, col[1].min(255.0) as u8, col[2].min(255.0) as u8, (al * 255.0) as u8]);
     }
-    ops::over(&mut out, core);
     out
 }
 
 /// Lightning and elemental: the stem is a looping animation, one whole
 /// panel per frame, and each frame's time in ms.
-pub fn stem_frames(shape: &str, geo: &Geom) -> Option<(Vec<RgbaImage>, u32)> {
+pub fn stem_frames(shape: &str, geo: &Geom, colors: (C3, C3)) -> Option<(Vec<RgbaImage>, u32)> {
     match shape {
+        "galaxy" => {
+            let (main, accent) = (lift(colors.0), lift(colors.1));
+            let neb = nebula(geo, main, accent);
+            Some(((0..GALAXY_FRAMES).map(|f| stardust(geo, f, main, accent, &neb)).collect(), 110))
+        }
         "lightning" => Some(((0..STEM_FRAMES).map(|f| bolt(geo, f)).collect(), 80)),
         "elemental" => Some(((0..STEM_FRAMES).map(|f| braid(geo, f)).collect(), 120)),
         _ => None,
@@ -951,5 +979,132 @@ fn energy(shape: &str, geo: &Geom) -> RgbaImage {
     };
     let (bx, by) = geo.book_c;
     ops::over_at(&mut img, &gem, (bx - BOOK_GEM as f32 / 2.0).round() as i64, (by - BOOK_GEM as f32 / 2.0).round() as i64);
+    img
+}
+
+// ------------------------------------------------------------------ galaxy
+
+/// Frames in the galaxy's loop.
+const GALAXY_FRAMES: usize = 8;
+
+/// A theme color made bright enough to glow (dark grays and blacks would
+/// vanish against the game).
+fn lift(c: C3) -> C3 {
+    let m = c[0].max(c[1]).max(c[2]);
+    if m < 1.0 {
+        return [200.0, 205.0, 225.0];
+    }
+    let s = (190.0 / m).max(1.0);
+    c.map(|v| (v * s).min(255.0))
+}
+
+fn mix(a: C3, b: C3, t: f32) -> C3 {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+fn rgb(c: C3) -> [u8; 3] {
+    c.map(|v| v.round().clamp(0.0, 255.0) as u8)
+}
+
+fn rgba(c: C3, a: f32) -> [u8; 4] {
+    let [r, g, b] = rgb(c);
+    [r, g, b, (a * 255.0).round().clamp(0.0, 255.0) as u8]
+}
+
+/// The nebula band along the stem: soft clouds in the two colors, the same
+/// in every frame.
+fn nebula(geo: &Geom, main: C3, accent: C3) -> RgbaImage {
+    use rand::{Rng, SeedableRng};
+    let mut rng = rand_pcg::Pcg64::seed_from_u64(11);
+    let gf = geo.gf();
+    let pts = along(&geo.path(), gf * 0.16, 0.0);
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    for (j, &(p, u)) in pts.iter().enumerate() {
+        let o = rng.gen_range(-gf * 0.18..gf * 0.18);
+        let q = geo.m((p.0 - u.1 * o, p.1 + u.0 * o));
+        let t = 0.5 + 0.5 * (j as f32 * 0.55).sin();
+        let r = rng.gen_range(gf * 0.17..gf * 0.3);
+        ell(&mut c, q.0, q.1, r, r * 0.8, rgba(mix(main, accent, t), 0.7));
+    }
+    soft(&c.finish(), gf * 0.17, 1.15, None)
+}
+
+/// One frame of the galaxy: the nebula, a thin bright thread shimmering
+/// down it, and stardust that drifts along it, each grain fading in and out
+/// over the loop (so the loop has no jump).
+fn stardust(geo: &Geom, f: usize, main: C3, accent: C3, neb: &RgbaImage) -> RgbaImage {
+    use rand::{Rng, SeedableRng};
+    let gf = geo.gf();
+    let path = geo.path();
+    let pts = along(&path, 1.0, 0.0);
+    let phase = f as f32 / GALAXY_FRAMES as f32;
+    let mut img = neb.clone();
+    // the neon tube, up to the star's top point, humming a little
+    let (bx, by) = geo.book_c;
+    let tube: Vec<(f32, f32)> = pts.iter().map(|&(p, _)| geo.m(p)).filter(|q| ((q.0 - bx).powi(2) + (q.1 - by).powi(2)).sqrt() > STAR_R - 1.0).collect();
+    let hum = 0.88 + 0.12 * (phase * 2.0 * PI).sin();
+    ops::over(&mut img, &neon(geo.w as u32, geo.h as u32, &[tube], (gf * 0.085).max(2.6), main, gf * 0.11, 1.5 * hum));
+    // stardust: the same grains every frame (same seed), each at its own
+    // point in the loop
+    let mut rng = rand_pcg::Pcg64::seed_from_u64(23);
+    let n = (pts.len() as f32 / (gf * 0.2)) as u32;
+    let drift = gf * 0.6;
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    for _ in 0..n {
+        let base = rng.gen_range(0.0..(pts.len() as f32 - drift).max(1.0));
+        let off = rng.gen_range(-gf * 0.26..gf * 0.26);
+        let p0: f32 = rng.gen_range(0.0..1.0);
+        let size = rng.gen_range(0.5..1.25);
+        let tint = mix(mix(main, accent, rng.gen_range(0.0..1.0)), [255.0; 3], 0.6);
+        let ph = (p0 + phase).fract();
+        let a = (PI * ph).sin();
+        let at = ((base + ph * drift) as usize).min(pts.len() - 1);
+        let (p, u) = pts[at];
+        let q = geo.m((p.0 - u.1 * off, p.1 + u.0 * off));
+        ell(&mut c, q.0, q.1, size, size, rgba(tint, a));
+        if size > 1.0 {
+            // the bigger grains get a white middle
+            ell(&mut c, q.0, q.1, size * 0.45, size * 0.45, rgba([255.0; 3], a));
+        }
+    }
+    ops::over(&mut img, &glow(&c.finish(), gf * 0.04, 0.9, None));
+    img
+}
+
+/// The neon star around the spellbook: its points this far from the middle.
+const STAR_R: f32 = 31.0;
+
+/// Neon tubes along each line of points: a colored tube with a near-white
+/// core, in a glow of the tube's color.
+fn neon(w: u32, h: u32, runs: &[Vec<(f32, f32)>], width: f32, color: C3, sigma: f32, strength: f32) -> RgbaImage {
+    let mut c = Canvas::new(w, h, K);
+    for pts in runs.iter().filter(|p| p.len() > 1) {
+        line(&mut c, pts, width, rgba(color, 1.0));
+    }
+    for pts in runs.iter().filter(|p| p.len() > 1) {
+        line(&mut c, pts, width * 0.42, rgba(mix(color, [255.0; 3], 0.75), 1.0));
+    }
+    glow(&c.finish(), sigma, strength, Some(color))
+}
+
+/// The galaxy's fixed art: a five-pointed star outlined in neon (the accent
+/// color) around the spellbook, darkened inside so the book stands out.
+fn galaxy_art(geo: &Geom, colors: (C3, C3)) -> RgbaImage {
+    let accent = lift(colors.1);
+    let (bx, by) = geo.book_c;
+    let pts: Vec<(f32, f32)> = (0..10)
+        .map(|i| {
+            let a = -PI / 2.0 + i as f32 * PI / 5.0;
+            let r = if i % 2 == 0 { STAR_R } else { STAR_R * 0.5 };
+            (bx + r * a.cos(), by + r * a.sin())
+        })
+        .collect();
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    poly(&mut c, &pts, [8, 6, 16, 200]);
+    let mut img = c.finish();
+    let mut ring = pts.clone();
+    ring.push(pts[0]);
+    ring.push(pts[1]);
+    ops::over(&mut img, &neon(geo.w as u32, geo.h as u32, &[ring], 2.6, accent, geo.gf() * 0.1, 1.6));
     img
 }
