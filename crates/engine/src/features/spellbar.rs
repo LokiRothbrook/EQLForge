@@ -112,7 +112,7 @@ fn layout(shape: &str, g: i64, book_right: bool) -> Layout {
             let book = ((bx - BOOK.0 as f32 / 2.0).round() as i64, (by - BOOK.1 as f32 / 2.0).round() as i64);
             Layout { w, h: by as i64 + gem_r + PAD, gems, book, arc: None }
         }
-        "bones" | "holy" | "lightning" | "elemental" | "galaxy" => {
+        "bones" | "holy" | "lightning" | "elemental" | "galaxy" | "shields" | "beads" | "lyre" | "daggers" | "feathers" | "illusion" | "fangs" | "axes" => {
             // the vine's column, with room below it for the emblem that
             // holds the book (a skull, or a winged sunburst), and wide
             // enough for it
@@ -177,7 +177,8 @@ fn transpose(img: &RgbaImage) -> RgbaImage {
 /// column's turned on its side.
 fn final_layout(sb: &crate::recipe::SpellBar, shape: &str, g: i64) -> (Layout, Layout, bool) {
     let base = layout(shape, g, sb.book == "right");
-    let side = ["vine", "bones", "femurs", "holy", "lightning", "elemental", "galaxy"].contains(&shape) && sb.orientation == "horizontal";
+    let side = (["vine", "bones", "femurs", "holy", "lightning", "elemental", "galaxy"].contains(&shape) || M::CLASS_SHAPES.iter().any(|c| c.0 == shape))
+        && sb.orientation == "horizontal";
     let mut lay = if side { flip(&base) } else { base.clone() };
     if MOTIFS.contains(&shape) {
         // headroom for flames: everything moves down
@@ -232,9 +233,28 @@ fn palette_colors(b: &Builder) -> (C3, C3) {
 }
 
 /// Shapes built here (the rest get the game's own bar).
-const SHAPES: [&str; 9] = ["arch", "vine", "cluster", "bones", "femurs", "holy", "lightning", "elemental", "galaxy"];
+const SHAPES: [&str; 17] = [
+    "arch",
+    "vine",
+    "cluster",
+    "bones",
+    "femurs",
+    "holy",
+    "lightning",
+    "elemental",
+    "galaxy",
+    "shields",
+    "beads",
+    "lyre",
+    "daggers",
+    "feathers",
+    "illusion",
+    "fangs",
+    "axes",
+];
 /// The shapes drawn by spellbar_motifs.
-const MOTIFS: [&str; 6] = ["bones", "femurs", "holy", "lightning", "elemental", "galaxy"];
+const MOTIFS: [&str; 14] =
+    ["bones", "femurs", "holy", "lightning", "elemental", "galaxy", "shields", "beads", "lyre", "daggers", "feathers", "illusion", "fangs", "axes"];
 
 /// A metal medallion behind the spellbook button.
 fn medallion(c: &mut Canvas, lay: &Layout, kf: f32) {
@@ -765,6 +785,14 @@ fn place_shape(x: &mut XFile, l: &Layout, art: bool, stem: bool, shape: &str, la
         "lightning" => "Lightning",
         "elemental" => "Elemental",
         "galaxy" => "Galaxy",
+        "shields" => "Shields",
+        "beads" => "Beads",
+        "lyre" => "Lyre",
+        "daggers" => "Daggers",
+        "feathers" => "Feathers",
+        "illusion" => "Illusion",
+        "fangs" => "Fangs",
+        "axes" => "Axes",
         "holy" => "Holy",
         _ => "Cluster",
     };
@@ -977,6 +1005,14 @@ mod motif_tests {
             ("lightning", &["sparks"][..]),
             ("elemental", &["orbs"][..]),
             ("galaxy", &["starlight"][..]),
+            ("shields", &["shields"][..]),
+            ("beads", &["tassels"][..]),
+            ("lyre", &["notes"][..]),
+            ("daggers", &["smoke"][..]),
+            ("feathers", &["spirits"][..]),
+            ("illusion", &["crystals"][..]),
+            ("fangs", &["paws"][..]),
+            ("axes", &["axeheads"][..]),
         ] {
             for decor in decors {
                 for orientation in ["vertical", "horizontal"] {

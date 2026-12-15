@@ -17,6 +17,8 @@
 //!   sapphire for the book.
 //! - elemental: fire, water, earth and air strands braided along the stem
 //!   and flowing (animated), glowing orbs of each, and a four-element gem.
+//! - the class bars (shields, beads, lyre, daggers, feathers, illusion,
+//!   fangs, axes): see `class_art`.
 //! - galaxy: a glowing neon tube in the theme's main color through a soft
 //!   nebula, stardust drifting along it (animated), twinkling stars, and the
 //!   spellbook inside a neon star in the accent color.
@@ -49,6 +51,13 @@ pub fn emblem(shape: &str) -> (i64, i64, i64) {
     match shape {
         "holy" => (44, 30, 28),
         "galaxy" => (STAR_R as i64 + 4, STAR_R as i64 + 4, STAR_R as i64 + 4),
+        "shields" => (36, 32, 30),
+        // wider than the lyre itself, so a small row is tall enough for it
+        "lyre" => (34, 34, 28),
+        "feathers" => (28, 24, 42),
+        "illusion" => (26, 24, 30),
+        "fangs" => (30, 31, 20),
+        "axes" => (41, 34, 30),
         _ => (BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1, BOOK_GEM as i64 / 2 + 1),
     }
 }
@@ -109,7 +118,7 @@ pub fn decor<'a>(shape: &str, picked: &'a str) -> &'a str {
         "lightning" => "sparks",
         "elemental" => "orbs",
         "galaxy" => "starlight",
-        _ => "",
+        _ => CLASS_SHAPES.iter().find(|c| c.0 == shape).map(|c| c.1).unwrap_or(""),
     }
 }
 
@@ -439,6 +448,7 @@ pub fn art(shape: &str, decor: &str, geo: &Geom, colors: (C3, C3)) -> RgbaImage 
         "holy" => holy(decor, geo),
         "lightning" | "elemental" => energy(shape, geo),
         "galaxy" => galaxy_art(geo, colors),
+        _ if CLASS_SHAPES.iter().any(|c| c.0 == shape) => class_art(shape, geo, colors),
         _ => bones(decor, geo),
     }
 }
@@ -703,6 +713,19 @@ pub fn fx(decor: &str, g: i64, colors: (C3, C3)) -> Option<(u32, u32, Vec<RgbaIm
             let n = if large { 17 } else { 13 };
             Some((n, n, (0..FX_FRAMES).map(|f| twinkle(n, f, true)).collect(), 70))
         }
+        "notes" => {
+            let (w, h) = if large { (14, 20) } else { (11, 16) };
+            let col = mix(lift(colors.1), [255.0; 3], 0.3);
+            Some((w, h, (0..FX_FRAMES).map(|f| note(w, h, f, col)).collect(), 140))
+        }
+        "smoke" => {
+            let (w, h) = if large { (20, 26) } else { (16, 20) };
+            Some((w, h, (0..FX_FRAMES).map(|f| smoke(w, h, f)).collect(), 130))
+        }
+        "spirits" => {
+            let (w, h) = if large { (20, 26) } else { (15, 20) };
+            Some((w, h, (0..FX_FRAMES).map(|f| wisp_in(w, h, f, [[130, 200, 255], [110, 170, 255], [180, 225, 255]])).collect(), 110))
+        }
         "starlight" => {
             // stars in the theme's accent color
             let n = if large { 17 } else { 13 };
@@ -723,7 +746,10 @@ pub fn fx_spots(decor: &str, geo: &Geom, fw: u32, fh: u32) -> Vec<(i64, i64)> {
             let base = match decor {
                 "flaming" => a.1 - 0.42 * s + 3.0,
                 "stars" | "sparks" | "starlight" => a.1 + fh as f32 / 2.0,
-                "wisps" => a.1 + fh as f32 * 0.58,
+                "wisps" | "smoke" => a.1 + fh as f32 * 0.58,
+                "notes" => a.1 + fh as f32 / 2.0,
+                // above the feather that hangs from the same spot
+                "spirits" => a.1 + fh as f32 * 0.2,
                 _ => a.1 + 1.0,
             };
             // kept inside the panel (a wisp is wider than the leaf it replaces)
@@ -765,6 +791,12 @@ fn flame(w: u32, h: u32, f: usize) -> RgbaImage {
 /// One frame of a soul wisp w x h: a pale green ghost light bobbing in a
 /// small circle, a wavering tail trailing under it.
 fn wisp(w: u32, h: u32, f: usize) -> RgbaImage {
+    wisp_in(w, h, f, [[120, 250, 200], [100, 240, 180], [150, 255, 210]])
+}
+
+/// A wisp in other colors: its tail, glow and light.
+fn wisp_in(w: u32, h: u32, f: usize, cols: [[u8; 3]; 3]) -> RgbaImage {
+    let [tail, haze, light] = cols;
     let mut c = Canvas::new(w, h, K);
     let ph = f as f32 / FX_FRAMES as f32 * 2.0 * PI;
     let (wf, hf) = (w as f32, h as f32);
@@ -777,14 +809,19 @@ fn wisp(w: u32, h: u32, f: usize) -> RgbaImage {
         let x = ox + (ph + t * 3.2).sin() * wf * 0.14 * t;
         let y = oy + t * hf * 0.55;
         let rr = r * (1.0 - t * 0.75);
-        c.ellipse([(x - rr) * KF, (y - rr) * KF, (x + rr) * KF, (y + rr) * KF], Some([120, 250, 200, ((1.0 - t * 0.85) * 170.0 * b) as u8]), None, 1.0);
+        c.ellipse(
+            [(x - rr) * KF, (y - rr) * KF, (x + rr) * KF, (y + rr) * KF],
+            Some([tail[0], tail[1], tail[2], ((1.0 - t * 0.85) * 170.0 * b) as u8]),
+            None,
+            1.0,
+        );
     }
     // the glow, then the light
     for i in 0..4 {
         let rr = r * (2.2 - i as f32 * 0.3) * b;
-        c.ellipse([(ox - rr) * KF, (oy - rr) * KF, (ox + rr) * KF, (oy + rr) * KF], Some([100, 240, 180, (34.0 * b) as u8]), None, 1.0);
+        c.ellipse([(ox - rr) * KF, (oy - rr) * KF, (ox + rr) * KF, (oy + rr) * KF], Some([haze[0], haze[1], haze[2], (34.0 * b) as u8]), None, 1.0);
     }
-    c.ellipse([(ox - r) * KF, (oy - r) * KF, (ox + r) * KF, (oy + r) * KF], Some([150, 255, 210, 235]), None, 1.0);
+    c.ellipse([(ox - r) * KF, (oy - r) * KF, (ox + r) * KF, (oy + r) * KF], Some([light[0], light[1], light[2], 235]), None, 1.0);
     let core = r * 0.5;
     c.ellipse([(ox - core) * KF, (oy - core) * KF, (ox + core) * KF, (oy + core) * KF], Some([240, 255, 248, 255]), None, 1.0);
     c.finish()
@@ -868,6 +905,10 @@ fn soft(core: &RgbaImage, sigma: f32, strength: f32, tint: Option<[f32; 3]>) -> 
 /// panel per frame, and each frame's time in ms.
 pub fn stem_frames(shape: &str, geo: &Geom, colors: (C3, C3)) -> Option<(Vec<RgbaImage>, u32)> {
     match shape {
+        "illusion" => {
+            let (main, accent) = (lift(colors.0), lift(colors.1));
+            Some(((0..STEM_FRAMES).map(|f| illusion(geo, f, main, accent)).collect(), 130))
+        }
         "galaxy" => {
             let (main, accent) = (lift(colors.0), lift(colors.1));
             let neb = nebula(geo, main, accent);
@@ -1107,4 +1148,513 @@ fn galaxy_art(geo: &Geom, colors: (C3, C3)) -> RgbaImage {
     ring.push(pts[1]);
     ops::over(&mut img, &neon(geo.w as u32, geo.h as u32, &[ring], 2.6, accent, geo.gf() * 0.1, 1.6));
     img
+}
+
+// ------------------------------------------------------------- class bars
+
+/// The class bars: each shape and what runs along it.
+pub const CLASS_SHAPES: [(&str, &str); 8] = [
+    ("shields", "shields"),
+    ("beads", "tassels"),
+    ("lyre", "notes"),
+    ("daggers", "smoke"),
+    ("feathers", "spirits"),
+    ("illusion", "crystals"),
+    ("fangs", "paws"),
+    ("axes", "axeheads"),
+];
+
+/// A color at full strength, shaded like a metal (painted enamel): the
+/// metals made from colors hold their color down.
+fn enamel(c: C3) -> H::Metal {
+    [c.map(|v| v * 0.25), c.map(|v| v * 0.68), c, mix(c, [255.0; 3], 0.55)]
+}
+
+/// A mask's shape in a metal, over what's there.
+fn put(img: &mut RgbaImage, geo: &Geom, mask: &[f32], m: &H::Metal) {
+    ops::over(img, &geo.metal(mask, m));
+}
+
+fn norm(v: (f32, f32)) -> (f32, f32) {
+    let d = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-4);
+    (v.0 / d, v.1 / d)
+}
+
+/// Points at `off` to the side of the path (final coordinates).
+fn beside(geo: &Geom, path: &[(f32, f32)], off: f32) -> Vec<(f32, f32)> {
+    along(path, 1.0, 0.0).into_iter().map(|(p, u)| geo.m((p.0 - u.1 * off, p.1 + u.0 * off))).collect()
+}
+
+/// A sword from hilt end `h` to tip `t`: blade, crossguard and pommel, grip.
+fn sword(blade: &mut Canvas, guard: &mut Canvas, grip: &mut Canvas, h: (f32, f32), t: (f32, f32), bw: f32) {
+    let u = norm((t.0 - h.0, t.1 - h.1));
+    let n = (-u.1, u.0);
+    let len = ((t.0 - h.0).powi(2) + (t.1 - h.1).powi(2)).sqrt();
+    let at = |a: f32, c: f32| (h.0 + u.0 * a + n.0 * c, h.1 + u.1 * a + n.1 * c);
+    let g = len * 0.2;
+    poly(blade, &[at(g, -bw), at(len - bw * 2.5, -bw), at(len, 0.0), at(len - bw * 2.5, bw), at(g, bw)], WHITE);
+    line(guard, &[at(g, -bw * 3.0), at(g, bw * 3.0)], bw * 1.1, WHITE);
+    ell(guard, h.0 + u.0 * 1.5, h.1 + u.1 * 1.5, bw * 1.1, bw * 1.1, WHITE);
+    line(grip, &[at(2.0, 0.0), at(g, 0.0)], bw * 1.2, WHITE);
+}
+
+/// A heater shield, r across half its width, its point down.
+fn heater(c: &mut Canvas, x: f32, y: f32, r: f32, col: [u8; 4]) {
+    poly(
+        c,
+        &[
+            (x - r, y - r * 0.9),
+            (x + r, y - r * 0.9),
+            (x + r, y + 0.1 * r),
+            (x + 0.55 * r, y + 0.75 * r),
+            (x, y + 1.1 * r),
+            (x - 0.55 * r, y + 0.75 * r),
+            (x - r, y + 0.1 * r),
+        ],
+        col,
+    );
+}
+
+/// A feather hanging from (x, y), `len` long.
+fn feather(body: &mut Canvas, tip: &mut Canvas, x: f32, y: f32, len: f32, half: f32) {
+    oval(body, (x, y + len * 0.5), (0.0, 1.0), len * 0.5, half, WHITE);
+    oval(tip, (x, y + len * 0.84), (0.0, 1.0), len * 0.17, half * 0.96, WHITE);
+}
+
+/// The class bars' fixed art. Every one runs the vine's winding path down
+/// the gems and holds the spellbook in an emblem below them.
+///
+/// - shields (warrior): a steel rod bound in leather, small heater shields
+///   in the accent color, the book on a round shield over crossed swords.
+/// - beads (monk): prayer beads on a red cord, tassels, the book on a
+///   bronze medallion in a ring of beads.
+/// - lyre (bard): three gold strings, musical notes floating up (animated),
+///   the book on a gold lyre's strings.
+/// - daggers (rogue): a studded leather strap with daggers hung off it in
+///   drifting shadow (animated), the book on a gold coin.
+/// - feathers (shaman): a rawhide cord with turquoise beads, hanging
+///   feathers with spirit lights over them (animated), the book in a hoop
+///   with feathers.
+/// - illusion (enchanter): a twisting ribbon in the two theme colors
+///   (animated), small crystals, the book in a crystal ball.
+/// - fangs (beastlord): a leather cord strung with fangs, paw prints, the
+///   book on a big paw.
+/// - axes (berserker): an iron chain, axe heads, the book on an iron boss
+///   over crossed great axes.
+fn class_art(shape: &str, geo: &Geom, colors: (C3, C3)) -> RgbaImage {
+    let gf = geo.gf();
+    let path = geo.path();
+    let mapped: Vec<(f32, f32)> = path.iter().map(|&p| geo.m(p)).collect();
+    let (main, accent) = (lift(colors.0), lift(colors.1));
+    let acc = enamel(accent);
+    let s = gf * 0.42;
+    let anchors = geo.anchors();
+    let (bx, by) = geo.book_c;
+    let mut img = RgbaImage::new(geo.w as u32, geo.h as u32);
+    let mask = |f: &dyn Fn(&mut Canvas)| geo.mask(|c| f(c));
+    match shape {
+        "shields" => {
+            put(&mut img, geo, &mask(&|c| line(c, &mapped, (gf * 0.09).max(2.6), WHITE)), &H::metal("steel"));
+            let wrap = mask(&|c| {
+                for (p, u) in along(&path, gf * 0.2, gf * 0.1) {
+                    let (p, u) = (geo.m(p), geo.dir(u));
+                    let (n, w) = ((-u.1, u.0), gf * 0.075);
+                    line(
+                        c,
+                        &[(p.0 - n.0 * w - u.0 * w * 0.6, p.1 - n.1 * w - u.1 * w * 0.6), (p.0 + n.0 * w + u.0 * w * 0.6, p.1 + n.1 * w + u.1 * w * 0.6)],
+                        (gf * 0.06).max(1.8),
+                        WHITE,
+                    );
+                }
+            });
+            put(&mut img, geo, &wrap, &H::metal_from((120, 74, 40)));
+            let r = s * 0.42;
+            let rims = mask(&|c| {
+                for &(st, a) in &anchors {
+                    line(c, &[st, a], (gf * 0.04).max(1.3), WHITE);
+                    heater(c, a.0, a.1, r, WHITE);
+                }
+            });
+            put(&mut img, geo, &rims, &H::metal("steel"));
+            let fields = mask(&|c| {
+                for &(_, a) in &anchors {
+                    heater(c, a.0, a.1 + r * 0.04, r * 0.7, WHITE);
+                }
+            });
+            put(&mut img, geo, &fields, &acc);
+            // crossed swords behind a round shield
+            let mut cs = [
+                Canvas::new(geo.w as u32 * K, geo.h as u32 * K, 1),
+                Canvas::new(geo.w as u32 * K, geo.h as u32 * K, 1),
+                Canvas::new(geo.w as u32 * K, geo.h as u32 * K, 1),
+            ];
+            for c in cs.iter_mut() {
+                c.rect([0.0, 0.0, (geo.w as u32 * K) as f32 - 1.0, (geo.h as u32 * K) as f32 - 1.0], Some(BLACK), None, 1.0);
+            }
+            {
+                let [bl, gu, gr] = &mut cs;
+                for sx in [-1.0f32, 1.0] {
+                    sword(bl, gu, gr, (bx - sx * 27.0, by + 25.0), (bx + sx * 28.0, by - 30.0), 2.8);
+                }
+            }
+            let m = |c: &Canvas| c.to_rgba().pixels().map(|p| p[0] as f32 / 255.0).collect::<Vec<f32>>();
+            put(&mut img, geo, &m(&cs[0]), &H::metal("steel"));
+            put(&mut img, geo, &m(&cs[2]), &H::metal_from((90, 56, 32)));
+            put(&mut img, geo, &m(&cs[1]), &H::metal("gold"));
+            put(&mut img, geo, &mask(&|c| ell(c, bx, by, 20.0, 20.0, WHITE)), &H::metal("steel"));
+            put(&mut img, geo, &mask(&|c| ell(c, bx, by, 16.5, 16.5, WHITE)), &acc);
+            let rivets = mask(&|c| {
+                for i in 0..8 {
+                    let a = i as f32 * PI / 4.0 + PI / 8.0;
+                    ell(c, bx + 18.3 * a.cos(), by + 18.3 * a.sin(), 1.3, 1.3, WHITE);
+                }
+            });
+            put(&mut img, geo, &rivets, &H::metal("gold"));
+        }
+        "beads" => {
+            put(&mut img, geo, &mask(&|c| line(c, &mapped, (gf * 0.035).max(1.2), WHITE)), &H::metal_from((150, 40, 30)));
+            let beads = along(&path, gf * 0.19, gf * 0.095);
+            let wood = mask(&|c| {
+                for (i, &(p, _)) in beads.iter().enumerate() {
+                    if i % 6 != 5 {
+                        let q = geo.m(p);
+                        ell(c, q.0, q.1, gf * 0.08, gf * 0.08, WHITE);
+                    }
+                }
+            });
+            put(&mut img, geo, &wood, &H::metal_from((150, 100, 60)));
+            let big = mask(&|c| {
+                for (i, &(p, _)) in beads.iter().enumerate() {
+                    if i % 6 == 5 {
+                        let q = geo.m(p);
+                        ell(c, q.0, q.1, gf * 0.1, gf * 0.1, WHITE);
+                    }
+                }
+            });
+            put(&mut img, geo, &big, &acc);
+            let tassels = mask(&|c| {
+                for &(st, a) in &anchors {
+                    line(c, &[st, a], (gf * 0.03).max(1.0), WHITE);
+                    poly(c, &[(a.0 - 0.05 * s, a.1), (a.0 + 0.05 * s, a.1), (a.0 + 0.2 * s, a.1 + 0.72 * s), (a.0 - 0.2 * s, a.1 + 0.72 * s)], WHITE);
+                }
+            });
+            put(&mut img, geo, &tassels, &H::metal_from((170, 46, 34)));
+            put(&mut img, geo, &mask(&|c| anchors.iter().for_each(|&(_, a)| ell(c, a.0, a.1, 0.12 * s, 0.12 * s, WHITE))), &acc);
+            let ring = |accented: bool| {
+                mask(&|c| {
+                    for i in 0..12 {
+                        if (i % 3 == 0) == accented {
+                            let a = i as f32 * PI / 6.0;
+                            ell(c, bx + 24.0 * a.cos(), by + 24.0 * a.sin(), 3.4, 3.4, WHITE);
+                        }
+                    }
+                })
+            };
+            put(&mut img, geo, &ring(false), &H::metal_from((150, 100, 60)));
+            put(&mut img, geo, &ring(true), &acc);
+            let med = mask(&|c| {
+                ell(c, bx, by, 17.0, 17.0, WHITE);
+                ell(c, bx, by, 14.6, 14.6, BLACK);
+                ell(c, bx, by, 13.2, 13.2, WHITE);
+            });
+            put(&mut img, geo, &med, &H::metal("bronze"));
+        }
+        "lyre" => {
+            let strings = mask(&|c| {
+                for off in [-0.065, 0.0, 0.065] {
+                    line(c, &beside(geo, &path, gf * off), 1.1, WHITE);
+                }
+            });
+            put(&mut img, geo, &strings, &H::metal("gold"));
+            let pegs = mask(&|c| {
+                for (p, _) in along(&path, gf * 0.5, gf * 0.25) {
+                    let q = geo.m(p);
+                    ell(c, q.0, q.1, gf * 0.05, gf * 0.05, WHITE);
+                }
+            });
+            put(&mut img, geo, &pegs, &H::metal("brass"));
+            let frame = mask(&|c| {
+                for sx in [-1.0f32, 1.0] {
+                    let arm: Vec<(f32, f32)> = (0..=24)
+                        .map(|i| {
+                            let t = i as f32 / 24.0;
+                            // out and up from the base, in toward the top, then a curl out
+                            let x = 9.0 + 13.0 * (PI * t * 0.9).sin() - 4.0 * t + 7.0 * (t - 0.8).max(0.0) / 0.2;
+                            (bx + sx * x, by + 20.0 - 51.0 * t)
+                        })
+                        .collect();
+                    line(c, &arm, 4.4, WHITE);
+                }
+                line(c, &[(bx - 16.0, by - 23.0), (bx + 16.0, by - 23.0)], 3.4, WHITE);
+                ell(c, bx, by + 21.0, 12.0, 4.0, WHITE);
+            });
+            let strs = mask(&|c| {
+                for k in -2..=2 {
+                    let x = bx + k as f32 * 4.5;
+                    line(c, &[(x, by - 23.0), (x, by + 19.0)], 1.0, WHITE);
+                }
+            });
+            put(&mut img, geo, &strs, &H::metal("silver"));
+            put(&mut img, geo, &frame, &H::metal("gold"));
+        }
+        "daggers" => {
+            put(&mut img, geo, &mask(&|c| line(c, &mapped, (gf * 0.08).max(2.2), WHITE)), &H::metal_from((70, 56, 50)));
+            let studs = mask(&|c| {
+                for (p, _) in along(&path, gf * 0.28, gf * 0.14) {
+                    let q = geo.m(p);
+                    ell(c, q.0, q.1, gf * 0.04, gf * 0.04, WHITE);
+                }
+            });
+            put(&mut img, geo, &studs, &H::metal("steel"));
+            let parts = |which: u8| {
+                mask(&|c| {
+                    for &(st, a) in &anchors {
+                        let d = norm((a.0 - st.0, a.1 - st.1));
+                        let n = (-d.1, d.0);
+                        let at = |k: f32, w: f32| (st.0 + d.0 * gf * k + n.0 * w, st.1 + d.1 * gf * k + n.1 * w);
+                        let bw = gf * 0.045;
+                        match which {
+                            0 => poly(c, &[at(0.24, -bw), at(0.5, -bw * 0.6), at(0.6, 0.0), at(0.5, bw * 0.6), at(0.24, bw)], WHITE),
+                            1 => line(c, &[at(0.08, 0.0), at(0.23, 0.0)], bw * 1.5, WHITE),
+                            _ => {
+                                line(c, &[at(0.23, -gf * 0.1), at(0.23, gf * 0.1)], bw, WHITE);
+                                let e = at(0.07, 0.0);
+                                ell(c, e.0, e.1, bw * 1.1, bw * 1.1, WHITE);
+                            }
+                        }
+                    }
+                })
+            };
+            put(&mut img, geo, &parts(1), &H::metal_from((50, 40, 36)));
+            put(&mut img, geo, &parts(0), &H::metal("steel"));
+            put(&mut img, geo, &parts(2), &H::metal("darkiron"));
+            let coin = mask(&|c| {
+                ell(c, bx, by, 19.0, 19.0, WHITE);
+                ell(c, bx, by, 15.6, 15.6, BLACK);
+                ell(c, bx, by, 14.6, 14.6, WHITE);
+                for i in 0..28 {
+                    let a = i as f32 * PI / 14.0;
+                    ell(c, bx + 18.6 * a.cos(), by + 18.6 * a.sin(), 0.8, 0.8, BLACK);
+                }
+            });
+            put(&mut img, geo, &coin, &H::metal("gold"));
+        }
+        "feathers" => {
+            put(&mut img, geo, &mask(&|c| line(c, &mapped, (gf * 0.055).max(1.6), WHITE)), &H::metal_from((160, 124, 84)));
+            let tq = mask(&|c| {
+                for (p, _) in along(&path, gf * 0.45, gf * 0.2) {
+                    let q = geo.m(p);
+                    ell(c, q.0, q.1, gf * 0.06, gf * 0.06, WHITE);
+                }
+            });
+            put(&mut img, geo, &tq, &H::metal_from((40, 160, 160)));
+            let feathers = |list: &[(f32, f32, f32, f32)]| {
+                let (mut body, mut tip) = (Canvas::new(geo.w as u32 * K, geo.h as u32 * K, 1), Canvas::new(geo.w as u32 * K, geo.h as u32 * K, 1));
+                for c in [&mut body, &mut tip] {
+                    c.rect([0.0, 0.0, (geo.w as u32 * K) as f32 - 1.0, (geo.h as u32 * K) as f32 - 1.0], Some(BLACK), None, 1.0);
+                }
+                for &(x, y, len, half) in list {
+                    feather(&mut body, &mut tip, x, y, len, half);
+                }
+                let m = |c: &Canvas| c.to_rgba().pixels().map(|p| p[0] as f32 / 255.0).collect::<Vec<f32>>();
+                (m(&body), m(&tip))
+            };
+            let hoop_f = [(bx - 10.0, by + 17.0, 21.0, 3.6), (bx, by + 19.0, 23.0, 3.8), (bx + 10.0, by + 17.0, 21.0, 3.6)];
+            let along_f: Vec<(f32, f32, f32, f32)> = anchors.iter().map(|&(_, a)| (a.0, a.1, s * 1.05, s * 0.17)).chain(hoop_f).collect();
+            put(&mut img, geo, &mask(&|c| anchors.iter().for_each(|&(st, a)| line(c, &[st, a], (gf * 0.03).max(1.0), WHITE))), &H::metal_from((160, 124, 84)));
+            let (body, tip) = feathers(&along_f);
+            put(&mut img, geo, &body, &H::metal_from((222, 212, 192)));
+            put(&mut img, geo, &tip, &H::metal_from((74, 52, 40)));
+            put(&mut img, geo, &mask(&|c| anchors.iter().for_each(|&(_, a)| ell(c, a.0, a.1, 0.1 * s, 0.1 * s, WHITE))), &acc);
+            let hoop = mask(&|c| {
+                ell(c, bx, by, 20.0, 20.0, WHITE);
+                ell(c, bx, by, 16.6, 16.6, BLACK);
+                for i in 0..4 {
+                    let a = i as f32 * PI / 4.0;
+                    line(c, &[(bx + 16.8 * a.cos(), by + 16.8 * a.sin()), (bx - 16.8 * a.cos(), by - 16.8 * a.sin())], 0.8, WHITE);
+                }
+            });
+            put(&mut img, geo, &hoop, &H::metal_from((140, 100, 60)));
+        }
+        "illusion" => {
+            // small crystals, glinting
+            let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+            for &(_, a) in &anchors {
+                let (x, y) = (a.0, a.1);
+                let (top, r, bot, l) = ((x, y - 0.5 * s), (x + 0.22 * s, y - 0.06 * s), (x, y + 0.4 * s), (x - 0.22 * s, y - 0.06 * s));
+                poly(&mut c, &[top, r, bot, l], rgba(mix(accent, [0.0; 3], 0.55), 1.0));
+                poly(&mut c, &[top, (x, y - 0.06 * s), bot, l], rgba(mix(accent, [255.0; 3], 0.45), 1.0));
+                poly(&mut c, &[top, r, (x, y - 0.06 * s)], rgba(accent, 1.0));
+            }
+            ops::over(&mut img, &glow(&c.finish(), gf * 0.06, 0.9, Some(accent)));
+            // the crystal ball on a bronze stand
+            let stand = mask(&|c| {
+                poly(c, &[(bx - 12.0, by + 25.0), (bx + 12.0, by + 25.0), (bx + 8.0, by + 17.0), (bx - 8.0, by + 17.0)], WHITE);
+                ell(c, bx, by + 25.0, 13.0, 2.5, WHITE);
+            });
+            put(&mut img, geo, &stand, &H::metal("bronze"));
+            let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+            ell(&mut c, bx, by, 20.0, 20.0, rgba(mix(main, [0.0; 3], 0.75), 0.94));
+            for i in 0..5 {
+                let r = 18.0 - i as f32 * 3.2;
+                ell(&mut c, bx, by + 2.0, r, r, rgba(mix(main, accent, i as f32 / 4.0), 0.18));
+            }
+            let swirl: Vec<(f32, f32)> = (0..=80)
+                .map(|i| {
+                    let t = i as f32 / 80.0;
+                    let (a, r) = (t * 3.2 * PI, 3.0 + 13.5 * t);
+                    (bx + r * a.cos(), by + r * a.sin())
+                })
+                .collect();
+            line(&mut c, &swirl, 1.6, rgba(mix(accent, [255.0; 3], 0.4), 0.85));
+            ell(&mut c, bx - 7.5, by - 9.0, 5.5, 3.6, [255, 255, 255, 120]);
+            let ball = c.finish();
+            ops::over(&mut img, &soft(&ball, gf * 0.12, 0.7, Some(accent)));
+            ops::over(&mut img, &ball);
+            let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+            c.ellipse([(bx - 20.0) * KF, (by - 20.0) * KF, (bx + 20.0) * KF, (by + 20.0) * KF], None, Some(rgba(mix(accent, [255.0; 3], 0.5), 0.8)), 1.3 * KF);
+            ops::over(&mut img, &c.finish());
+        }
+        "fangs" => {
+            put(&mut img, geo, &mask(&|c| line(c, &mapped, (gf * 0.05).max(1.5), WHITE)), &H::metal_from((110, 72, 44)));
+            let teeth = mask(&|c| {
+                for (i, (p, u)) in along(&path, gf * 0.3, gf * 0.15).into_iter().enumerate() {
+                    let (p, u) = (geo.m(p), geo.dir(u));
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    let n = (-u.1 * side, u.0 * side);
+                    let at = |a: f32, b: f32| (p.0 + u.0 * gf * a + n.0 * gf * b, p.1 + u.1 * gf * a + n.1 * gf * b);
+                    poly(c, &[at(-0.055, 0.02), at(0.055, 0.02), at(0.05, 0.14), at(0.035, 0.25), at(-0.025, 0.15)], WHITE);
+                }
+            });
+            put(&mut img, geo, &teeth, &H::metal("bone"));
+            let paw = |c: &mut Canvas, x: f32, y: f32, k: f32| {
+                ell(c, x, y + 0.35 * k, 0.75 * k, 0.62 * k, WHITE);
+                for (dx, dy) in [(-0.9, -0.3), (-0.32, -0.72), (0.32, -0.72), (0.9, -0.3)] {
+                    ell(c, x + dx * k, y + dy * k, 0.28 * k, 0.3 * k, WHITE);
+                }
+            };
+            let paws = mask(&|c| {
+                for &(_, a) in &anchors {
+                    paw(c, a.0, a.1, 0.24 * s);
+                }
+            });
+            put(&mut img, geo, &paws, &acc);
+            let big = mask(&|c| {
+                ell(c, bx, by + 1.0, 17.0, 15.0, WHITE);
+                for (dx, dy) in [(-21.0, -14.0), (-8.0, -23.0), (8.0, -23.0), (21.0, -14.0)] {
+                    ell(c, bx + dx, by + dy, 6.5, 7.0, WHITE);
+                }
+            });
+            put(&mut img, geo, &big, &acc);
+        }
+        _ => {
+            // axes: an iron chain of links, alternately face on and edge on
+            let chain = mask(&|c| {
+                for (i, (p, u)) in along(&path, gf * 0.16, gf * 0.08).into_iter().enumerate() {
+                    let (p, u) = (geo.m(p), geo.dir(u));
+                    if i % 2 == 0 {
+                        oval(c, p, u, gf * 0.11, gf * 0.07, WHITE);
+                        oval(c, p, u, gf * 0.065, gf * 0.03, BLACK);
+                    } else {
+                        oval(c, p, u, gf * 0.11, gf * 0.028, WHITE);
+                    }
+                }
+            });
+            put(&mut img, geo, &chain, &H::metal("darkiron"));
+            let head = |c: &mut Canvas, e: (f32, f32), d: (f32, f32), k: f32| {
+                let n = (-d.1, d.0);
+                let at = |a: f32, b: f32| (e.0 + d.0 * a * k + n.0 * b * k, e.1 + d.1 * a * k + n.1 * b * k);
+                poly(c, &[at(-0.12, 0.2), at(0.55, 0.72), at(0.7, 0.0), at(0.55, -0.72), at(-0.12, -0.2)], WHITE);
+            };
+            put(&mut img, geo, &mask(&|c| anchors.iter().for_each(|&(st, a)| line(c, &[st, a], (gf * 0.045).max(1.4), WHITE))), &H::metal_from((110, 70, 40)));
+            let heads = mask(&|c| {
+                for &(st, a) in &anchors {
+                    head(c, a, norm((a.0 - st.0, a.1 - st.1)), s * 0.5);
+                }
+            });
+            put(&mut img, geo, &heads, &H::metal("steel"));
+            // crossed great axes behind an iron boss
+            let ends: Vec<((f32, f32), (f32, f32))> = [-1.0f32, 1.0].iter().map(|&sx| ((bx - sx * 26.0, by + 26.0), (bx + sx * 22.0, by - 24.0))).collect();
+            put(&mut img, geo, &mask(&|c| ends.iter().for_each(|&(a, b)| line(c, &[a, b], 3.6, WHITE))), &H::metal_from((110, 70, 40)));
+            let big = mask(&|c| {
+                for &(a, b) in &ends {
+                    let u = norm((b.0 - a.0, b.1 - a.1));
+                    // the blade faces out to the side its end is on
+                    let n = if -u.1 * (b.0 - bx) > 0.0 { (-u.1, u.0) } else { (u.1, -u.0) };
+                    let e = (b.0 - u.0 * 4.0, b.1 - u.1 * 4.0);
+                    head(c, e, n, 19.0);
+                }
+            });
+            put(&mut img, geo, &big, &H::metal("steel"));
+            put(&mut img, geo, &mask(&|c| ell(c, bx, by, 15.0, 15.0, WHITE)), &H::metal("darkiron"));
+            put(&mut img, geo, &mask(&|c| ell(c, bx, by, 11.5, 11.5, WHITE)), &acc);
+        }
+    }
+    img
+}
+
+/// One frame of a musical note floating up and fading in and out.
+fn note(w: u32, h: u32, f: usize, col: C3) -> RgbaImage {
+    let mut c = Canvas::new(w, h, K);
+    let ph = f as f32 / FX_FRAMES as f32;
+    let a = (PI * ph).sin();
+    let (wf, hf) = (w as f32, h as f32);
+    let y = hf - 4.0 - ph * hf * 0.3;
+    let x = wf * 0.36 + 1.2 * (ph * 2.0 * PI).sin();
+    let draw = |c: &mut Canvas, col: [u8; 4], grow: f32| {
+        oval(c, (x, y), (0.94, -0.34), 2.6 + grow, 1.9 + grow, col);
+        line(c, &[(x + 2.2, y - 0.6), (x + 2.2, y - hf * 0.5)], 1.1 + grow * 2.0, col);
+        line(c, &[(x + 2.2, y - hf * 0.5), (x + 5.2, y - hf * 0.38), (x + 5.4, y - hf * 0.26)], 1.1 + grow * 2.0, col);
+    };
+    draw(&mut c, [20, 10, 20, (a * 200.0) as u8], 0.7);
+    draw(&mut c, rgba(col, a), 0.0);
+    c.finish()
+}
+
+/// One frame of drifting shadow: dark puffs rising and spreading as they fade.
+fn smoke(w: u32, h: u32, f: usize) -> RgbaImage {
+    let mut c = Canvas::new(w, h, K);
+    let (wf, hf) = (w as f32, h as f32);
+    for i in 0..3 {
+        let ph = (f as f32 / FX_FRAMES as f32 + i as f32 / 3.0).fract();
+        let y = hf * (0.82 - 0.55 * ph);
+        let x = wf / 2.0 + (ph * 2.0 * PI + i as f32).sin() * wf * 0.14;
+        let r = wf * (0.14 + 0.16 * ph);
+        ell(&mut c, x, y, r, r * 0.85, [60, 48, 82, ((PI * ph).sin() * 150.0) as u8]);
+    }
+    soft(&c.finish(), 1.4, 1.0, None)
+}
+
+/// One frame of the illusion ribbon: two strands in the theme's colors
+/// twisting round the path, flowing down it.
+fn illusion(geo: &Geom, f: usize, main: C3, accent: C3) -> RgbaImage {
+    let gf = geo.gf();
+    let pts = along(&geo.path(), 1.0, 0.0);
+    let (amp, wave) = (gf * 0.13, gf * 1.6);
+    let flow = f as f32 / STEM_FRAMES as f32 * 2.0 * PI;
+    let mut c = Canvas::new(geo.w as u32, geo.h as u32, K);
+    let width = (gf * 0.06).max(1.8);
+    for front in [false, true] {
+        for (k, col) in [main, accent].iter().enumerate() {
+            let colr = rgba(*col, 1.0);
+            let mut run: Vec<(f32, f32)> = vec![];
+            for (j, &(p, u)) in pts.iter().enumerate() {
+                let t = j as f32 / wave * 2.0 * PI - flow + k as f32 * PI;
+                let o = amp * t.sin();
+                let q = geo.m((p.0 - u.1 * o, p.1 + u.0 * o));
+                if (t.cos() > 0.0) == front {
+                    run.push(q);
+                } else {
+                    if run.len() > 1 {
+                        line(&mut c, &run, width, colr);
+                    }
+                    run.clear();
+                }
+            }
+            if run.len() > 1 {
+                line(&mut c, &run, width, colr);
+            }
+        }
+    }
+    glow(&c.finish(), gf * 0.08, 1.2, None)
 }

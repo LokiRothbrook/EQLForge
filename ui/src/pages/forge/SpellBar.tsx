@@ -59,6 +59,22 @@ export function SpellBarChoices(p: Props) {
             "Galaxy",
             "Gems along a glowing neon tube in your main color through a nebula, with drifting stardust and twinkling stars (animated), and the spellbook in a neon star in your accent color.",
           ],
+          [
+            "shields",
+            "Shields",
+            "Gems along a leather-bound steel rod with small shields in your accent color, the spellbook on a round shield over crossed swords.",
+          ],
+          ["beads", "Beads", "Gems along prayer beads on a red cord with tassels, the spellbook on a bronze medallion in a ring of beads."],
+          ["lyre", "Lyre", "Gems along three gold strings with musical notes floating up (animated), the spellbook on the strings of a gold lyre."],
+          ["daggers", "Daggers", "Gems along a studded leather strap hung with daggers in drifting shadow (animated), the spellbook on a gold coin."],
+          [
+            "feathers",
+            "Feathers",
+            "Gems along a rawhide cord with turquoise beads and hanging feathers under spirit lights (animated), the spellbook in a feathered hoop.",
+          ],
+          ["illusion", "Illusion", "Gems along a twisting ribbon in your two theme colors (animated) with small crystals, the spellbook in a crystal ball."],
+          ["fangs", "Fangs", "Gems along a cord strung with fangs and paw prints, the spellbook on a big paw in your accent color."],
+          ["axes", "Axes", "Gems along an iron chain with axe heads, the spellbook on an iron boss over crossed great axes."],
         ]}
       />
       {EXPERIMENTAL_SHAPES.some(([v]) => v === sb.shape) && (
@@ -121,7 +137,24 @@ export function SpellBarChoices(p: Props) {
               </select>
             </div>
           )}
-          {(sb.shape === "vine" || ["bones", "femurs", "holy", "lightning", "elemental", "galaxy", "gems"].includes(sb.shape)) && (
+          {(sb.shape === "vine" ||
+            [
+              "bones",
+              "femurs",
+              "holy",
+              "lightning",
+              "elemental",
+              "galaxy",
+              "shields",
+              "beads",
+              "lyre",
+              "daggers",
+              "feathers",
+              "illusion",
+              "fangs",
+              "axes",
+              "gems",
+            ].includes(sb.shape)) && (
             <div className="field" style={{ margin: 0 }}>
               <label>Direction</label>
               <select value={sb.orientation} onChange={(e) => set("orientation", e.target.value)} style={{ minWidth: 160 }}>

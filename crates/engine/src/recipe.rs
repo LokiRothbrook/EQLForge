@@ -1222,6 +1222,14 @@ pub fn theme_packs() -> Vec<ThemePack> {
                     Some("femurs") => "femur spell bar, ",
                     Some("lightning") => "lightning spell bar, ",
                     Some("elemental") => "elemental spell bar, ",
+                    Some("shields") => "shield spell bar, ",
+                    Some("beads") => "prayer bead spell bar, ",
+                    Some("lyre") => "lyre spell bar, ",
+                    Some("daggers") => "dagger spell bar, ",
+                    Some("feathers") => "feather spell bar, ",
+                    Some("illusion") => "illusion spell bar, ",
+                    Some("fangs") => "fang spell bar, ",
+                    Some("axes") => "axe spell bar, ",
                     _ => "",
                 };
                 format!("{} texture, metal title bars and slots, grimoire spellbook, {bar}{} target ring.", capitalize(tex), ring)
@@ -1275,8 +1283,7 @@ pub fn theme_recipe(id: &str) -> Option<Recipe> {
     Some(r)
 }
 
-/// The spell bar shape (and what runs along it) that suits a class, for
-/// classes something fits.
+/// The spell bar shape (and what runs along it) that suits each class.
 pub fn class_spell_bar(preset_id: &str) -> Option<(&'static str, &'static str)> {
     let m = [
         ("cleric", ("holy", "crosses")),
@@ -1287,6 +1294,14 @@ pub fn class_spell_bar(preset_id: &str) -> Option<(&'static str, &'static str)> 
         ("necromancer", ("femurs", "wisps")),
         ("wizard", ("lightning", "")),
         ("magician", ("elemental", "")),
+        ("warrior", ("shields", "")),
+        ("monk", ("beads", "")),
+        ("bard", ("lyre", "")),
+        ("rogue", ("daggers", "")),
+        ("shaman", ("feathers", "")),
+        ("enchanter", ("illusion", "")),
+        ("beastlord", ("fangs", "")),
+        ("berserker", ("axes", "")),
     ];
     let id = preset_id.strip_prefix("fantasy-")?;
     m.iter().find(|(k, _)| *k == id).map(|(_, v)| *v)
@@ -1577,7 +1592,9 @@ mod tests {
         assert_eq!(theme_recipe("neon-purple").unwrap().name, "NeonPurple");
         assert_eq!((sk.spell_bar.shape.as_str(), sk.spell_bar.decor.as_str(), sk.spell_bar.gems.as_str()), ("bones", "flaming", "socket"));
         assert_eq!(theme_recipe("neon-purple").unwrap().spell_bar.shape, "galaxy");
-        assert_eq!(theme_recipe("fantasy-warrior").unwrap().spell_bar.shape, "stock", "classes with no fitting bar keep the game's");
+        for p in fantasy_presets() {
+            assert!(class_spell_bar(&p.id).is_some(), "{} has no spell bar", p.id);
+        }
     }
 
     #[test]
