@@ -724,6 +724,9 @@ pub struct PlayerWindow {
     /// A red "Attack On" label next to the class name while auto attack is on
     /// (the window's height is locked on layouts that have it).
     pub attack_label: bool,
+    /// How that sign looks: "text" ("Attack On"), "swords" (crossed red swords with gold
+    /// hilts, about the size of the mail icon) or "swords_red" (all red).
+    pub attack_style: String,
     /// Pet window buffs: "top", "bottom" or "off".
     pub pet_buffs: String,
     /// Pet buff icon size in px; 0 = the game's (23).
@@ -950,6 +953,7 @@ impl Default for PlayerWindow {
             con_border_size: 3,
             attack_border_size: 3,
             attack_label: false,
+            attack_style: "text".into(),
             pet_buffs: "top".into(),
             pet_buff_size: 0,
             buff_layout: "stock".into(),

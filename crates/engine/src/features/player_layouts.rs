@@ -819,9 +819,59 @@ fn con_edge(b: &mut Builder) -> Result<()> {
     b.add_anim(CON_ANIM, &[("eqlf_conedge.tga".into(), 0, 0, e, e, 1000)])
 }
 
-/// The "Attack On" label's image: red bold text with a dark outline, on a power-of-two
-/// canvas (the game draws other sizes wrong). Returns (canvas, text width, text height).
-fn attack_label_art() -> (image::RgbaImage, u32, u32) {
+/// The auto attack sign's image for `style` (see `PlayerWindow::attack_style`), on a
+/// power-of-two canvas (the game draws other sizes wrong). Returns (canvas, shown width, height).
+fn attack_label_art(style: &str) -> (image::RgbaImage, u32, u32) {
+    match style {
+        "swords" => (crossed_swords(true), 16, 16),
+        "swords_red" => (crossed_swords(false), 16, 16),
+        _ => attack_text_art(),
+    }
+}
+
+/// Two red swords crossed, tips up, 16 x 16 (about the size of the mail icon), with a dark
+/// outline; the hilts gold or red.
+fn crossed_swords(gold: bool) -> image::RgbaImage {
+    use crate::img::canvas::Canvas;
+    const N: u32 = 16;
+    const S: f32 = 8.0;
+    let (lit, dark) = ([255, 70, 60, 255], [170, 12, 12, 255]);
+    let (hilt, grip) = if gold { ([230, 180, 70, 255], [90, 40, 20, 255]) } else { ([200, 30, 30, 255], [100, 10, 10, 255]) };
+    let line = [20, 0, 0, 255];
+    let mut c = Canvas::new(N, N, S as u32);
+    // the back sword first, then the front one with its outline over it
+    for (h, t) in [((14.0f32, 14.0f32), (1.4f32, 1.4f32)), ((2.0, 14.0), (14.6, 1.4))] {
+        let len = ((t.0 - h.0).powi(2) + (t.1 - h.1).powi(2)).sqrt();
+        let (ux, uy) = ((t.0 - h.0) / len, (t.1 - h.1) / len);
+        let (px, py) = (-uy, ux);
+        // `a` along the sword from the pommel, `c` across it, in icon pixels
+        let p = |a: f32, c: f32| ((h.0 + ux * a + px * c) * S, (h.1 + uy * a + py * c) * S);
+        let (b0, gd, bw, tip) = (4.4, 3.8, 1.2, 2.8);
+        let blade = [p(b0, -bw), p(len - tip, -bw), p(len, 0.0), p(len - tip, bw), p(b0, bw)];
+        let left = [p(b0, -bw), p(len - tip, -bw), p(len, 0.0), p(b0, 0.0)];
+        let right = [p(b0, 0.0), p(len, 0.0), p(len - tip, bw), p(b0, bw)];
+        let guard = [p(gd - 0.6, -2.6), p(gd + 0.6, -2.6), p(gd + 0.6, 2.6), p(gd - 0.6, 2.6)];
+        let handle = [p(1.3, -0.75), p(gd, -0.75), p(gd, 0.75), p(1.3, 0.75)];
+        let (cx, cy) = p(0.9, 0.0);
+        let r = S;
+        let ball = |grow: f32| [cx - r - grow, cy - r - grow, cx + r + grow, cy + r + grow];
+        // outline: the whole sword drawn dark, 0.7 px bigger all round
+        let o = 0.7 * S;
+        for poly in [&blade[..], &guard[..], &handle[..]] {
+            c.polygon(poly, Some(line), Some(line), 2.0 * o);
+        }
+        c.ellipse(ball(o), Some(line), None, 1.0);
+        c.polygon(&left, Some(lit), None, 1.0);
+        c.polygon(&right, Some(dark), None, 1.0);
+        c.polygon(&handle, Some(grip), None, 1.0);
+        c.polygon(&guard, Some(hilt), None, 1.0);
+        c.ellipse(ball(0.0), Some(hilt), None, 1.0);
+    }
+    crate::img::ops::resize(&c.to_rgba(), N, N)
+}
+
+/// "Attack On" in red bold text with a dark outline. Returns (canvas, text width, text height).
+fn attack_text_art() -> (image::RgbaImage, u32, u32) {
     use crate::img::font;
     let (txt, px) = ("Attack On", 11.0);
     let w = font::width(txt, px, true).ceil() as u32 + 4;
@@ -860,7 +910,8 @@ pub const ATTACK_LABEL_ANIM: &str = "A_EFAttackOnLabel";
 /// under the box: the label is measured from whichever box edge puts that copy out of sight
 /// under the box, and the window's height is locked so the two stay put.
 pub fn attack_label(b: &mut Builder) -> Result<()> {
-    let (img, lw, lh) = attack_label_art();
+    let style = b.recipe.player_window.attack_style.clone();
+    let (img, lw, lh) = attack_label_art(&style);
     let (lw, lh) = (lw as i64, lh as i64);
     let mut done = 0;
     let (top, sub, fill) = ("PlayerWindow", "PlayerSubWindow", "A_AttackIndicatorAnimFill");
@@ -916,7 +967,8 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
         x.set(top, "MaxVSize", h);
         done += 1;
     }
-    b.say(format!("\"Attack On\" label on {done} player window layouts (their height is locked)"));
+    let what = if style.starts_with("swords") { "Crossed swords" } else { "\"Attack On\" label" };
+    b.say(format!("{what} on {done} player window layouts (their height is locked)"));
     Ok(())
 }
 
@@ -1056,6 +1108,24 @@ pub fn own_layouts(b: &mut Builder) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn crossed_swords_fill_their_square() {
+        for (style, gold) in [("swords", true), ("swords_red", false)] {
+            let (img, w, h) = super::attack_label_art(style);
+            assert_eq!((img.width(), img.height(), w, h), (16, 16, 16, 16));
+            let red = img.pixels().filter(|p| p[3] > 200 && p[0] > 200 && p[1] < 110).count();
+            let goldish = img.pixels().filter(|p| p[3] > 200 && p[0] > 180 && p[1] > 130 && p[2] < 120).count();
+            assert!(red > 10, "{style}: {red} red pixels");
+            assert_eq!(goldish > 0, gold, "{style}: {goldish} gold pixels");
+            // see-through corners between the blades and the hilts
+            assert_eq!(img.get_pixel(8, 0)[3], 0);
+            if let Ok(dir) = std::env::var("EQLF_SWORDS_OUT") {
+                img.save(format!("{dir}/{style}.png")).unwrap();
+            }
+        }
+        assert_eq!(super::attack_label_art("text").1 > 16, true);
+    }
+
     use super::*;
 
     #[test]

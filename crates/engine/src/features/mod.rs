@@ -209,7 +209,7 @@ fn full_pipeline(r: &Recipe) -> Vec<Step> {
     }
     // only on the Forge player window: the game's own layouts place it wrong
     if r.player_window.attack_label && r.player_window.stats_layout {
-        s.push(step("Attack On label", player_layouts::attack_label));
+        s.push(step("Auto attack sign", player_layouts::attack_label));
     }
     if l.frames != "stock" {
         s.push(step("Pet buff spacing", player_layouts::pet_buff_spacing));
