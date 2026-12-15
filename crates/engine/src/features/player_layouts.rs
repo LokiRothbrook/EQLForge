@@ -117,17 +117,8 @@ enum Side {
     Bottom,
 }
 
-/// Anchor flags default to true when a piece doesn't say.
-fn flag(x: &XFile, item: &str, tag: &str) -> bool {
-    x.get(item, tag).map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(true)
-}
-
-fn int(x: &XFile, item: &str, tag: &str, d: i64) -> i64 {
-    x.get(item, tag).and_then(|v| v.parse().ok()).unwrap_or(d)
-}
-
 fn bump(x: &mut XFile, item: &str, tag: &str, d: i64) {
-    let v = int(x, item, tag, 0);
+    let v = x.int(item, tag, 0);
     x.set(item, tag, v + d);
 }
 
@@ -141,20 +132,20 @@ fn grow(x: &mut XFile, item: &str, side: Side, d: i64) {
             Side::Top => ("TopAnchorToTop", "BottomAnchorToTop", "TopAnchorOffset", "BottomAnchorOffset", true),
             Side::Bottom => ("TopAnchorToTop", "BottomAnchorToTop", "TopAnchorOffset", "BottomAnchorOffset", false),
         };
-        if flag(x, item, a) == want {
+        if x.flag(item, a) == want {
             bump(x, item, oa, d);
         }
-        if flag(x, item, b) == want {
+        if x.flag(item, b) == want {
             bump(x, item, ob, d);
         }
     } else {
         match side {
             Side::Left => {
-                let v = int(x, item, "X", 0);
+                let v = x.int(item, "X", 0);
                 x.set_field(item, "Location/X", v + d);
             }
             Side::Top => {
-                let v = int(x, item, "Y", 0);
+                let v = x.int(item, "Y", 0);
                 x.set_field(item, "Location/Y", v + d);
             }
             _ => {}
@@ -327,7 +318,7 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
     let top = "PlayerWindow";
     let (w, h) = size(&x, top);
     let (mut minh, mut maxh, mut minv, mut maxv) =
-        (int(&x, top, "MinHSize", 188), int(&x, top, "MaxHSize", w), int(&x, top, "MinVSize", h - 34), int(&x, top, "MaxVSize", h));
+        (x.int(top, "MinHSize", 188), x.int(top, "MaxHSize", w), x.int(top, "MinVSize", h - 34), x.int(top, "MaxVSize", h));
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
     let kids = pieces(&x, top);
@@ -349,12 +340,8 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
             }
             x.set_size(top, w + SIDE_W, h);
             // the panel spans the same height as the bars
-            let (tt, to, bt, bo) = (
-                flag(&x, sub, "TopAnchorToTop"),
-                int(&x, sub, "TopAnchorOffset", 0),
-                flag(&x, sub, "BottomAnchorToTop"),
-                int(&x, sub, "BottomAnchorOffset", 0),
-            );
+            let (tt, to, bt, bo) =
+                (x.flag(sub, "TopAnchorToTop"), x.int(sub, "TopAnchorOffset", 0), x.flag(sub, "BottomAnchorToTop"), x.int(sub, "BottomAnchorOffset", 0));
             let top_px = if tt { to } else { h - to };
             let bottom_px = if bt { bo } else { h - bo };
             let panel_h = bottom_px - top_px;
@@ -407,12 +394,8 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
                 p.push(wp);
             }
             // inside the stretched bars box (between it and the buffs), drawn over its background
-            let (tt, to, bt, bo) = (
-                flag(&x, sub, "TopAnchorToTop"),
-                int(&x, sub, "TopAnchorOffset", 0),
-                flag(&x, sub, "BottomAnchorToTop"),
-                int(&x, sub, "BottomAnchorOffset", 0),
-            );
+            let (tt, to, bt, bo) =
+                (x.flag(sub, "TopAnchorToTop"), x.int(sub, "TopAnchorOffset", 0), x.flag(sub, "BottomAnchorToTop"), x.int(sub, "BottomAnchorOffset", 0));
             let a = match (d.panel == "below", bt, tt) {
                 (true, false, _) => (false, bo + big_h, false, bo, true, 0, false, 0),
                 (false, _, true) => (true, to, true, to + big_h, true, 0, false, 0),
@@ -466,18 +449,9 @@ type EdgeAnchors = (i64, i64, i64, i64, bool, bool, bool, bool);
 fn edge_bands(x: &mut XFile, top: &str, sub: &str, prefix: &str, anim: Option<&str>, large: bool) {
     let (inset, t) = band(large);
     let (tt, to, bt, bo, ll, lo, rl, ro) = if x.has(sub) {
-        let (ll, rl) = (flag(x, sub, "LeftAnchorToLeft"), flag(x, sub, "RightAnchorToLeft"));
-        let (lo, ro) = (int(x, sub, "LeftAnchorOffset", 0), int(x, sub, "RightAnchorOffset", 0));
-        (
-            flag(x, sub, "TopAnchorToTop"),
-            int(x, sub, "TopAnchorOffset", 0),
-            flag(x, sub, "BottomAnchorToTop"),
-            int(x, sub, "BottomAnchorOffset", 0),
-            ll,
-            lo,
-            rl,
-            ro,
-        )
+        let (ll, rl) = (x.flag(sub, "LeftAnchorToLeft"), x.flag(sub, "RightAnchorToLeft"));
+        let (lo, ro) = (x.int(sub, "LeftAnchorOffset", 0), x.int(sub, "RightAnchorOffset", 0));
+        (x.flag(sub, "TopAnchorToTop"), x.int(sub, "TopAnchorOffset", 0), x.flag(sub, "BottomAnchorToTop"), x.int(sub, "BottomAnchorOffset", 0), ll, lo, rl, ro)
     } else {
         (true, 0, false, 0, true, 0, false, 0)
     };
@@ -538,13 +512,13 @@ fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
     x.set_size(template, s, s);
     x.set_field(template, "DecalSize/CX", s - 2);
     x.set_field(template, "DecalSize/CY", s - 2);
-    let (tt, bt) = (flag(x, area, "TopAnchorToTop"), flag(x, area, "BottomAnchorToTop"));
-    let (to, bo) = (int(x, area, "TopAnchorOffset", 0), int(x, area, "BottomAnchorOffset", 0));
+    let (tt, bt) = (x.flag(area, "TopAnchorToTop"), x.flag(area, "BottomAnchorToTop"));
+    let (to, bo) = (x.int(area, "TopAnchorOffset", 0), x.int(area, "BottomAnchorOffset", 0));
     if tt != bt {
         return; // a buff area that stretches with the window: nothing to size
     }
     let (w, h) = size(x, top);
-    let avail = w - int(x, area, "LeftAnchorOffset", 0) - int(x, area, "RightAnchorOffset", 0);
+    let avail = w - x.int(area, "LeftAnchorOffset", 0) - x.int(area, "RightAnchorOffset", 0);
     let h0 = (bo - to).abs();
     if h0 < STOCK_BUFF {
         return; // the "No buffs" layouts
@@ -591,8 +565,8 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     let (w, h) = size(x, panel);
     // edges in panel coordinates
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
-        let o = int(x, item, off, 0);
-        if flag(x, item, to_top) {
+        let o = x.int(item, off, 0);
+        if x.flag(item, to_top) {
             o
         } else {
             h - o
@@ -604,7 +578,7 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     if h0 < STOCK_BUFF {
         return; // the "No buffs" layout
     }
-    let avail = w - int(x, area, "LeftAnchorOffset", 0) - int(x, area, "RightAnchorOffset", 0);
+    let avail = w - x.int(area, "LeftAnchorOffset", 0) - x.int(area, "RightAnchorOffset", 0);
     let stock_count = (avail / STOCK_BUFF) * (h0 / STOCK_BUFF);
     let per_row = (avail / s).max(1);
     let rows = ((stock_count + per_row - 1) / per_row).clamp(1, MAX_BUFF_ROWS);
@@ -618,12 +592,12 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
                 let y = edge(x, &k, to_top, off);
                 // the area's own bottom edge goes down with what's below it
                 let below = if k == area { off == "BottomAnchorOffset" } else { y >= a_bot };
-                if below == flag(x, &k, to_top) {
+                if below == x.flag(&k, to_top) {
                     bump(x, &k, off, dh);
                 }
             }
-        } else if int(x, &k, "Y", 0) >= a_bot {
-            let v = int(x, &k, "Y", 0);
+        } else if x.int(&k, "Y", 0) >= a_bot {
+            let v = x.int(&k, "Y", 0);
             x.set_field(&k, "Location/Y", v + dh);
         }
     }
@@ -642,8 +616,8 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
 /// says so (piece, is its top edge).
 fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn(&str, bool) -> bool) {
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
-        let o = int(x, item, off, 0);
-        if flag(x, item, to_top) {
+        let o = x.int(item, off, 0);
+        if x.flag(item, to_top) {
             o
         } else {
             h - o
@@ -656,12 +630,12 @@ fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn
                 let moves = y > y0 || (y == y0 && at(&k, is_top));
                 // an edge measured from the top moves by its offset; one measured
                 // from the bottom moves by itself as the screen grows
-                if moves == flag(x, &k, to_top) {
+                if moves == x.flag(&k, to_top) {
                     bump(x, &k, off, d);
                 }
             }
         } else {
-            let y = int(x, &k, "Y", 0);
+            let y = x.int(&k, "Y", 0);
             if y > y0 || (y == y0 && at(&k, true)) {
                 x.set_field(&k, "Location/Y", y + d);
             }
@@ -708,8 +682,8 @@ fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
     }
     let (w, h) = size(x, panel);
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
-        let o = int(x, item, off, 0);
-        if flag(x, item, to_top) {
+        let o = x.int(item, off, 0);
+        if x.flag(item, to_top) {
             o
         } else {
             h - o
@@ -727,13 +701,13 @@ fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
     x.set_size(panel, w, h + pad);
     grow_pet_window(x, pad);
     // flush left: the buffs at the panel's left edge, the frame's outer edge there too
-    if flag(x, area, "LeftAnchorToLeft") {
+    if x.flag(area, "LeftAnchorToLeft") {
         x.set(area, "LeftAnchorOffset", 0);
     }
-    if x.has("PetInfoBacking") && flag(x, "PetInfoBacking", "LeftAnchorToLeft") {
-        let d = -int(x, "PetInfoBacking", "LeftAnchorOffset", 0);
+    if x.has("PetInfoBacking") && x.flag("PetInfoBacking", "LeftAnchorToLeft") {
+        let d = -x.int("PetInfoBacking", "LeftAnchorOffset", 0);
         x.set("PetInfoBacking", "LeftAnchorOffset", 0);
-        if x.has(status) && flag(x, status, "LeftAnchorToLeft") {
+        if x.has(status) && x.flag(status, "LeftAnchorToLeft") {
             bump(x, status, "LeftAnchorOffset", d);
         }
     }
@@ -757,8 +731,8 @@ pub(crate) fn pet_frame_room(x: &mut XFile, inset: i64, e: i64) -> Option<i64> {
     }
     let (w, h) = size(x, panel);
     let edge = |x: &XFile, item: &str, to_top: &str, off: &str| -> i64 {
-        let o = int(x, item, off, 0);
-        if flag(x, item, to_top) {
+        let o = x.int(item, off, 0);
+        if x.flag(item, to_top) {
             o
         } else {
             h - o
@@ -766,10 +740,10 @@ pub(crate) fn pet_frame_room(x: &mut XFile, inset: i64, e: i64) -> Option<i64> {
     };
     let (s_top, s_bot) = (edge(x, status, "TopAnchorToTop", "TopAnchorOffset"), edge(x, status, "BottomAnchorToTop", "BottomAnchorOffset"));
     let c_h = {
-        let (t, b) = (int(x, controls, "TopAnchorOffset", 0), int(x, controls, "BottomAnchorOffset", 0));
+        let (t, b) = (x.int(controls, "TopAnchorOffset", 0), x.int(controls, "BottomAnchorOffset", 0));
         (t - b).abs()
     };
-    if !flag(x, controls, "TopAnchorToTop") {
+    if !x.flag(controls, "TopAnchorToTop") {
         // the buttons below the bars: the frame's top is the bars' top. Room
         // at the top of the bars screen (its contents move down) ...
         insert_rows(x, panel, h, s_top, e, |k, is_top| !(k == status && is_top));
@@ -1004,25 +978,25 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
             continue;
         }
         // a box tied to all four window edges the usual way
-        let tied = flag(x, sub, "TopAnchorToTop") && !flag(x, sub, "BottomAnchorToTop") && x.get(sub, "AutoStretch").as_deref() == Some("true");
+        let tied = x.flag(sub, "TopAnchorToTop") && !x.flag(sub, "BottomAnchorToTop") && x.get(sub, "AutoStretch").as_deref() == Some("true");
         if !tied {
             continue;
         }
-        let (bt, bb) = (int(x, sub, "TopAnchorOffset", 0), int(x, sub, "BottomAnchorOffset", 0));
+        let (bt, bb) = (x.int(sub, "TopAnchorOffset", 0), x.int(sub, "BottomAnchorOffset", 0));
         let inner_h = h - bt - bb - fr[2] - fr[3];
         // after the class name and the mail / parcel icons that follow it
         let mut lx = 0;
         for it in ["PW_Class", "PW_NewMailIcon", "PW_ParcelsIcon", "PW_ParcelsOverLimitIcon"] {
-            if x.has(it) && flag(x, it, "LeftAnchorToLeft") && flag(x, it, "RightAnchorToLeft") {
-                lx = lx.max(int(x, it, "RightAnchorOffset", 0));
+            if x.has(it) && x.flag(it, "LeftAnchorToLeft") && x.flag(it, "RightAnchorToLeft") {
+                lx = lx.max(x.int(it, "RightAnchorOffset", 0));
             }
         }
         let lx = lx + 5;
-        let ct = int(x, "PW_Class", "TopAnchorOffset", 0);
-        let cb = int(x, "PW_Class", "BottomAnchorOffset", ct + 16);
+        let ct = x.int("PW_Class", "TopAnchorOffset", 0);
+        let cb = x.int("PW_Class", "BottomAnchorOffset", ct + 16);
         // the game's own layouts start the class name 1 px above the box
         let ly = (ct + ((cb - ct) - lh) / 2).max(0);
-        if !flag(x, "PW_Class", "TopAnchorToTop") || ly + lh > inner_h {
+        if !x.flag("PW_Class", "TopAnchorToTop") || ly + lh > inner_h {
             continue;
         }
         // the copy at the window's corner is hidden when it falls on the box

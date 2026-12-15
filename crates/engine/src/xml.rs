@@ -248,6 +248,16 @@ impl XFile {
         r.captures(&m[s..e]).map(|c| latin1(&c[1]))
     }
 
+    /// A true/false field of `item`; anchor flags count as true when a piece doesn't say.
+    pub fn flag(&self, item: &str, tag: &str) -> bool {
+        self.get(item, tag).map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(true)
+    }
+
+    /// A number field of `item`, or `default` when it's missing or not a number.
+    pub fn int(&self, item: &str, tag: &str, default: i64) -> i64 {
+        self.get(item, tag).and_then(|v| v.parse().ok()).unwrap_or(default)
+    }
+
     /// Whole-file regex replace with a closure; marks dirty when anything changed.
     pub fn replace_all<F>(&mut self, pat: &str, mut f: F) -> usize
     where

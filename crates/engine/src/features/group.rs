@@ -66,14 +66,6 @@ fn size(x: &XFile, item: &str) -> (i64, i64) {
         .unwrap_or((167, 42))
 }
 
-fn flag(x: &XFile, item: &str, tag: &str) -> bool {
-    x.get(item, tag).map(|v| v.trim().eq_ignore_ascii_case("true")).unwrap_or(true)
-}
-
-fn int(x: &XFile, item: &str, tag: &str) -> i64 {
-    x.get(item, tag).and_then(|v| v.trim().parse().ok()).unwrap_or(0)
-}
-
 fn pieces(x: &XFile, screen: &str) -> Vec<String> {
     let body = x.body(screen).unwrap_or_default();
     rx(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").captures_iter(body.as_bytes()).map(|c| crate::xml::cap(&c, 1)).collect()
@@ -138,7 +130,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     let mw = if medal { MED_W } else { 0 };
     let kids = pieces(x, TOP);
     // the member rows are the pieces tied to the top
-    let rows: Vec<String> = kids.iter().filter(|k| if stretches(x, k) { flag(x, k, "TopAnchorToTop") } else { true }).cloned().collect();
+    let rows: Vec<String> = kids.iter().filter(|k| if stretches(x, k) { x.flag(k, "TopAnchorToTop") } else { true }).cloned().collect();
 
     // what goes above the members
     let mut defs = String::new();
@@ -160,17 +152,17 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     for k in &rows {
         if stretches(x, k) {
             for (to, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
-                if p > 0 && flag(x, k, to) {
-                    let v = int(x, k, off);
+                if p > 0 && x.flag(k, to) {
+                    let v = x.int(k, off, 0);
                     x.set(k, off, v + p);
                 }
             }
-            if mw > 0 && flag(x, k, "LeftAnchorToLeft") {
-                let v = int(x, k, "LeftAnchorOffset");
+            if mw > 0 && x.flag(k, "LeftAnchorToLeft") {
+                let v = x.int(k, "LeftAnchorOffset", 0);
                 x.set(k, "LeftAnchorOffset", v + mw);
             }
         } else {
-            let (lx, ly) = (int(x, k, "X"), int(x, k, "Y"));
+            let (lx, ly) = (x.int(k, "X", 0), x.int(k, "Y", 0));
             if p > 0 {
                 x.set_field(k, "Location/Y", ly + p);
             }
@@ -219,13 +211,13 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     if x.has("EF_GWYouHP") {
         // the name goes where the bar's text was (some skins push it right
         // to leave room for the F keys)
-        let (tx, ty) = (int(x, "EF_GWYouHP", "TextOffsetX").max(0), int(x, "EF_GWYouHP", "TextOffsetY").clamp(0, 10));
+        let (tx, ty) = (x.int("EF_GWYouHP", "TextOffsetX", 0).max(0), x.int("EF_GWYouHP", "TextOffsetY", 0).clamp(0, 10));
         x.set("EF_GWYouHP", "TextOffsetX", -1000);
         x.set("EF_GWYouHP", "TextOffsetY", -1000);
-        let top = int(x, "EF_GWYouHP", "TopAnchorOffset") + ty;
-        let (l, r) = (int(x, "EF_GWYouHP", "LeftAnchorOffset"), int(x, "EF_GWYouHP", "RightAnchorOffset"));
-        let l = if flag(x, "EF_GWYouHP", "LeftAnchorToLeft") { l + tx } else { l - tx };
-        let (lf, rf) = (flag(x, "EF_GWYouHP", "LeftAnchorToLeft"), flag(x, "EF_GWYouHP", "RightAnchorToLeft"));
+        let top = x.int("EF_GWYouHP", "TopAnchorOffset", 0) + ty;
+        let (l, r) = (x.int("EF_GWYouHP", "LeftAnchorOffset", 0), x.int("EF_GWYouHP", "RightAnchorOffset", 0));
+        let l = if x.flag("EF_GWYouHP", "LeftAnchorToLeft") { l + tx } else { l - tx };
+        let (lf, rf) = (x.flag("EF_GWYouHP", "LeftAnchorToLeft"), x.flag("EF_GWYouHP", "RightAnchorToLeft"));
         let name = format!(
             "\t<Label item = \"EF_GWYouName\">{nl}\t\t<ScreenID>EF_GWYouName</ScreenID>{nl}\t\t<RelativePosition>true</RelativePosition>{nl}\t\t<Location>{nl}\t\t\t<X>{l}</X>{nl}\t\t\t<Y>{top}</Y>{nl}\t\t</Location>{nl}\t\t<Size>{nl}\t\t\t<CX>120</CX>{nl}\t\t\t<CY>14</CY>{nl}\t\t</Size>{nl}\t\t<Text></Text>{nl}\t\t<TextColor>{nl}\t\t\t<R>240</R>{nl}\t\t\t<G>240</G>{nl}\t\t\t<B>240</B>{nl}\t\t</TextColor>{nl}\t\t<AutoStretch>true</AutoStretch>{nl}\t\t<TopAnchorToTop>true</TopAnchorToTop>{nl}\t\t<BottomAnchorToTop>true</BottomAnchorToTop>{nl}\t\t<LeftAnchorToLeft>{lf}</LeftAnchorToLeft>{nl}\t\t<RightAnchorToLeft>{rf}</RightAnchorToLeft>{nl}\t\t<TopAnchorOffset>{top}</TopAnchorOffset>{nl}\t\t<BottomAnchorOffset>{}</BottomAnchorOffset>{nl}\t\t<LeftAnchorOffset>{l}</LeftAnchorOffset>{nl}\t\t<RightAnchorOffset>{r}</RightAnchorOffset>{nl}\t\t<EQType>1</EQType>{nl}\t\t<NoWrap>true</NoWrap>{nl}\t</Label>{nl}",
             top + 14
@@ -236,8 +228,8 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     // our row's pieces were copied from member 1's, so they move right with the members
     if mw > 0 {
         for k in ["EF_GWYouHP", "EF_GWYouMana", "EF_GWYouEnd", "EF_GWYouHPPct", "EF_GWYouName"] {
-            if x.has(k) && flag(x, k, "LeftAnchorToLeft") {
-                let v = int(x, k, "LeftAnchorOffset");
+            if x.has(k) && x.flag(k, "LeftAnchorToLeft") {
+                let v = x.int(k, "LeftAnchorOffset", 0);
                 x.set(k, "LeftAnchorOffset", v + mw);
             }
         }
@@ -254,14 +246,14 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
             for k in pieces(x, TOP) {
                 if stretches(x, &k) {
                     for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
-                        let by = if flag(x, &k, to) { left_w } else { right_w };
+                        let by = if x.flag(&k, to) { left_w } else { right_w };
                         if by > 0 {
-                            let v = int(x, &k, off);
+                            let v = x.int(&k, off, 0);
                             x.set(&k, off, v + by);
                         }
                     }
                 } else if left_w > 0 {
-                    let lx = int(x, &k, "X");
+                    let lx = x.int(&k, "X", 0);
                     x.set_field(&k, "Location/X", lx + left_w);
                 }
             }
