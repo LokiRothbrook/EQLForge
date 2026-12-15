@@ -104,7 +104,12 @@ export function nameProblems(p: Props): string[] {
   if (p.uiNames.some((n) => n.toLowerCase() === name.toLowerCase())) problems.push(`You already have a UI called ${name}.`);
   const exists = p.install?.skins.some((s) => s.toLowerCase() === name.toLowerCase());
   const forged = p.install?.forged.some((s) => s.toLowerCase() === name.toLowerCase());
+  const own = !!p.ownFolder && p.ownFolder.toLowerCase() === name.toLowerCase();
   if (exists && !forged) problems.push(`The game folder already has a UI called ${name} that wasn't made by EQL Forge.`);
+  else if (forged && !own)
+    problems.push(
+      `Your game folder already has another UI called ${name} made with EQL Forge. Pick another name, or add that one to My UIs from the Found list.`,
+    );
   return problems;
 }
 

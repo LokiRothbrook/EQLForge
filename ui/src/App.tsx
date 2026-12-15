@@ -46,6 +46,7 @@ export default function App() {
   const [leaving, setLeaving] = useState<{ to: Screen; then?: () => void } | null>(null);
   const [migrated, setMigrated] = useState(true);
   const [update, setUpdate] = useState<Release | null>(null);
+  const [renaming, setRenaming] = useState<RenameAsk | null>(null);
   const def = useRef<Recipe | null>(null);
   const loaded = useRef(false);
 
@@ -126,7 +127,9 @@ export default function App() {
     if (game) setInstall(await api.inspectInstall(game));
   };
 
-  const dirty = !!session && !same(session.recipe, session.baseline);
+  // saved under a new name, but its game folder still has the old one (a rename that failed)
+  const renamePending = !!session?.id && !!session.built && session.built.name !== session.baseline.name;
+  const dirty = !!session && (!same(session.recipe, session.baseline) || renamePending);
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
@@ -154,13 +157,51 @@ export default function App() {
     await getCurrentWindow().destroy();
   };
 
-  /** Save the open UI. Returns false (and says why) if it couldn't. */
+  /** Save the open UI. Returns false (and says why) if it couldn't.
+   * A UI that was built under another name gets its game folder renamed
+   * too; characters using it are asked about first. */
   const saveSession = async (built = false): Promise<boolean> => {
     const s = sessionRef.current;
     if (!s) return false;
+    const oldName = s.built?.name;
+    const renamed = !built && !!game && !!s.id && !!oldName && oldName !== s.recipe.name;
+    let keepOld = false;
+    let files: string[] = [];
+    if (renamed) {
+      const users = await api.skinUsers(game!, oldName!).catch(() => []);
+      if (users.length) {
+        const choice = await new Promise<"rename" | "keep" | "cancel">((resolve) =>
+          setRenaming({ oldName: oldName!, newName: s.recipe.name, users: users.map((u) => u.label), resolve }),
+        );
+        setRenaming(null);
+        if (choice === "cancel") return false;
+        keepOld = choice === "keep";
+        files = users.map((u) => u.file);
+      }
+    }
     try {
       const saved = await api.saveUi(game, s.id, s.recipe, built);
-      setSession((cur) => (cur ? { ...cur, id: saved.id, baseline: s.recipe, built: saved.built } : cur));
+      let builtNow = saved.built;
+      if (renamed) {
+        try {
+          if (keepOld) {
+            await api.keepOldFolder(saved.id);
+            await api.markFound([oldName!], null);
+            builtNow = null;
+          } else {
+            await api.renameBuiltUi(game!, saved.id, files);
+            builtNow = saved.built ? { ...saved.built, name: s.recipe.name } : null;
+          }
+        } catch (e) {
+          alert(`Saved, but ${oldName} in your game folder couldn't be renamed to ${s.recipe.name}: ${errText(e)}`);
+          setSession((cur) => (cur ? { ...cur, id: saved.id, baseline: s.recipe, built: saved.built } : cur));
+          await reloadUis();
+          await refreshInstall();
+          return false;
+        }
+        await refreshInstall();
+      }
+      setSession((cur) => (cur ? { ...cur, id: saved.id, baseline: s.recipe, built: builtNow } : cur));
       await reloadUis();
       return true;
     } catch (e) {
@@ -293,6 +334,7 @@ export default function App() {
             notBuilt={!dirty && !!session.id && !same(session.built, session.baseline)}
             neverBuilt={!session.built}
             uiNames={uis.filter((u) => u.id !== session.id).map((u) => u.name)}
+            ownFolder={session.built?.name ?? null}
             save={() => saveSession(false)}
             markBuilt={() => saveSession(true)}
             refreshInstall={refreshInstall}
@@ -304,6 +346,7 @@ export default function App() {
           <Help version={info.version} backupFolder={info.backupFolder} />
         ) : (
           <Overview
+            version={info.version}
             game={game}
             install={install}
             refreshInstall={refreshInstall}
@@ -334,6 +377,7 @@ export default function App() {
         />
       )}
       {update && info && <UpdateDialog release={update} current={info.version} onClose={() => setUpdate(null)} />}
+      {renaming && <RenameDialog ask={renaming} />}
       {leaving && session && (
         <LeaveDialog
           mode="leave"
@@ -438,6 +482,63 @@ function LeaveDialog(p: {
             </button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+interface RenameAsk {
+  oldName: string;
+  newName: string;
+  /** Characters using the old name ("Name (server)"). */
+  users: string[];
+  resolve: (choice: "rename" | "keep" | "cancel") => void;
+}
+
+/** A built UI was renamed and characters use it: rename it in the game and
+ * switch them, keep the old one as a UI of its own, or don't save. */
+function RenameDialog({ ask }: { ask: RenameAsk }) {
+  const [err, setErr] = useState<string | null>(null);
+  const one = ask.users.length === 1;
+  const rename = async () => {
+    if (await api.gameRunning().catch(() => false)) {
+      setErr(
+        `EverQuest Legends is running. Close the game first: it saves its settings when it exits, which would switch your characters back to ${ask.oldName}.`,
+      );
+      return;
+    }
+    ask.resolve("rename");
+  };
+  return (
+    <div className="modal-back">
+      <div className="modal card" onClick={(e) => e.stopPropagation()}>
+        <h3>
+          Rename {ask.oldName} to {ask.newName}?
+        </h3>
+        <p className="small">
+          {ask.oldName} is in your game folder and in use by {ask.users.join(", ")}.
+        </p>
+        <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          <li>
+            <b>Rename and switch</b>: the folder becomes {ask.newName} and {one ? "that character uses" : "those characters use"} it. Their settings are backed
+            up first. The game must be closed.
+          </li>
+          <li>
+            <b>Keep {ask.oldName}</b>: it stays in the game as its own UI, and {ask.newName} is built as a new one the next time you build.
+          </li>
+        </ul>
+        {err && <ErrorNotice text={err} small style={{ marginTop: 8 }} />}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn primary" onClick={rename}>
+            Rename and switch
+          </button>
+          <button className="btn" onClick={() => ask.resolve("keep")}>
+            Keep {ask.oldName}
+          </button>
+          <button className="btn" onClick={() => ask.resolve("cancel")}>
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   );

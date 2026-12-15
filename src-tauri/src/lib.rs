@@ -192,6 +192,11 @@ struct UiSummary {
     preview: Option<String>,
     recipe: Recipe,
     built: Option<Recipe>,
+    /// The name of its folder in the game (differs from `name` while a rename is waiting).
+    folder: String,
+    hidden: bool,
+    /// Added from the game folder: built by another copy of EQL Forge, so rebuild it.
+    built_elsewhere: bool,
 }
 
 #[tauri::command]
@@ -203,6 +208,9 @@ fn list_uis(app: tauri::AppHandle) -> Res<Vec<UiSummary>> {
             let preview = eqlforge_engine::library::preview_path(&root, &u.id).ok().and_then(|p| std::fs::read(p).ok()).map(|b| png_data_url(&b));
             UiSummary {
                 needs_build: u.needs_build(),
+                folder: u.folder_name().to_string(),
+                hidden: u.hidden,
+                built_elsewhere: u.built_elsewhere(),
                 id: u.id,
                 name: u.recipe.name.clone(),
                 created: u.created,
@@ -249,22 +257,158 @@ fn ui_name_problem(app: tauri::AppHandle, id: Option<String>, recipe: Recipe) ->
     Ok(eqlforge_engine::library::name_problem(&uis_dir(&app)?, id.as_deref(), &recipe))
 }
 
-/// Remove a saved UI; `remove_skin` also moves its built folder out of the
-/// game's uifiles (into EQL Forge's removed-uis folder). Returns where it went.
+/// Delete a saved UI: into the Trash with its built folder from the game,
+/// or gone for good when the Trash is set to delete right away (then None).
 #[tauri::command]
-fn delete_ui(app: tauri::AppHandle, id: String, game: Option<PathBuf>, remove_skin: bool) -> Res<Option<String>> {
+fn delete_ui(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<Option<eqlforge_engine::trash::TrashItem>> {
+    eqlforge_engine::trash::delete_ui(&uis_dir(&app)?, &id, game.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn set_ui_hidden(app: tauri::AppHandle, id: String, hidden: bool) -> Res<()> {
+    eqlforge_engine::library::set_hidden(&uis_dir(&app)?, &id, hidden).map(|_| ()).map_err(err)
+}
+
+/// A saved UI was renamed: rename its built folder in the game to match and
+/// point `files` (characters' UI settings files) at the new name.
+#[tauri::command]
+fn rename_built_ui(app: tauri::AppHandle, game: PathBuf, id: String, files: Vec<String>) -> Res<()> {
     let root = uis_dir(&app)?;
     let ui = eqlforge_engine::library::get(&root, &id).map_err(err)?;
-    let mut moved = None;
-    if remove_skin {
-        if let Some(g) = game {
-            if install::uifiles(&g).join(&ui.recipe.name).is_dir() {
-                moved = Some(eqlforge_engine::library::remove_built_skin(&g, &ui.recipe.name).map_err(err)?.display().to_string());
-            }
+    let (old, new) = (ui.folder_name().to_string(), ui.recipe.name.clone());
+    if old == new {
+        return Ok(());
+    }
+    if !files.is_empty() && settings::game_running() {
+        return Err(format!(
+            "EverQuest Legends is running. Close the game first: it saves its settings when it exits, which would switch your characters back to {old}."
+        ));
+    }
+    let in_game = install::uifiles(&game).join(&old).join(eqlforge_engine::skin::MARKER).is_file();
+    if in_game {
+        eqlforge_engine::library::rename_built_skin(&game, &old, &new).map_err(err)?;
+    }
+    eqlforge_engine::library::built_renamed(&root, &id).map_err(err)?;
+    if in_game && !files.is_empty() {
+        settings::switch_skin(&game, &files, &new).map_err(err)?;
+    }
+    Ok(())
+}
+
+/// The old folder stays in the game as a UI of its own; this saved UI
+/// counts as not built under its new name.
+#[tauri::command]
+fn keep_old_folder(app: tauri::AppHandle, id: String) -> Res<()> {
+    eqlforge_engine::library::forget_built(&uis_dir(&app)?, &id).map(|_| ()).map_err(err)
+}
+
+/// EQL Forge folders in the game, each with any problem in its recipe.
+#[tauri::command]
+async fn found_uis(game: PathBuf) -> Vec<eqlforge_engine::library::FoundUi> {
+    tauri::async_runtime::spawn_blocking(move || eqlforge_engine::library::found_uis(&game)).await.unwrap_or_default()
+}
+
+/// Add a UI from the game folder to My UIs, as it is (it shows as needing a rebuild).
+#[tauri::command]
+fn adopt_found_ui(app: tauri::AppHandle, game: PathBuf, skin: String, name: String) -> Res<eqlforge_engine::library::SavedUi> {
+    check_skin(&skin)?;
+    let mut r = Recipe::from_skin_folder(&install::uifiles(&game).join(&skin), &library(&app)?).map_err(err)?;
+    r.name = name;
+    let root = uis_dir(&app)?;
+    let ui = eqlforge_engine::library::adopt(&root, &r).map_err(err)?;
+    let (root2, id) = (root.clone(), ui.id.clone());
+    std::thread::spawn(move || {
+        if let (Ok(png), Ok(p)) = (eqlforge_engine::preview_png(&game, &r), eqlforge_engine::library::preview_path(&root2, &id)) {
+            let _ = std::fs::write(p, png);
+        }
+    });
+    Ok(ui)
+}
+
+/// Found UIs the app already told the player about (`seen`) or that they
+/// hid (`hidden`), by folder name in lower case.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct FoundState {
+    seen: Vec<String>,
+    hidden: Vec<String>,
+}
+
+fn found_state_path(app: &tauri::AppHandle) -> Res<PathBuf> {
+    Ok(app.path().app_data_dir().map_err(err)?.join("found-uis.json"))
+}
+
+#[tauri::command]
+fn found_state(app: tauri::AppHandle) -> Res<FoundState> {
+    Ok(std::fs::read_to_string(found_state_path(&app)?).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+}
+
+/// Mark found UIs as seen, and hide or show them (`hidden`: None leaves that alone).
+#[tauri::command]
+fn mark_found(app: tauri::AppHandle, names: Vec<String>, hidden: Option<bool>) -> Res<FoundState> {
+    let mut st = found_state(app.clone())?;
+    for n in names.iter().map(|n| n.to_ascii_lowercase()) {
+        if !st.seen.contains(&n) {
+            st.seen.push(n.clone());
+        }
+        match hidden {
+            Some(true) if !st.hidden.contains(&n) => st.hidden.push(n),
+            Some(false) => st.hidden.retain(|h| *h != n),
+            _ => {}
         }
     }
-    eqlforge_engine::library::delete(&root, &id).map_err(err)?;
-    Ok(moved)
+    let p = found_state_path(&app)?;
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(err)?;
+    }
+    std::fs::write(p, serde_json::to_string_pretty(&st).map_err(err)?).map_err(err)?;
+    Ok(st)
+}
+
+// ------------------------------------------------------------ Trash
+
+#[tauri::command]
+fn trash_list() -> Vec<eqlforge_engine::trash::TrashItem> {
+    eqlforge_engine::trash::list()
+}
+
+#[tauri::command]
+fn trash_restore(app: tauri::AppHandle, id: String, game: Option<PathBuf>) -> Res<String> {
+    eqlforge_engine::trash::restore(&uis_dir(&app)?, &library(&app)?, &id, game.as_deref()).map(|u| u.recipe.name).map_err(err)
+}
+
+#[tauri::command]
+fn trash_delete(id: String) -> Res<()> {
+    eqlforge_engine::trash::delete_forever(&id).map_err(err)
+}
+
+#[tauri::command]
+fn trash_empty() -> Res<usize> {
+    eqlforge_engine::trash::empty().map_err(err)
+}
+
+/// Older removed UIs move in, and items past the keep time go. Returns how many went.
+#[tauri::command]
+async fn trash_cleanup() -> usize {
+    tauri::async_runtime::spawn_blocking(eqlforge_engine::trash::cleanup).await.unwrap_or(0)
+}
+
+/// Days deleted UIs stay in the Trash: null = until emptied, 0 = no Trash.
+#[tauri::command]
+fn trash_keep_days() -> Option<u32> {
+    eqlforge_engine::trash::keep_days()
+}
+
+#[tauri::command]
+fn set_trash_keep_days(days: Option<u32>) -> Res<usize> {
+    eqlforge_engine::trash::set_keep_days(days).map_err(err)?;
+    Ok(eqlforge_engine::trash::cleanup())
+}
+
+/// The items a keep time would delete now (to ask before shortening it).
+#[tauri::command]
+fn trash_expired(days: Option<u32>) -> Vec<eqlforge_engine::trash::TrashItem> {
+    eqlforge_engine::trash::expired(days)
 }
 
 /// Copy a picked image into the app's library; returns the library path.
@@ -673,6 +817,21 @@ pub fn run() {
             ui_files,
             reset_window_layouts,
             load_forged_recipe,
+            set_ui_hidden,
+            rename_built_ui,
+            keep_old_folder,
+            found_uis,
+            adopt_found_ui,
+            found_state,
+            mark_found,
+            trash_list,
+            trash_restore,
+            trash_delete,
+            trash_empty,
+            trash_cleanup,
+            trash_keep_days,
+            set_trash_keep_days,
+            trash_expired,
             open_skin_folder,
             import_image,
             missing_images,

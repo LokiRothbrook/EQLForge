@@ -233,6 +233,8 @@ export interface Recipe {
   hudLayouts: boolean;
   windows: Record<string, WindowLook>;
   parts: Record<string, PartOverride>;
+  /** The EQL Forge version that wrote it into a built UI or shared file. */
+  madeWith?: string | null;
 }
 
 export interface PalettePreset {
@@ -298,6 +300,29 @@ export interface UiSummary extends SavedUi {
   name: string;
   needsBuild: boolean;
   preview: string | null;
+  /** Its folder in the game (differs from `name` while a rename is waiting). */
+  folder: string;
+  hidden: boolean;
+  /** Added from the game folder: built by another copy of EQL Forge. */
+  builtElsewhere: boolean;
+}
+export interface TrashItem {
+  id: string;
+  name: string;
+  deleted: string;
+  deletedUnix: number;
+  savedUi: boolean;
+  folder: string | null;
+  bytes: number;
+}
+export interface FoundUi {
+  name: string;
+  problem: string | null;
+  madeWith: string | null;
+}
+export interface FoundState {
+  seen: string[];
+  hidden: string[];
 }
 export interface AppInfo {
   version: string;
@@ -369,7 +394,22 @@ export const api = {
   outdatedUis: (game: string) => invoke<string[]>("outdated_uis", { game }),
   saveUi: (game: string | null, id: string | null, recipe: Recipe, built: boolean) => invoke<SavedUi>("save_ui", { game, id, recipe, built }),
   uiNameProblem: (id: string | null, recipe: Recipe) => invoke<string | null>("ui_name_problem", { id, recipe }),
-  deleteUi: (id: string, game: string | null, removeSkin: boolean) => invoke<string | null>("delete_ui", { id, game, removeSkin }),
+  deleteUi: (id: string, game: string | null) => invoke<TrashItem | null>("delete_ui", { id, game }),
+  setUiHidden: (id: string, hidden: boolean) => invoke<void>("set_ui_hidden", { id, hidden }),
+  renameBuiltUi: (game: string, id: string, files: string[]) => invoke<void>("rename_built_ui", { game, id, files }),
+  keepOldFolder: (id: string) => invoke<void>("keep_old_folder", { id }),
+  foundUis: (game: string) => invoke<FoundUi[]>("found_uis", { game }),
+  adoptFoundUi: (game: string, skin: string, name: string) => invoke<SavedUi>("adopt_found_ui", { game, skin, name }),
+  foundState: () => invoke<FoundState>("found_state"),
+  markFound: (names: string[], hidden: boolean | null) => invoke<FoundState>("mark_found", { names, hidden }),
+  trashList: () => invoke<TrashItem[]>("trash_list"),
+  trashRestore: (id: string, game: string | null) => invoke<string>("trash_restore", { id, game }),
+  trashDelete: (id: string) => invoke<void>("trash_delete", { id }),
+  trashEmpty: () => invoke<number>("trash_empty"),
+  trashCleanup: () => invoke<number>("trash_cleanup"),
+  trashKeepDays: () => invoke<number | null>("trash_keep_days"),
+  setTrashKeepDays: (days: number | null) => invoke<number>("set_trash_keep_days", { days }),
+  trashExpired: (days: number | null) => invoke<TrashItem[]>("trash_expired", { days }),
   detectInstalls: () => invoke<InstallInfo[]>("detect_installs"),
   inspectInstall: (path: string) => invoke<InstallInfo>("inspect_install", { path }),
   palettePresets: () => invoke<PalettePreset[]>("palette_presets"),

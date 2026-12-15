@@ -1307,3 +1307,7 @@ table.ini tr.changed td {
   width: 34px;
   background: rgba(160, 140, 100, 0.35);
 }
+
+.uicard.hidden {
+  opacity: 0.6;
+}

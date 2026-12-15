@@ -91,7 +91,7 @@ const install = {
   hasDefaultModern: true,
   hasEqgame: true,
   skins: ["default", "default_modern", "NeonNorrath"],
-  forged: ["MyForgedUI"],
+  forged: ["MyForgedUI", "FriendUI", "BrokenUI", "FutureUI"],
   characters: ["Xaelin (qeynos)"],
 };
 const snaps = [
@@ -115,6 +115,22 @@ const realShot = (key?: string, group: "closeup" | "tiles" | "bg" = "closeup"): 
   return key ? m?.[group]?.[key] : m?.preview;
 };
 
+// the Trash: one UI deleted 10 days ago (from an older EQL Forge: its game folder only)
+const trash: any[] = [
+  {
+    id: "t-old",
+    name: "OldNeon",
+    deleted: "2026-12-05 21:14:02",
+    deletedUnix: Date.now() / 1000 - 10 * 86400,
+    savedUi: false,
+    folder: "OldNeon",
+    bytes: 148e6,
+    ui: null,
+  },
+];
+let trashKeep: number | null = 30;
+const foundState: { seen: string[]; hidden: string[] } = { seen: [], hidden: [] };
+
 export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
   // ?fail=build_skin (comma-separated) makes those commands fail, to test error messages
   const fail = new URLSearchParams(location.search).get("fail");
@@ -137,6 +153,9 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
         ...structuredClone(u),
         name: u.recipe.name,
         needsBuild: JSON.stringify(u.built) !== JSON.stringify(u.recipe),
+        folder: u.built?.name ?? u.recipe.name,
+        hidden: !!u.hidden,
+        builtElsewhere: u.builtGameUi === "elsewhere",
         preview: realShot() ?? previewSvg,
       }));
     case "ui_name_problem":
@@ -157,15 +176,117 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
       if (_args.built || (location.search.includes("patched") && !u.builtAt)) {
         u.built = structuredClone(_args.recipe);
         u.builtAt = stamp();
+        u.builtGameUi = "mock";
       }
       return structuredClone(u);
     }
-    case "delete_ui":
-      uis.splice(
+    case "delete_ui": {
+      const [u] = uis.splice(
         uis.findIndex((x) => x.id === _args.id),
         1,
       );
-      return _args.removeSkin ? "~/.local/share/EQLForge/removed-uis/x" : null;
+      if (trashKeep === 0) return null;
+      const it = {
+        id: "t" + Math.random().toString(16).slice(2, 8),
+        name: u.recipe.name,
+        deleted: stamp(),
+        deletedUnix: Date.now() / 1000,
+        savedUi: true,
+        folder: u.built ? u.built.name : null,
+        bytes: u.built ? 150e6 : 20e3,
+        ui: u,
+      };
+      trash.unshift(it);
+      return it;
+    }
+    case "set_ui_hidden":
+      uis.find((x) => x.id === _args.id).hidden = _args.hidden;
+      return null;
+    case "rename_built_ui": {
+      const u = uis.find((x) => x.id === _args.id);
+      if (u.built) {
+        const i = install.forged.findIndex((f) => f.toLowerCase() === u.built.name.toLowerCase());
+        if (i >= 0) install.forged[i] = u.recipe.name;
+        u.built = { ...u.built, name: u.recipe.name };
+      }
+      return null;
+    }
+    case "keep_old_folder": {
+      const u = uis.find((x) => x.id === _args.id);
+      Object.assign(u, { built: null, builtAt: null, builtGameUi: null });
+      return null;
+    }
+    case "found_uis":
+      return install.forged.map((name) => ({
+        name,
+        problem: name === "BrokenUI" ? "This recipe is damaged or wasn't made by EQL Forge (EOF while parsing an object at line 1 column 31)." : null,
+        madeWith: name === "FutureUI" ? "9.0.0" : null,
+      }));
+    case "adopt_found_ui": {
+      const u = {
+        id: "ui" + Math.random().toString(16).slice(2, 8),
+        created: stamp(),
+        modified: stamp(),
+        recipe: { ...structuredClone(recipe), name: _args.name },
+        built: { ...structuredClone(recipe), name: _args.name },
+        builtAt: stamp(),
+        builtGameUi: "elsewhere",
+      };
+      uis.unshift(u);
+      return structuredClone(u);
+    }
+    case "found_state":
+      return structuredClone(foundState);
+    case "mark_found":
+      for (const n of _args.names.map((x: string) => x.toLowerCase())) {
+        if (!foundState.seen.includes(n)) foundState.seen.push(n);
+        if (_args.hidden === true && !foundState.hidden.includes(n)) foundState.hidden.push(n);
+        if (_args.hidden === false) foundState.hidden = foundState.hidden.filter((h) => h !== n);
+      }
+      return structuredClone(foundState);
+    case "trash_list":
+      return trash.map(({ ui, ...it }) => (void ui, it));
+    case "trash_restore": {
+      const i = trash.findIndex((x) => x.id === _args.id);
+      const it = trash.splice(i, 1)[0];
+      const taken = uis.map((u) => u.recipe.name.toLowerCase());
+      let name = it.name;
+      for (let n = 2; taken.includes(name.toLowerCase()); n++) name = it.name.replace(/\d+$/, "") + n;
+      const u = it.ui ?? {
+        id: "ui" + Math.random().toString(16).slice(2, 8),
+        created: stamp(),
+        modified: stamp(),
+        recipe: structuredClone(recipe),
+        built: null,
+      };
+      u.recipe = { ...u.recipe, name };
+      if (u.built) u.built = { ...u.built, name };
+      uis.unshift(u);
+      return name;
+    }
+    case "trash_delete":
+      trash.splice(
+        trash.findIndex((x) => x.id === _args.id),
+        1,
+      );
+      return null;
+    case "trash_empty": {
+      const n = trash.length;
+      trash.length = 0;
+      return n;
+    }
+    case "trash_cleanup":
+      return 0;
+    case "trash_keep_days":
+      return trashKeep;
+    case "trash_expired":
+      return trash.filter((it) => _args.days !== null && (_args.days === 0 || it.deletedUnix < Date.now() / 1000 - _args.days * 86400));
+    case "set_trash_keep_days": {
+      trashKeep = _args.days;
+      const gone = trash.filter((it) => trashKeep !== null && (trashKeep === 0 || it.deletedUnix < Date.now() / 1000 - trashKeep * 86400));
+      for (const g of gone) trash.splice(trash.indexOf(g), 1);
+      return gone.length;
+    }
     // ?patched in the address pretends a game patch changed the UI (and the pet window)
     case "build_skin": {
       const patched = location.search.includes("patched");
@@ -391,7 +512,8 @@ export async function mockInvoke(cmd: string, _args?: any): Promise<any> {
     case "launch_game":
       return null;
     case "skin_users":
-      return [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }];
+      // ?nousers: nobody uses any UI
+      return location.search.includes("nousers") ? [] : [{ label: "Xaion (qeynos)", file: "UI_Xaion_qeynos.ini" }];
     case "switch_skin":
       return 1;
     case "game_skins":

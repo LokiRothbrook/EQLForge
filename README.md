@@ -103,6 +103,11 @@ Neon plasma rings, or a ring for every class from the fantasy themes, always in 
 
 Keep as many UIs as you like. Edit, rebuild, duplicate, or share them: a shared recipe holds only your choices (never game files), so friends open it in their own EQL Forge and it is built from their own install.
 
+- **Rename** a UI you've built and its folder in the game is renamed too (characters using it can be switched over).
+- **Hide** UIs you want to keep but not see; **Rebuild all** leaves hidden ones alone.
+- **Deleted UIs go to the Trash** for 30 days (or as long as you choose), so a delete can be undone.
+- UIs made with EQL Forge that turn up in your game folder (from a friend or another computer) can be added to My UIs in one click.
+
 ![My UIs](docs/screenshots/my-uis.png)
 
 ### Settings backups and updates

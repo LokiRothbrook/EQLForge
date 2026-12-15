@@ -64,6 +64,8 @@ export interface Props {
   neverBuilt: boolean;
   /** Names of the player's other UIs (names must be unique). */
   uiNames: string[];
+  /** Its own folder in the game (the name it was last built under), if built. */
+  ownFolder?: string | null;
   /** Save the UI; false if it couldn't be saved. */
   save: () => Promise<boolean>;
   /** The current recipe was just built: save it as built. */
