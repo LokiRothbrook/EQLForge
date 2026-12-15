@@ -153,16 +153,6 @@ fn grow(x: &mut XFile, item: &str, side: Side, d: i64) {
     }
 }
 
-fn pieces(x: &XFile, screen: &str) -> Vec<String> {
-    let body = x.body(screen).unwrap_or_default();
-    crate::xml::rx(r"<Pieces>\s*([^<]*?)\s*</Pieces>")
-        .captures_iter(body.as_bytes())
-        .map(|c| crate::xml::cap(&c, 1))
-        .map(|p| p.rsplit(':').next().unwrap_or("").to_string())
-        .filter(|p| !p.is_empty())
-        .collect()
-}
-
 fn size(x: &XFile, item: &str) -> (i64, i64) {
     let body = x.body(item).unwrap_or_default();
     crate::xml::rx(r"<Size>\s*<CX>(\d+)</CX>\s*<CY>(\d+)</CY>")
@@ -321,12 +311,12 @@ fn player_layout(base: &[u8], d: &Design, rows: &[(&str, &str, &[u32])], slots: 
         (x.int(top, "MinHSize", 188), x.int(top, "MaxHSize", w), x.int(top, "MinVSize", h - 34), x.int(top, "MaxVSize", h));
     x.set_field(top, "MenuName", label(d));
     x.set(top, "Style_Sizable", "true");
-    let kids = pieces(&x, top);
+    let kids = x.pieces(top);
     // The bars box (PlayerSubWindow) is tied to both window edges, so when it isn't moved it
     // stretches over the new panel: the stats share its background and border, and the buffs
     // stay outside. Its own contents move instead, so they keep their place.
     let sub = "PlayerSubWindow";
-    let sub_kids = pieces(&x, sub);
+    let sub_kids = x.pieces(sub);
     // The game lists a few pieces (the mana tick, attack timers, pet health) in both the window
     // and the bars box; they sit inside the bars box, so they move with it, not with the window.
     let outer: Vec<&String> = kids.iter().filter(|k| k.as_str() != "PW_BuffWindow" && k.as_str() != sub && !sub_kids.contains(k)).collect();
@@ -533,8 +523,8 @@ fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
     // the buffs sit at the top (offsets from the top) or the bottom (from the bottom); pieces the
     // game also lists inside a box (the mana tick...) move with that box instead
     let side = if tt { Side::Top } else { Side::Bottom };
-    let kids = pieces(x, top);
-    let nested: Vec<String> = kids.iter().flat_map(|k| pieces(x, k)).collect();
+    let kids = x.pieces(top);
+    let nested: Vec<String> = kids.iter().flat_map(|k| x.pieces(k)).collect();
     for k in kids {
         if k != area && !nested.contains(&k) {
             grow(x, &k, side, dh);
@@ -556,7 +546,7 @@ fn bigger_buffs(x: &mut XFile, top: &str, area: &str, template: &str, s: i64) {
 /// edge moves down, everything above stays. The window grows to match.
 fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     let (top, panel, area, template) = ("PetInfoWindow", "PIW_PetPanel", "PIW_PetBuffArea", "PIW_PetBuff_Template");
-    if s <= STOCK_BUFF || !x.has(area) || !x.has(template) || !x.has(panel) || !pieces(x, panel).iter().any(|p| p == area) {
+    if s <= STOCK_BUFF || !x.has(area) || !x.has(template) || !x.has(panel) || !x.pieces(panel).iter().any(|p| p == area) {
         return;
     }
     x.set_size(template, s, s);
@@ -586,7 +576,7 @@ fn bigger_pet_buffs(x: &mut XFile, s: i64) {
     if dh <= 0 {
         return;
     }
-    for k in pieces(x, panel) {
+    for k in x.pieces(panel) {
         if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
             for (to_top, off) in [("TopAnchorToTop", "TopAnchorOffset"), ("BottomAnchorToTop", "BottomAnchorOffset")] {
                 let y = edge(x, &k, to_top, off);
@@ -623,7 +613,7 @@ fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn
             h - o
         }
     };
-    for k in pieces(x, screen) {
+    for k in x.pieces(screen) {
         if x.get(&k, "AutoStretch").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
             for (to_top, off, is_top) in [("TopAnchorToTop", "TopAnchorOffset", true), ("BottomAnchorToTop", "BottomAnchorOffset", false)] {
                 let y = edge(x, &k, to_top, off);
@@ -647,7 +637,7 @@ fn insert_rows(x: &mut XFile, screen: &str, h: i64, y0: i64, d: i64, at: impl Fn
 /// to that edge move with it (the backing frame and the drag box stay).
 fn pet_window_edge_room(x: &mut XFile, at_top: bool, d: i64) {
     let top = "PetInfoWindow";
-    for k in pieces(x, top) {
+    for k in x.pieces(top) {
         if k == "PetInfoBacking" || k.starts_with("PIWDragBox") {
             continue;
         }
@@ -677,7 +667,7 @@ fn grow_pet_window(x: &mut XFile, d: i64) {
 /// the frame's outer left edge, like the player and target windows' buffs.
 fn pet_buff_room(x: &mut XFile, pad: i64) -> bool {
     let (panel, area, status) = ("PIW_PetPanel", "PIW_PetBuffArea", "PIW_PetStatus");
-    if pad <= 0 || !x.has(area) || !x.has(panel) || !pieces(x, panel).iter().any(|p| p == area) {
+    if pad <= 0 || !x.has(area) || !x.has(panel) || !x.pieces(panel).iter().any(|p| p == area) {
         return false;
     }
     let (w, h) = size(x, panel);
@@ -747,7 +737,7 @@ pub(crate) fn pet_frame_room(x: &mut XFile, inset: i64, e: i64) -> Option<i64> {
         // the buttons below the bars: the frame's top is the bars' top. Room
         // at the top of the bars screen (its contents move down) ...
         insert_rows(x, panel, h, s_top, e, |k, is_top| !(k == status && is_top));
-        for k in pieces(x, status) {
+        for k in x.pieces(status) {
             grow(x, &k, Side::Top, e);
         }
         x.set_size(panel, w, h + e);
@@ -974,7 +964,7 @@ pub fn attack_label(b: &mut Builder) -> Result<()> {
         let fr = crate::features::ornate::frame_widths(b, &tpl).unwrap_or([0; 4]);
         let x = b.fs.xml(&f)?;
         let Some((_, h)) = x.get_size(top) else { continue };
-        if !x.has(sub) || !x.has(fill) || !x.has("PW_Class") || !pieces(x, top).iter().any(|p| p == fill) {
+        if !x.has(sub) || !x.has(fill) || !x.has("PW_Class") || !x.pieces(top).iter().any(|p| p == fill) {
             continue;
         }
         // a box tied to all four window edges the usual way

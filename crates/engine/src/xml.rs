@@ -258,6 +258,18 @@ impl XFile {
         self.get(item, tag).and_then(|v| v.parse().ok()).unwrap_or(default)
     }
 
+    /// The elements listed as `<Pieces>` of element `item`, in order, without
+    /// any `Screen:` prefix.
+    pub fn pieces(&self, item: &str) -> Vec<String> {
+        let body = self.body(item).unwrap_or_default();
+        rx(r"<Pieces>\s*([^<]*?)\s*</Pieces>")
+            .captures_iter(body.as_bytes())
+            .map(|c| cap(&c, 1))
+            .map(|p| p.rsplit(':').next().unwrap_or("").to_string())
+            .filter(|p| !p.is_empty())
+            .collect()
+    }
+
     /// Whole-file regex replace with a closure; marks dirty when anything changed.
     pub fn replace_all<F>(&mut self, pat: &str, mut f: F) -> usize
     where

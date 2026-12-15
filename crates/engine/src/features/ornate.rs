@@ -212,7 +212,6 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
     let p = PANEL_PAD;
     let ornate = b.recipe.look.frames == "ornate";
     let see_through_tpl = if ornate { HashMap::new() } else { metal_see_through(b)? };
-    let piece_re = regex::Regex::new(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").unwrap();
     let mut n = 0;
     for f in b.fs.xml_names() {
         let lf = f.to_ascii_lowercase();
@@ -228,14 +227,15 @@ pub fn pad_panels(b: &mut Builder) -> Result<()> {
         let st = PANEL_SEE_THROUGH;
         let fr = if ornate { [Size::Slim.t() as i64 + st; 4] } else { frame_widths(b, &tpl).unwrap_or([5; 4]).map(|v| v + st) };
         let x = b.fs.xml(&f)?;
-        let (Some(wb), Some(pb)) = (x.body(top), x.body(panel)) else { continue };
+        if !x.has(top) || !x.has(panel) {
+            continue;
+        }
         let Some((w, h)) = x.get_size(top) else { continue };
         // only a panel tied to all four edges grows with the window
         if stretched(x, panel, 10_000, 10_000).is_none() {
             continue;
         }
-        let kids = |body: &str| -> Vec<String> { piece_re.captures_iter(body).map(|c| c[1].to_string()).collect() };
-        let (win, inner) = (kids(&wb), kids(&pb));
+        let (win, inner) = (x.pieces(top), x.pieces(panel));
         // the pieces the game lists in both the window and the panel (the mana tick, the
         // attack timers...) sit on the panel's bars, so they move with them
         let moving: Vec<String> = inner.clone();

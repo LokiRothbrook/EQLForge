@@ -66,11 +66,6 @@ fn size(x: &XFile, item: &str) -> (i64, i64) {
         .unwrap_or((167, 42))
 }
 
-fn pieces(x: &XFile, screen: &str) -> Vec<String> {
-    let body = x.body(screen).unwrap_or_default();
-    rx(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").captures_iter(body.as_bytes()).map(|c| crate::xml::cap(&c, 1)).collect()
-}
-
 fn stretches(x: &XFile, item: &str) -> bool {
     x.get(item, "AutoStretch").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
 }
@@ -128,7 +123,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
     }
     let nl = x.nl;
     let mw = if medal { MED_W } else { 0 };
-    let kids = pieces(x, TOP);
+    let kids = x.pieces(TOP);
     // the member rows are the pieces tied to the top
     let rows: Vec<String> = kids.iter().filter(|k| if stretches(x, k) { x.flag(k, "TopAnchorToTop") } else { true }).cloned().collect();
 
@@ -243,7 +238,7 @@ pub fn group_window(b: &mut Builder) -> Result<()> {
         let lay = layout(&g, &pw, p + RAID * ROW + BUTTONS - PANEL_CHROME);
         (left_w, right_w) = (lay.left_w, lay.right_w);
         if left_w + right_w > 0 {
-            for k in pieces(x, TOP) {
+            for k in x.pieces(TOP) {
                 if stretches(x, &k) {
                     for (to, off) in [("LeftAnchorToLeft", "LeftAnchorOffset"), ("RightAnchorToLeft", "RightAnchorOffset")] {
                         let by = if x.flag(&k, to) { left_w } else { right_w };

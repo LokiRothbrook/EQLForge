@@ -437,10 +437,8 @@ pub fn aa_right_panel(b: &mut Builder) -> Result<()> {
     let from_right = x.get(list, "RightAnchorToLeft").is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
     let Some(gap) = x.get(list, "RightAnchorOffset").and_then(|v| v.trim().parse::<i64>().ok()).filter(|_| from_right) else { return Ok(()) };
     let split = cw - gap;
-    let body = x.body(top).unwrap_or_default();
-    let kids: Vec<String> = rx(r"<Pieces>\s*(?:\w+:)?([^<\s]+)\s*</Pieces>").captures_iter(body.as_bytes()).map(|c| crate::xml::cap(&c, 1)).collect();
     let mut n = 0;
-    for k in kids {
+    for k in x.pieces(top) {
         if x.get(&k, "AutoStretch").is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             continue;
         }
