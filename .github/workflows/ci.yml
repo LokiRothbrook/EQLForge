@@ -1,0 +1,47 @@
+# Checks every push and pull request: formatting, lint, types, clippy and tests.
+# The same checks run locally with `pnpm check` (after `pnpm build`).
+name: checks
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - name: App code (ESLint, types, Prettier)
+        run: |
+          pnpm lint
+          pnpm exec prettier --check "ui/src/**/*.{ts,tsx,css}"
+      # the desktop app embeds ui/dist when it compiles
+      - name: Build the app's web files
+        run: pnpm build
+      - name: Rust formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
